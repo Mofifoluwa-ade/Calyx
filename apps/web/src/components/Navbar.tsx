@@ -1,57 +1,29 @@
+"use client";
+
 import React from 'react';
-import { Zap, Shield, Cpu, Activity } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
   return (
-    <header className="border-b border-slate-800 bg-slate-950/80 backdrop-blur-md sticky top-0 z-50 px-6 py-4">
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
-        {/* Brand Logo & Name */}
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-blue-600 p-0.5 shadow-lg shadow-emerald-500/20">
-            <div className="h-full w-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-              <Zap className="h-5 w-5 text-emerald-400 fill-emerald-400/20" />
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-xl tracking-tight text-white">CALYX</span>
-              <span className="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                Tempo MPP Protocol
-              </span>
-            </div>
-            <p className="text-xs text-slate-400">Autonomous Agent Work & Session Settlement</p>
-          </div>
+    <nav className="h-[88px] flex items-center justify-between border-b border-[var(--line)]">
+      {/* Brand */}
+      <div className="brand flex items-center gap-[12px] text-[21px] font-extrabold tracking-[-0.06em]">
+        <div className="mark w-[34px] h-[34px] rounded-[12px] bg-[var(--deep)] text-[#c9f4d2] grid place-items-center text-[22px] shadow-[inset_0_0_0_1px_#315a51]">
+          ⌁
         </div>
+        calyx
+      </div>
 
-        {/* Network & Live Metrics */}
-        <div className="hidden md:flex items-center gap-6 text-xs text-slate-300">
-          <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-lg">
-            <Activity className="h-4 w-4 text-emerald-400 animate-pulse" />
-            <span className="text-slate-400">Tempo Mainnet:</span>
-            <span className="font-medium text-white">400ms Finality</span>
-          </div>
-
-          <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-lg">
-            <Cpu className="h-4 w-4 text-blue-400" />
-            <span className="text-slate-400">Fee Token:</span>
-            <span className="font-medium text-white">USDC (Gas-Free)</span>
-          </div>
-
-          <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-lg">
-            <Shield className="h-4 w-4 text-purple-400" />
-            <span className="text-slate-400">Compliance:</span>
-            <span className="font-medium text-white">TIP-20 Memos</span>
-          </div>
-        </div>
-
-        {/* Wallet Status Button */}
-        <div className="flex items-center gap-3">
-          <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm transition shadow-lg shadow-emerald-600/20">
-            <div className="h-2 w-2 rounded-full bg-emerald-300 animate-ping" />
-            Connected (Agent Requester)
-          </button>
+      {/* Nav Right Links & Status */}
+      <div className="nav-right flex items-center gap-[27px] text-[13px] font-bold text-[#66706d] tracking-normal">
+        <a href="#workspaces" className="hover:text-[var(--ink)] transition">Workspaces</a>
+        <a href="#activity" className="hover:text-[var(--ink)] transition">Activity</a>
+        <a href="#docs" className="hover:text-[var(--ink)] transition">Docs</a>
+        
+        <div className="status flex items-center gap-[8px] text-[var(--deep)] bg-[#e1f5e5] px-[13px] py-[9px] rounded-full">
+          <span className="dot w-[7px] h-[7px] bg-[#37a667] rounded-full shadow-[0_0_0_3px_rgba(55,166,103,0.13)]" />
+          Agent online
         </div>
       </div>
-    </header>
+    </nav>
   );
 };
