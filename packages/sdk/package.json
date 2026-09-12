@@ -1,0 +1,18 @@
+{
+  "name": "@calyx/sdk",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for Calyx MPP Session Intents on Tempo L1",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test test/SessionEngine.test.js"
+  },
+  "dependencies": {
+    "viem": "^2.9.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "@types/node": "^20.11.0"
+  }
+}
