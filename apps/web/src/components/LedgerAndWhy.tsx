@@ -5,11 +5,9 @@ import React from 'react';
 export const LedgerAndWhy: React.FC = () => {
   return (
     <section className="lower">
-      {/* Live Ledger */}
       <article className="activity">
         <div className="eyebrow">Live ledger</div>
         <h2>Settlement activity</h2>
-
         <div className="rows">
           <div className="row">
             <div className="row-icon">✓</div>
@@ -40,7 +38,6 @@ export const LedgerAndWhy: React.FC = () => {
         </div>
       </article>
 
-      {/* Why Calyx */}
       <aside className="how">
         <div className="eyebrow" style={{ color: '#a66e52' }}>
           Why Calyx
@@ -49,7 +46,6 @@ export const LedgerAndWhy: React.FC = () => {
         <p>
           A worker never waits for an invoice. A requester never pays for unproven work. The verifier decides—then Tempo settles in a moment.
         </p>
-
         <div className="steps">
           <span>1. Claim</span>
           <i>→</i>

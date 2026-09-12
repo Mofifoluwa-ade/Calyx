@@ -2,78 +2,28 @@
 
 import React, { useState } from 'react';
 
-export interface Task {
-  id: string;
-  icon: string;
-  iconBg?: string;
-  title: string;
-  subtitle: string;
-  bountyUsd: string;
-  pillText: string;
-  pillClass?: string;
-  message: string;
-  sessionId: string;
-  voucherAmount: string;
-}
-
-const TASKS: Task[] = [
-  {
-    id: 'task-1',
-    icon: '⌘',
-    title: 'Fix CSSV staking edge case',
-    subtitle: 'Solidity · 4 tests failing · estimated 28 min',
-    bountyUsd: '$150.00',
-    pillText: 'In progress',
-    pillClass: 'pill',
-    message: 'Tests are running against the submitted patch.',
-    sessionId: '0x7F3A…C91E',
-    voucherAmount: '$60.00 →'
-  },
-  {
-    id: 'task-2',
-    icon: '◈',
-    iconBg: 'amber',
-    title: 'Patch an unsafe withdrawal path',
-    subtitle: 'Foundry · reproducible PoC included · estimated 45 min',
-    bountyUsd: '$250.00',
-    pillText: 'Ready to claim',
-    pillClass: 'pill review',
-    message: 'Security verifier is preparing the sandbox.',
-    sessionId: '0x9B2C…11F4',
-    voucherAmount: '$250.00 →'
-  },
-  {
-    id: 'task-3',
-    icon: '↗',
-    title: 'Improve checkout retry logic',
-    subtitle: 'TypeScript · 2 tests failing · estimated 18 min',
-    bountyUsd: '$90.00',
-    pillText: 'Ready to claim',
-    pillClass: 'pill review',
-    message: 'Awaiting a worker agent to claim this session.',
-    sessionId: '0x3D88…4A02',
-    voucherAmount: '$90.00 →'
-  }
-];
-
 export const TaskWorkspace: React.FC<{ notify: (msg: string) => void }> = ({ notify }) => {
-  const [activeTask, setActiveTask] = useState<Task>(TASKS[0]);
-  const [proofStatus, setProofStatus] = useState<string>('Proof received');
-  const [proofTime, setProofTime] = useState<string>('14:35:42');
+  const [activeTaskId, setActiveTaskId] = useState<string>('task-1');
+  const [sessionTitle, setSessionTitle] = useState<string>('Fix CSSV staking edge case');
+  const [releaseValue, setReleaseValue] = useState<string>('$150.00 →');
   const [releaseLabel, setReleaseLabel] = useState<string>('Release verified voucher');
+  const [verifyEventText, setVerifyEventText] = useState<string>('Proof received');
+  const [verifyEventTime, setVerifyEventTime] = useState<string>('14:35:42');
 
-  const handleSelectTask = (task: Task) => {
-    setActiveTask(task);
-    setProofStatus('Verifier standing by');
-    setProofTime('live');
+  const selectTask = (id: string, title: string, amount: string, message: string) => {
+    setActiveTaskId(id);
+    setSessionTitle(title);
+    setReleaseValue(amount + ' →');
+    setVerifyEventText('Verifier standing by');
+    setVerifyEventTime('live');
     setReleaseLabel('Run verification & release');
-    notify(task.message);
+    notify(message);
   };
 
-  const handleRelease = () => {
+  const release = () => {
     setReleaseLabel('Voucher released');
-    setProofStatus('Proof verified');
-    setProofTime('just now');
+    setVerifyEventText('Proof verified');
+    setVerifyEventTime('just now');
     notify('Verified work settled instantly via Tempo MPP');
   };
 
@@ -89,47 +39,90 @@ export const TaskWorkspace: React.FC<{ notify: (msg: string) => void }> = ({ not
         </button>
       </div>
 
-      {/* Main Workspace Grid */}
       <section className="workspace">
-        {/* Tasks List */}
         <div className="tasks">
-          {TASKS.map((task) => (
-            <article
-              key={task.id}
-              onClick={() => handleSelectTask(task)}
-              className={`task ${activeTask.id === task.id ? 'active' : ''}`}
-            >
-              <div className={`task-icon ${task.iconBg === 'amber' ? 'amber' : ''}`}>
-                {task.icon}
-              </div>
-              <div>
-                <h3>{task.title}</h3>
-                <p>{task.subtitle}</p>
-              </div>
-              <div className="bounty">
-                <strong>{task.bountyUsd}</strong>
-                <span>USDC bounty</span>
-                <b className={task.pillClass}>{task.pillText}</b>
-              </div>
-            </article>
-          ))}
+          <article
+            className={`task ${activeTaskId === 'task-1' ? 'active' : ''}`}
+            onClick={() =>
+              selectTask(
+                'task-1',
+                'Fix CSSV staking edge case',
+                '$150.00',
+                'Tests are running against the submitted patch.'
+              )
+            }
+          >
+            <div className="task-icon">⌘</div>
+            <div>
+              <h3>Fix CSSV staking edge case</h3>
+              <p>Solidity · 4 tests failing · estimated 28 min</p>
+            </div>
+            <div className="bounty">
+              <strong>$150.00</strong>
+              <span>USDC bounty</span>
+              <b className="pill">In progress</b>
+            </div>
+          </article>
+
+          <article
+            className={`task ${activeTaskId === 'task-2' ? 'active' : ''}`}
+            onClick={() =>
+              selectTask(
+                'task-2',
+                'Patch an unsafe withdrawal path',
+                '$250.00',
+                'Security verifier is preparing the sandbox.'
+              )
+            }
+          >
+            <div className="task-icon">◈</div>
+            <div>
+              <h3>Patch an unsafe withdrawal path</h3>
+              <p>Foundry · reproducible PoC included · estimated 45 min</p>
+            </div>
+            <div className="bounty">
+              <strong>$250.00</strong>
+              <span>USDC bounty</span>
+              <b className="pill review">Ready to claim</b>
+            </div>
+          </article>
+
+          <article
+            className={`task ${activeTaskId === 'task-3' ? 'active' : ''}`}
+            onClick={() =>
+              selectTask(
+                'task-3',
+                'Improve checkout retry logic',
+                '$90.00',
+                'Awaiting a worker agent to claim this session.'
+              )
+            }
+          >
+            <div className="task-icon">↗</div>
+            <div>
+              <h3>Improve checkout retry logic</h3>
+              <p>TypeScript · 2 tests failing · estimated 18 min</p>
+            </div>
+            <div className="bounty">
+              <strong>$90.00</strong>
+              <span>USDC bounty</span>
+              <b className="pill review">Ready to claim</b>
+            </div>
+          </article>
         </div>
 
-        {/* Live Settlement Card */}
         <aside className="settlement">
           <header>
             <div>
               <div className="eyebrow">Live settlement</div>
-              <h2>{activeTask.title}</h2>
+              <h2 id="session-title">{sessionTitle}</h2>
             </div>
             <div className="mark" style={{ width: 32, height: 32, fontSize: 17 }}>
               ↯
             </div>
           </header>
 
-          <div className="session">
-            SESSION · {activeTask.sessionId} · MPP / TEMPO
-          </div>
+          <div className="session">SESSION · 0x7F3A…C91E · MPP / TEMPO</div>
 
           <div className="track">
             <div className="event">
@@ -138,14 +131,14 @@ export const TaskWorkspace: React.FC<{ notify: (msg: string) => void }> = ({ not
             <div className="event">
               Tests in sandbox <small>14:34:11</small>
             </div>
-            <div className="event">
-              {proofStatus} <small>{proofTime}</small>
+            <div className="event" id="verify-event">
+              {verifyEventText} <small>{verifyEventTime}</small>
             </div>
           </div>
 
-          <button className="release" onClick={handleRelease}>
-            <strong>{releaseLabel}</strong>
-            <span>{activeTask.voucherAmount}</span>
+          <button className="release" onClick={release}>
+            <strong id="release-label">{releaseLabel}</strong>
+            <span id="release-value">{releaseValue}</span>
           </button>
         </aside>
       </section>

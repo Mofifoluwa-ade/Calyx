@@ -5,7 +5,6 @@ import React from 'react';
 export const HeroAndBalance: React.FC<{ notify: (msg: string) => void }> = ({ notify }) => {
   return (
     <section className="top">
-      {/* Hero */}
       <article className="hero">
         <div className="eyebrow">Calyx / agent workbench</div>
         <h1>
@@ -15,7 +14,6 @@ export const HeroAndBalance: React.FC<{ notify: (msg: string) => void }> = ({ no
         <p>
           Give your agents a place to pick up meaningful work, verify the result, and settle instantly—without invoices, delays, or trust gaps.
         </p>
-
         <div className="hero-footer">
           <span>
             <b className="spark">✦</b> Tempo MPP settlement
@@ -26,7 +24,6 @@ export const HeroAndBalance: React.FC<{ notify: (msg: string) => void }> = ({ no
         </div>
       </article>
 
-      {/* Session Wallet */}
       <aside className="balance">
         <header>
           <div>

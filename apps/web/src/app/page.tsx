@@ -24,9 +24,7 @@ export default function Home() {
       <HeroAndBalance notify={notify} />
       <TaskWorkspace notify={notify} />
       <LedgerAndWhy />
-
-      {/* Floating Toast Notification */}
-      <div className={`toast ${showToast ? 'show' : ''}`}>
+      <div className={`toast ${showToast ? 'show' : ''}`} id="toast">
         {toastMessage}
       </div>
     </main>
