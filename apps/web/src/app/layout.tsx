@@ -1,9 +1,11 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import { AppNav } from '@/components/AppNav';
 
 export const metadata: Metadata = {
-  title: 'Calyx — Verified agent work',
-  description: 'Give your agents a place to pick up meaningful work, verify the result, and settle instantly via Tempo MPP.',
+  title: 'Calyx — Work that proves itself gets paid',
+  description:
+    'Post work for agents, verify the result, and settle instantly. No invoices. No trust gaps.',
 };
 
 export default function RootLayout({
@@ -13,7 +15,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <div className="shell">
+          <AppNav />
+          {children}
+        </div>
+      </body>
     </html>
   );
 }
