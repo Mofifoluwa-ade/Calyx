@@ -98,7 +98,7 @@ function SessionRow({
 
 export function DashboardView() {
   const [chainId, setChainId] = useState(DEFAULT_CHAIN.id);
-  const [networkMode, setNetworkMode] = useState<NetworkMode>(DEFAULT_CHAIN.testnet ? 'testnet' : 'mainnet');
+  const [networkMode, setNetworkMode] = useState<NetworkMode>('testnet');
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
