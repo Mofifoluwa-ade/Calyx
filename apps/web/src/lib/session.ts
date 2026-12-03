@@ -4,6 +4,7 @@ import {
   custom,
   http,
   parseUnits,
+  formatUnits,
   keccak256,
   encodePacked,
   toHex,
@@ -13,13 +14,12 @@ import {
   type PublicClient,
 } from 'viem';
 import { calyxEscrowAbi, erc20Abi, getContracts } from './contracts';
-import { getChain, DEFAULT_CHAIN, type SupportedChainId } from './chains';
+import { getChain, DEFAULT_CHAIN } from './chains';
 
 export type OpenSessionParams = {
   title: string;
   description: string;
   budgetUsd: number;
-  /** Optional preferred worker; zero address = open to any */
   worker?: Address;
   durationSeconds?: number;
 };
@@ -30,6 +30,50 @@ export type OpenSessionResult = {
   chainId: number;
 };
 
+export type OnChainSession = {
+  sessionId: Hex;
+  requester: Address;
+  worker: Address;
+  token: Address;
+  maxDeposit: bigint;
+  claimedAmount: bigint;
+  expiryTimestamp: bigint;
+  state: number; // 0 NONE, 1 OPEN, 2 SETTLED, 3 REFUNDED
+  taskHash: Hex;
+};
+
+export type DashboardData = {
+  chainId: number;
+  chainName: string;
+  address: Address | null;
+  tokenBalance: bigint | null;
+  tokenSymbol: string;
+  decimals: number;
+  contractsReady: boolean;
+  sessions: OnChainSession[];
+  error?: string;
+};
+
+const STATE_LABEL: Record<number, string> = {
+  0: 'None',
+  1: 'Open',
+  2: 'Settled',
+  3: 'Refunded',
+};
+
+export function sessionStateLabel(state: number): string {
+  return STATE_LABEL[state] ?? `State ${state}`;
+}
+
+export function formatToken(amount: bigint, decimals: number, symbol?: string): string {
+  const n = Number(formatUnits(amount, decimals));
+  const formatted = n.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return symbol ? `${formatted} ${symbol}` : `$${formatted}`;
+}
+
 function taskHashFromContent(title: string, description: string): Hex {
   return keccak256(encodePacked(['string', 'string'], [title, description]));
 }
@@ -39,19 +83,165 @@ function randomSessionId(): Hex {
   return toHex(bytes);
 }
 
+function getEthereum(): any | null {
+  if (typeof window === 'undefined') return null;
+  return (window as any).ethereum ?? null;
+}
+
+export async function connectWallet(): Promise<Address> {
+  const ethereum = getEthereum();
+  if (!ethereum) throw new Error('No injected wallet found');
+  const accounts: string[] = await ethereum.request({ method: 'eth_requestAccounts' });
+  if (!accounts[0]) throw new Error('No account');
+  return accounts[0] as Address;
+}
+
+export async function getConnectedAddress(): Promise<Address | null> {
+  const ethereum = getEthereum();
+  if (!ethereum) return null;
+  try {
+    const accounts: string[] = await ethereum.request({ method: 'eth_accounts' });
+    return (accounts[0] as Address) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Opens a real MPP session: approve token (if needed) then openSession.
- * Throws if wallet missing, chain unsupported, or contracts not deployed.
+ * Load real dashboard state from the selected testnet.
+ * No mock jobs. Empty sessions when contracts are missing or wallet is disconnected.
  */
+export async function loadDashboardData(opts?: {
+  chainId?: number;
+  address?: Address | null;
+}): Promise<DashboardData> {
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const chain = getChain(chainId);
+  const contracts = getContracts(chainId);
+
+  const base: DashboardData = {
+    chainId,
+    chainName: chain?.name ?? `Chain ${chainId}`,
+    address: opts?.address ?? null,
+    tokenBalance: null,
+    tokenSymbol: contracts?.tokenSymbol ?? 'USD',
+    decimals: contracts?.decimals ?? 6,
+    contractsReady: Boolean(contracts?.escrow && contracts?.token),
+    sessions: [],
+  };
+
+  if (!chain) {
+    return { ...base, error: `Unsupported chain ${chainId}` };
+  }
+
+  if (!contracts?.escrow || !contracts?.token) {
+    return {
+      ...base,
+      error: `Contracts not deployed on ${chain.name} yet. Deploy CalyxEscrow and set addresses in lib/contracts.ts.`,
+    };
+  }
+
+  const publicClient = createPublicClient({
+    chain,
+    transport: http(),
+  }) as PublicClient;
+
+  let address = opts?.address ?? null;
+  if (!address) {
+    address = await getConnectedAddress();
+  }
+
+  base.address = address;
+
+  try {
+    if (address) {
+      const bal = await publicClient.readContract({
+        address: contracts.token,
+        abi: erc20Abi,
+        functionName: 'balanceOf',
+        args: [address],
+      });
+      base.tokenBalance = bal as bigint;
+    }
+
+    // Pull sessions (cap for testnet safety)
+    const count = (await publicClient.readContract({
+      address: contracts.escrow,
+      abi: calyxEscrowAbi,
+      functionName: 'getSessionCount',
+    })) as bigint;
+
+    const max = Math.min(Number(count), 40);
+    const sessions: OnChainSession[] = [];
+
+    for (let i = 0; i < max; i++) {
+      const sid = (await publicClient.readContract({
+        address: contracts.escrow,
+        abi: calyxEscrowAbi,
+        functionName: 'sessionIds',
+        args: [BigInt(i)],
+      })) as Hex;
+
+      const raw = (await publicClient.readContract({
+        address: contracts.escrow,
+        abi: calyxEscrowAbi,
+        functionName: 'sessions',
+        args: [sid],
+      })) as readonly [
+        Hex,
+        Address,
+        Address,
+        Address,
+        bigint,
+        bigint,
+        bigint,
+        number,
+        Hex,
+      ];
+
+      const session: OnChainSession = {
+        sessionId: raw[0],
+        requester: raw[1],
+        worker: raw[2],
+        token: raw[3],
+        maxDeposit: raw[4],
+        claimedAmount: raw[5],
+        expiryTimestamp: raw[6],
+        state: Number(raw[7]),
+        taskHash: raw[8],
+      };
+
+      // If wallet connected, only show sessions involving this address
+      if (address) {
+        const a = address.toLowerCase();
+        if (
+          session.requester.toLowerCase() !== a &&
+          session.worker.toLowerCase() !== a
+        ) {
+          continue;
+        }
+      }
+
+      sessions.push(session);
+    }
+
+    // Newest first
+    sessions.reverse();
+    base.sessions = sessions;
+  } catch (e: any) {
+    base.error = e?.shortMessage || e?.message || 'Failed to read chain state';
+  }
+
+  return base;
+}
+
 export async function openSessionOnChain(
   params: OpenSessionParams,
   opts?: { chainId?: number }
 ): Promise<OpenSessionResult> {
-  if (typeof window === 'undefined' || !(window as any).ethereum) {
-    throw new Error('No wallet detected. Connect a wallet first.');
-  }
+  const ethereum = getEthereum();
+  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
 
-  const ethereum = (window as any).ethereum;
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
   const chain = getChain(chainId);
   if (!chain) throw new Error(`Unsupported chain: ${chainId}`);
@@ -76,7 +266,6 @@ export async function openSessionOnChain(
   const [account] = await walletClient.requestAddresses();
   if (!account) throw new Error('Wallet returned no account');
 
-  // Ensure correct network
   const current = await publicClient.getChainId();
   if (current !== chainId) {
     try {
@@ -109,10 +298,9 @@ export async function openSessionOnChain(
   const amount = parseUnits(params.budgetUsd.toFixed(contracts.decimals), contracts.decimals);
   const sessionId = randomSessionId();
   const worker = (params.worker ?? '0x0000000000000000000000000000000000000000') as Address;
-  const duration = BigInt(params.durationSeconds ?? 7 * 24 * 60 * 60); // 7d default
+  const duration = BigInt(params.durationSeconds ?? 7 * 24 * 60 * 60);
   const taskHash = taskHashFromContent(params.title, params.description);
 
-  // Approve if allowance insufficient
   const allowance = await publicClient.readContract({
     address: contracts.token,
     abi: erc20Abi,
@@ -120,7 +308,7 @@ export async function openSessionOnChain(
     args: [account, contracts.escrow],
   });
 
-  if (allowance < amount) {
+  if ((allowance as bigint) < amount) {
     const approveHash = await walletClient.writeContract({
       address: contracts.token,
       abi: erc20Abi,
@@ -144,26 +332,4 @@ export async function openSessionOnChain(
   await publicClient.waitForTransactionReceipt({ hash: txHash });
 
   return { sessionId, txHash, chainId };
-}
-
-export async function connectWallet(): Promise<Address> {
-  if (typeof window === 'undefined' || !(window as any).ethereum) {
-    throw new Error('No injected wallet found');
-  }
-  const ethereum = (window as any).ethereum;
-  const accounts: string[] = await ethereum.request({ method: 'eth_requestAccounts' });
-  if (!accounts[0]) throw new Error('No account');
-  return accounts[0] as Address;
-}
-
-export async function getConnectedAddress(): Promise<Address | null> {
-  if (typeof window === 'undefined' || !(window as any).ethereum) return null;
-  try {
-    const accounts: string[] = await (window as any).ethereum.request({
-      method: 'eth_accounts',
-    });
-    return (accounts[0] as Address) ?? null;
-  } catch {
-    return null;
-  }
 }

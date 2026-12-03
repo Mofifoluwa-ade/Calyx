@@ -2,7 +2,7 @@ import { type Address, type Abi } from 'viem';
 import type { SupportedChainId } from './chains';
 
 /**
- * CalyxEscrow minimal ABI for deposit / session flow.
+ * CalyxEscrow minimal ABI for deposit / session / dashboard reads.
  */
 export const calyxEscrowAbi = [
   {
@@ -64,6 +64,20 @@ export const calyxEscrowAbi = [
       { name: 'state', type: 'uint8' },
       { name: 'taskHash', type: 'bytes32' },
     ],
+  },
+  {
+    type: 'function',
+    name: 'getSessionCount',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'sessionIds',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'uint256' }],
+    outputs: [{ name: '', type: 'bytes32' }],
   },
   {
     type: 'event',
@@ -129,32 +143,35 @@ export interface ChainContracts {
 
 /**
  * Per-chain contract addresses.
- * RH values come from the existing broadcast (chain 4663).
+ * Testnets only for product use.
+ * RH mainnet addresses kept from broadcast for local experiments;
  * Tempo / Giwa / Elysium: deploy then fill in.
  */
 export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
-  // Robinhood Chain (from contracts/broadcast)
   4663: {
     escrow: '0xe7f1725e7734ce288f8367e1bb143e90bb3f0512',
     token: '0x5fbdb2315678afecb367f032d93f642f64180aa3',
     tokenSymbol: 'tUSD',
     decimals: 6,
   },
-  // Tempo Moderato — deploy CalyxEscrow + use a TIP-20 test stablecoin
+  46630: {
+    escrow: null,
+    token: null,
+    tokenSymbol: 'tUSD',
+    decimals: 6,
+  },
   42431: {
     escrow: null,
     token: null,
     tokenSymbol: 'pathUSD',
     decimals: 6,
   },
-  // Giwa Sepolia
   91342: {
     escrow: null,
     token: null,
     tokenSymbol: 'USDC',
     decimals: 6,
   },
-  // Elysium main / test
   99901: {
     escrow: null,
     token: null,
