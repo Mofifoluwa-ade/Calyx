@@ -185,6 +185,7 @@ export function DashboardView() {
       setData((previous) => previous ? { ...previous, error: error instanceof Error ? error.message : 'Wallet connection failed.' } : {
         chainId, chainName: chain?.name ?? 'Network', address: null, tokenBalance: null,
         tokenSymbol: 'USD', decimals: 6, contractsReady: false, sessions: [],
+        sessionsTruncated: false,
         error: error instanceof Error ? error.message : 'Wallet connection failed.',
       });
     } finally {
