@@ -150,14 +150,14 @@ export async function loadDashboardData(opts?: {
   if (!address) address = await getConnectedAddress();
   base.address = address;
 
-  if (!chain) {
-    return { ...base, error: `Unsupported chain ${chainId}` };
+  if (!chain || !chain.testnet) {
+    return { ...base, error: `Calyx only supports configured testnets. Unsupported chain ${chainId}` };
   }
 
   if (!contracts?.escrow || !contracts?.token) {
     return {
       ...base,
-      error: `Contracts not deployed on ${chain.name} yet. Deploy CalyxEscrow and set addresses in lib/contracts.ts.`,
+      error: `Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`,
     };
   }
 
@@ -252,7 +252,7 @@ export async function openSessionOnChain(
   const contracts = getContracts(chainId);
   if (!contracts?.escrow || !contracts?.token) {
     throw new Error(
-      `Contracts not deployed on ${chain.name} yet. Deploy CalyxEscrow + a stablecoin, then set addresses in lib/contracts.ts.`
+      `Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`
     );
   }
 
