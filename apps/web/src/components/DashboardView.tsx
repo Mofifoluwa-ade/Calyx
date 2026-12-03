@@ -104,6 +104,7 @@ export function DashboardView() {
   const [connecting, setConnecting] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [allChains, setAllChains] = useState(false);
   const [filter, setFilter] = useState<SessionFilter>('all');
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -271,6 +272,7 @@ export function DashboardView() {
             <button type="button" aria-pressed="true" className="active">Testnet</button>
           </div>
           <label className="dash-sidebar-select-label" htmlFor="dash-network-select">Chain</label>
+          <button type="button" className={`dash-all-chains ${allChains ? 'active' : ''}`} aria-pressed={allChains} onClick={() => setAllChains(!allChains)}>All chains</button>
           <select id="dash-network-select" className="dash-sidebar-select" value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>
             {modeChains.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}
           </select>
@@ -295,7 +297,7 @@ export function DashboardView() {
         <div className="dash-overview-main">
           <div className="dash-overview-topline">
             <span className="dash-live"><i className={address ? 'is-connected' : ''} /> {address ? 'Wallet connected' : 'Wallet not connected'}</span>
-            <span className="dash-current-network">{chain?.name ?? 'Unsupported network'}</span>
+            <span className="dash-current-network">{allChains ? 'All testnet chains' : chain?.name ?? 'Unsupported network'}</span>
           </div>
           <div className="dash-wallet-content">
             <div className="dash-wallet-icon"><Icon name="wallet" /></div>
