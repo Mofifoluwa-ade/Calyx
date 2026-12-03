@@ -144,13 +144,13 @@ export interface ChainContracts {
 /**
  * Per-chain contract addresses.
  * Testnets only for product use.
- * RH mainnet addresses kept from broadcast for local experiments;
+ * Mainnet addresses must be set from verified deployments;
  * Tempo / Giwa / Elysium: deploy then fill in.
  */
 export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
   4663: {
-    escrow: '0xe7f1725e7734ce288f8367e1bb143e90bb3f0512',
-    token: '0x5fbdb2315678afecb367f032d93f642f64180aa3',
+    escrow: null,
+    token: null,
     tokenSymbol: 'tUSD',
     decimals: 6,
   },
