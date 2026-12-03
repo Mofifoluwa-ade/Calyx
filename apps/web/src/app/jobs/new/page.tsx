@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { connectWallet, getConnectedAddress, openSessionOnChain } from '../../../lib/session';
+import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '../../../lib/chains';
+import { getContracts } from '../../../lib/contracts';
 
 export default function NewJobPage() {
   const router = useRouter();
@@ -11,14 +14,56 @@ export default function NewJobPage() {
   const [budget, setBudget] = useState('100');
   const [category, setCategory] = useState('code');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [address, setAddress] = useState<string | null>(null);
+  const [chainId, setChainId] = useState<number>(DEFAULT_CHAIN.id);
+  const [txHash, setTxHash] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    getConnectedAddress().then((a) => setAddress(a));
+  }, []);
+
+  const contracts = getContracts(chainId);
+  const chain = getChain(chainId);
+  const canDeposit = Boolean(contracts?.escrow && contracts?.token && address);
+
+  const handleConnect = async () => {
+    setError(null);
+    try {
+      const a = await connectWallet();
+      setAddress(a);
+    } catch (e: any) {
+      setError(e?.message ?? 'Failed to connect wallet');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     setSubmitting(true);
-    // Demo: just navigate to jobs list after a short delay
-    setTimeout(() => {
-      router.push('/jobs');
-    }, 600);
+    setTxHash(null);
+
+    try {
+      if (canDeposit) {
+        const result = await openSessionOnChain(
+          {
+            title,
+            description,
+            budgetUsd: Number(budget),
+          },
+          { chainId }
+        );
+        setTxHash(result.txHash);
+        // Brief pause so user sees success, then go to jobs
+        setTimeout(() => router.push('/jobs'), 1200);
+      } else {
+        // Demo fallback when no wallet / contracts
+        setTimeout(() => router.push('/jobs'), 600);
+      }
+    } catch (err: any) {
+      setError(err?.message ?? 'Failed to open session');
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -27,11 +72,52 @@ export default function NewJobPage() {
         <div>
           <div className="eyebrow">New job</div>
           <h1>Post work</h1>
-          <p className="page-sub">Describe what you need. Set a budget. Funds stay locked until the work is verified.</p>
+          <p className="page-sub">
+            Describe what you need. Set a budget. Funds stay locked until the work is verified.
+          </p>
         </div>
       </header>
 
       <form className="form-card" onSubmit={handleSubmit}>
+        {/* Wallet + chain */}
+        <div className="field" style={{ marginBottom: '1rem' }}>
+          <span>Wallet & network</span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', marginTop: '0.35rem' }}>
+            {address ? (
+              <span className="font-mono text-sm" style={{ opacity: 0.85 }}>
+                {address.slice(0, 6)}…{address.slice(-4)}
+              </span>
+            ) : (
+              <button type="button" className="btn-ghost" onClick={handleConnect}>
+                Connect wallet
+              </button>
+            )}
+            <select
+              value={chainId}
+              onChange={(e) => setChainId(Number(e.target.value))}
+              style={{ padding: '0.35rem 0.5rem', borderRadius: 8 }}
+            >
+              {SUPPORTED_CHAINS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.id})
+                </option>
+              ))}
+            </select>
+          </div>
+          {!canDeposit && (
+            <p className="form-note" style={{ marginTop: '0.5rem' }}>
+              {address
+                ? `Contracts not set on ${chain?.name ?? 'this chain'} yet — posting will stay demo-only.`
+                : 'Connect a wallet to lock a real budget. Without it this stays a demo post.'}
+            </p>
+          )}
+          {canDeposit && (
+            <p className="form-note" style={{ marginTop: '0.5rem' }}>
+              Will call openSession on {chain?.name} and lock {budget} {contracts?.tokenSymbol}.
+            </p>
+          )}
+        </div>
+
         <label className="field">
           <span>Title</span>
           <input
@@ -81,12 +167,49 @@ export default function NewJobPage() {
           The full budget is reserved when you post. Unused amount returns to you after the job is closed.
         </div>
 
+        {error && (
+          <div
+            style={{
+              padding: '0.75rem 1rem',
+              borderRadius: 10,
+              background: 'rgba(220, 38, 38, 0.08)',
+              color: '#b91c1c',
+              fontSize: '0.875rem',
+              marginBottom: '0.75rem',
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {txHash && (
+          <div
+            style={{
+              padding: '0.75rem 1rem',
+              borderRadius: 10,
+              background: 'rgba(5, 150, 105, 0.08)',
+              color: '#047857',
+              fontSize: '0.875rem',
+              marginBottom: '0.75rem',
+              fontFamily: 'ui-monospace, monospace',
+            }}
+          >
+            Session opened · tx {txHash.slice(0, 10)}…{txHash.slice(-8)}
+          </div>
+        )}
+
         <div className="form-actions">
           <Link href="/jobs" className="btn-ghost">
             Cancel
           </Link>
           <button type="submit" className="btn-primary" disabled={submitting}>
-            {submitting ? 'Posting…' : 'Post job & lock budget'}
+            {submitting
+              ? canDeposit
+                ? 'Locking budget…'
+                : 'Posting…'
+              : canDeposit
+                ? 'Post job & lock budget'
+                : 'Post job (demo)'}
           </button>
         </div>
       </form>
