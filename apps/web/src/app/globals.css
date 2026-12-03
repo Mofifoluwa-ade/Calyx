@@ -1614,3 +1614,29 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .app-mobile-nav, .app-mobile-link { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+
+/* Jobs filters and settings surfaces */
+.jobs-tools { display:flex; flex-direction:column; gap:14px; margin:0 0 22px; padding:16px; border:1px solid var(--line); border-radius:18px; background:var(--card); box-shadow:0 8px 24px rgba(31,43,41,.045); }
+.jobs-filters { display:flex; flex-wrap:wrap; gap:8px; }
+.jobs-filters button { border:1px solid #e5e9e1; border-radius:999px; padding:9px 14px; background:#f7f8f4; color:#68756c; font-size:12px; font-weight:800; transition:all .15s ease; }
+.jobs-filters button:hover { border-color:#c5d9c8; background:#f0f6ef; color:#28563c; }
+.jobs-filters button.active { border-color:var(--deep); background:var(--deep); color:white; box-shadow:0 3px 8px rgba(18,53,46,.14); }
+.jobs-search { display:flex; height:44px; align-items:center; gap:10px; padding:0 13px; border:1px solid #e4e9e1; border-radius:12px; background:#fbfcf8; color:#72907b; }
+.jobs-search > span { font-size:20px; }
+.jobs-search input { width:100%; min-width:0; border:0; outline:0; background:transparent; color:var(--ink); font-size:13px; }
+.jobs-search:focus-within { border-color:#8db998; box-shadow:0 0 0 3px rgba(109,164,120,.12); }
+.settings-card { display:flex; align-items:center; justify-content:space-between; gap:22px; margin:0 0 14px; padding:22px; border:1px solid var(--line); border-radius:18px; background:var(--card); box-shadow:0 9px 26px rgba(31,43,41,.045); }
+.settings-card > div { display:flex; align-items:center; gap:15px; }
+.settings-icon { display:grid; width:44px; height:44px; flex:none; place-items:center; border-radius:14px; background:#eaf3e9; color:#36744d; font-size:19px; }
+.settings-card h2 { margin:0 0 5px; color:#183a30; font-size:16px; letter-spacing:-.035em; }
+.settings-card p { margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
+@media(max-width:620px) {
+  .jobs-tools { gap:12px; margin-bottom:16px; padding:13px; border-radius:15px; }
+  .jobs-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .jobs-filters button { min-height:40px; padding:8px 10px; text-align:center; }
+  .jobs-filters button:first-child { grid-column:1/-1; }
+  .jobs-search { height:42px; }
+  .settings-card { align-items:flex-start; flex-direction:column; gap:17px; padding:17px; border-radius:16px; }
+  .settings-card .btn-primary { width:100%; }
+}
