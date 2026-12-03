@@ -23,17 +23,30 @@ forge test -vvv
 ## Deploy to one testnet
 
 1. Fund a dedicated deployer with that testnet's gas token.
-2. Put `PRIVATE_KEY` and `CALYX_FEE_RECIPIENT` in a local `.env` file. Never commit it.
-3. Load the environment and run the matching endpoint. For example:
+2. Put `PRIVATE_KEY` and `CALYX_FEE_RECIPIENT` in the repository-root `.env` file (copy `.env.example` first). Never commit it or share the key in chat.
+3. From the repository root, load the environment, then enter the contracts directory:
 
 ```sh
 source .env
+cd contracts
 forge script script/DeployCalyx.s.sol:DeployCalyx \
   --rpc-url robinhood_testnet \
   --broadcast
 ```
 
-Use `tempo_testnet`, `giwa_sepolia`, or `elysium_testnet` for the other supported networks.
+On Windows PowerShell, load the same root `.env` before changing directories:
+
+```powershell
+Get-Content .env | ForEach-Object {
+  if ($_ -match '^\\s*([^#][^=]*)=(.*)$') {
+    Set-Item -Path "Env:$($matches[1])" -Value $matches[2]
+  }
+}
+Set-Location contracts
+forge script script/DeployCalyx.s.sol:DeployCalyx --rpc-url robinhood_testnet --broadcast
+```
+
+Use `tempo_testnet`, `giwa_sepolia`, or `elysium_testnet` instead of `robinhood_testnet` for the other supported networks.
 
 The script deploys a test-only `MockTIP20`, `CalyxEscrow`, and `VerifierRegistry`. The mock token has six decimals and an unrestricted mint function. It is a faucet-style test asset and must never be deployed to mainnet.
 
@@ -43,7 +56,7 @@ After a deployment has been confirmed on the intended testnet:
 
 1. Verify the three deployment addresses and transaction receipts in that network's explorer.
 2. Set the matching `NEXT_PUBLIC_CALYX_*_ESCROW` and `NEXT_PUBLIC_CALYX_*_TOKEN` variables from `.env.example`.
-3. Redeploy the web app so Next.js inlines the public addresses.
+3. For local Next.js development, copy only the relevant `NEXT_PUBLIC_CALYX_*` values into `apps/web/.env.local`. In Vercel, add the same public variables to the Calyx project's Preview environment and redeploy the preview.
 4. Connect a wallet, switch to the same testnet, mint test tokens from the mock token if needed, approve the escrow, and open a session.
 
 Do not copy addresses from `contracts/broadcast/DeployCalyx.s.sol/4663`: that artifact records standard Anvil deployment addresses and a local development chain ID in its transactions. It is not a live Robinhood testnet deployment.
