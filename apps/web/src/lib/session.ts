@@ -51,6 +51,7 @@ export type DashboardData = {
   decimals: number;
   contractsReady: boolean;
   sessions: OnChainSession[];
+  sessionsTruncated: boolean;
   error?: string;
 };
 
@@ -128,7 +129,12 @@ export async function loadDashboardData(opts?: {
     decimals: contracts?.decimals ?? 6,
     contractsReady: Boolean(contracts?.escrow && contracts?.token),
     sessions: [],
+    sessionsTruncated: false,
   };
+
+  let address = opts?.address ?? null;
+  if (!address) address = await getConnectedAddress();
+  base.address = address;
 
   if (!chain) {
     return { ...base, error: `Unsupported chain ${chainId}` };
@@ -141,20 +147,14 @@ export async function loadDashboardData(opts?: {
     };
   }
 
+  if (!address) return base;
+
   const publicClient = createPublicClient({
     chain,
     transport: http(),
   }) as PublicClient;
 
-  let address = opts?.address ?? null;
-  if (!address) {
-    address = await getConnectedAddress();
-  }
-
-  base.address = address;
-
   try {
-    if (address) {
       const bal = await publicClient.readContract({
         address: contracts.token,
         abi: erc20Abi,
@@ -171,15 +171,17 @@ export async function loadDashboardData(opts?: {
       functionName: 'getSessionCount',
     })) as bigint;
 
-    const max = Math.min(Number(count), 40);
+    const max = count > 40n ? 40 : Number(count);
+    base.sessionsTruncated = count > 40n;
     const sessions: OnChainSession[] = [];
 
     for (let i = 0; i < max; i++) {
+      const sessionIndex = count - BigInt(i) - 1n;
       const sid = (await publicClient.readContract({
         address: contracts.escrow,
         abi: calyxEscrowAbi,
         functionName: 'sessionIds',
-        args: [BigInt(i)],
+        args: [sessionIndex],
       })) as Hex;
 
       const raw = (await publicClient.readContract({
@@ -211,22 +213,11 @@ export async function loadDashboardData(opts?: {
         taskHash: raw[8],
       };
 
-      // If wallet connected, only show sessions involving this address
-      if (address) {
-        const a = address.toLowerCase();
-        if (
-          session.requester.toLowerCase() !== a &&
-          session.worker.toLowerCase() !== a
-        ) {
-          continue;
-        }
-      }
+      const wallet = address.toLowerCase();
+      if (session.requester.toLowerCase() !== wallet && session.worker.toLowerCase() !== wallet) continue;
 
       sessions.push(session);
     }
-
-    // Newest first
-    sessions.reverse();
     base.sessions = sessions;
   } catch (e: any) {
     base.error = e?.shortMessage || e?.message || 'Failed to read chain state';
