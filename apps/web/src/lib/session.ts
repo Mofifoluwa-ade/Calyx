@@ -86,7 +86,10 @@ function randomSessionId(): Hex {
 
 function getEthereum(): any | null {
   if (typeof window === 'undefined') return null;
-  return (window as any).ethereum ?? null;
+  const ethereum = (window as any).ethereum ?? null;
+  if (!ethereum) return null;
+  const providers = Array.isArray(ethereum.providers) ? ethereum.providers : [];
+  return providers.find((provider: any) => provider.isMetaMask) ?? providers[0] ?? ethereum;
 }
 
 export async function connectWallet(): Promise<Address> {

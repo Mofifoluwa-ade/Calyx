@@ -4,46 +4,58 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const links = [
-  { href: '/explore', label: 'Explore' },
-  { href: '/dashboard', label: 'Dashboard' },
-  { href: '/jobs', label: 'Jobs' },
-  { href: '/wallet', label: 'Wallet' },
+  { href: '/explore', label: 'Explore', icon: '⌖' },
+  { href: '/dashboard', label: 'Dashboard', icon: '◫' },
+  { href: '/jobs', label: 'Jobs', icon: '↗' },
+  { href: '/wallet', label: 'Wallet', icon: '◈' },
 ];
 
 export function AppNav() {
   const pathname = usePathname();
+  const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
 
   return (
-    <nav className="app-nav">
-      <Link href="/" className="brand">
-        <div className="mark">⌁</div>
-        <span>calyx</span>
-      </Link>
-
-      <div className="nav-links">
-        {links.map((l) => {
-          const active = pathname === l.href || pathname.startsWith(l.href + '/');
-          return (
-            <Link
-              key={l.href}
-              href={l.href}
-              className={active ? 'nav-link active' : 'nav-link'}
-            >
-              {l.label}
-            </Link>
-          );
-        })}
-      </div>
-
-      <div className="nav-right">
-        <Link href="/jobs/new" className="btn-primary small">
-          Post a job
+    <>
+      <header className="app-nav">
+        <Link href="/" className="brand">
+          <div className="mark">⌁</div>
+          <span>calyx</span>
         </Link>
-        <div className="status">
-          <span className="dot" />
-          Online
+
+        <nav className="nav-links" aria-label="App navigation">
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={isActive(link.href) ? 'page' : undefined}
+              className={isActive(link.href) ? 'nav-link active' : 'nav-link'}
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="nav-right">
+          <div className="status">
+            <span className="dot" />
+            Online
+          </div>
         </div>
-      </div>
-    </nav>
+      </header>
+
+      <nav className="app-mobile-nav" aria-label="App navigation">
+        {links.map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            aria-current={isActive(link.href) ? 'page' : undefined}
+            className={isActive(link.href) ? 'app-mobile-link active' : 'app-mobile-link'}
+          >
+            <span className="app-mobile-icon" aria-hidden="true">{link.icon}</span>
+            <span>{link.label}</span>
+          </Link>
+        ))}
+      </nav>
+    </>
   );
 }

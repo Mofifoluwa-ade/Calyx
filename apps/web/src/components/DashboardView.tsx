@@ -18,6 +18,13 @@ type NetworkMode = 'testnet' | 'mainnet';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
+function walletErrorMessage(error: unknown) {
+  const walletError = error as { code?: number; message?: string };
+  if (walletError.code === 4001) return 'The request was cancelled in your wallet. Try again when you are ready.';
+  if (walletError.code === -32002) return 'A wallet request is already open. Check your wallet and finish that request.';
+  return walletError.message ?? 'The wallet could not complete this request.';
+}
+
 function shortAddress(address: string) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
@@ -96,6 +103,7 @@ export function DashboardView() {
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [filter, setFilter] = useState<SessionFilter>('all');
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -193,17 +201,14 @@ export function DashboardView() {
   }, [filter, query, sessions]);
 
   const handleConnect = async () => {
+    setActionError(null);
     setConnecting(true);
     try {
       const account = await connectWallet();
+      setActionError(null);
       await refresh(account);
     } catch (error) {
-      setData((previous) => previous ? { ...previous, error: error instanceof Error ? error.message : 'Wallet connection failed.' } : {
-        chainId, chainName: chain?.name ?? 'Network', address: null, tokenBalance: null,
-        tokenSymbol: 'USD', decimals: 6, contractsReady: false, sessions: [],
-        sessionsTruncated: false,
-        error: error instanceof Error ? error.message : 'Wallet connection failed.',
-      });
+      setActionError(walletErrorMessage(error));
     } finally {
       setConnecting(false);
     }
@@ -212,12 +217,13 @@ export function DashboardView() {
   const handleSwitchNetwork = async () => {
     const ethereum = (window as Window & { ethereum?: { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;
     if (!ethereum || !chain) return;
+    setActionError(null);
     setSwitching(true);
     try {
       await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
     } catch (error) {
       if ((error as { code?: number })?.code !== 4902) {
-        setData((previous) => previous ? { ...previous, error: error instanceof Error ? error.message : 'Could not switch networks.' } : previous);
+        setActionError(walletErrorMessage(error));
         setSwitching(false);
         return;
       }
@@ -231,7 +237,7 @@ export function DashboardView() {
         }] });
         await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
       } catch (addError) {
-        setData((previous) => previous ? { ...previous, error: addError instanceof Error ? addError.message : 'Could not add this network to your wallet.' } : previous);
+        setActionError(walletErrorMessage(addError));
       }
     } finally {
       setSwitching(false);
@@ -244,7 +250,7 @@ export function DashboardView() {
       setCopiedId(value);
       window.setTimeout(() => setCopiedId(null), 1800);
     } catch {
-      setData((previous) => previous ? { ...previous, error: 'Clipboard access is unavailable in this browser.' } : previous);
+      setActionError('Clipboard access is unavailable in this browser.');
     }
   };
 
@@ -306,6 +312,8 @@ export function DashboardView() {
           {needsNetworkSwitch && <div className="dash-network-mismatch"><span>Your wallet is on another network.</span><button type="button" onClick={() => void handleSwitchNetwork()} disabled={switching}>{switching ? 'Switching…' : `Switch to ${chain?.name}`} <Icon name="arrow" /></button></div>}
         </div>
       </section>
+
+      {actionError && <div className="dash-alert" role="alert"><span className="dash-alert-icon">!</span><div><strong>Wallet action didn’t complete</strong><p>{actionError}</p></div><button type="button" onClick={() => setActionError(null)}>Dismiss</button></div>}
 
       {activeData?.error && activeData.contractsReady && <div className="dash-alert" role="alert"><span className="dash-alert-icon">!</span><div><strong>Couldn’t load all account data</strong><p>{activeData.error}</p></div><button type="button" onClick={() => void refresh(address)} disabled={loading}>Try again</button></div>}
 
