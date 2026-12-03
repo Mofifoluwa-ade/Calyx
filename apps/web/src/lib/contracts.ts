@@ -16,7 +16,6 @@ export const calyxEscrowAbi = [
       { name: 'maxDeposit', type: 'uint256' },
       { name: 'durationSeconds', type: 'uint64' },
       { name: 'taskHash', type: 'bytes32' },
-      { name: 'feeBps', type: 'uint16' },
     ],
     outputs: [{ name: '', type: 'bytes32' }],
   },
@@ -72,6 +71,7 @@ export const calyxEscrowAbi = [
       { name: 'expiryTimestamp', type: 'uint64' },
       { name: 'state', type: 'uint8' },
       { name: 'taskHash', type: 'bytes32' },
+      { name: 'feeBps', type: 'uint16' },
     ],
   },
   {
