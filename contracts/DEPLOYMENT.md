@@ -52,9 +52,11 @@ Do not copy addresses from `contracts/broadcast/DeployCalyx.s.sol/4663`: that ar
 
 - A requester deposits the maximum budget when opening a session.
 - A session may be created with a zero worker address so it can be claimed by a worker later.
-- A worker can claim an unassigned session once; the requester cannot claim their own session.
+- A worker must be assigned before settlement; a worker can claim an unassigned session once, and the requester cannot claim their own session.
+- The protocol fee rate is snapshotted when a session opens, so later owner fee changes do not alter an active session.
 - The requester signs a cumulative settlement voucher bound to the session, amount, escrow address, chain ID, and TIP-20 memo.
-- Settlement pays the worker net of the protocol fee and returns the unused deposit to the requester.
+- Settlement pays the worker net of the snapshotted protocol fee and returns the unused deposit to the requester.
+- Memo transfers are checked against recipient balance deltas before the standard-transfer fallback is attempted, preventing silent no-op memo calls or duplicate payouts.
 - Unsettled sessions can be refunded after expiry.
 - Voucher signatures reject invalid recovery IDs and high-`s` malleable signatures.
 

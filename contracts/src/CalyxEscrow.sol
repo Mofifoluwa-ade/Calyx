@@ -22,6 +22,7 @@ contract CalyxEscrow {
         uint64 expiryTimestamp;
         SessionState state;
         bytes32 taskHash;
+        uint16 feeBps;
     }
 
     address public owner;
@@ -105,7 +106,8 @@ contract CalyxEscrow {
             claimedAmount: 0,
             expiryTimestamp: expiryTimestamp,
             state: SessionState.OPEN,
-            taskHash: taskHash
+            taskHash: taskHash,
+            feeBps: protocolFeeBps
         });
 
         sessionIds.push(sessionId);
@@ -163,6 +165,7 @@ contract CalyxEscrow {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
         require(block.timestamp <= session.expiryTimestamp, "Session expired");
+        require(session.worker != address(0), "Worker not assigned");
         require(totalCumulativeAmount > 0, "Cumulative amount must be > 0");
         require(totalCumulativeAmount <= session.maxDeposit, "Exceeds max deposit");
 
@@ -175,7 +178,7 @@ contract CalyxEscrow {
         session.state = SessionState.SETTLED;
 
         // Calculate protocol fee and net payout
-        uint256 feeAmount = (totalCumulativeAmount * protocolFeeBps) / MAX_BPS;
+        uint256 feeAmount = (totalCumulativeAmount * session.feeBps) / MAX_BPS;
         uint256 netWorkerAmount = totalCumulativeAmount - feeAmount;
         uint256 refundAmount = session.maxDeposit - totalCumulativeAmount;
 
@@ -247,16 +250,28 @@ contract CalyxEscrow {
     }
 
     function _safeTransferWithMemo(address token, address to, uint256 amount, bytes memory memo) internal {
-        // Attempt TIP-20 transferWithMemo via low-level call
+        uint256 beforeBalance = ITIP20(token).balanceOf(to);
+
         (bool success, bytes memory data) = token.call(
             abi.encodeWithSelector(ITIP20.transferWithMemo.selector, to, amount, memo)
         );
 
-        if (!success || (data.length > 0 && !abi.decode(data, (bool)))) {
-            // Fall back to standard ERC20 transfer
-            bool stdSuccess = ITIP20(token).transfer(to, amount);
-            require(stdSuccess, "Transfer failed");
+        bool returnOk = data.length == 0;
+        if (data.length >= 32) {
+            returnOk = abi.decode(data, (bool));
         }
+
+        uint256 afterMemoBalance = ITIP20(token).balanceOf(to);
+        if (success && returnOk && afterMemoBalance == beforeBalance + amount) {
+            return;
+        }
+
+        // Never retry a transfer if the memo call changed balances: that could pay twice.
+        require(afterMemoBalance == beforeBalance, "Memo transfer partially executed");
+
+        bool standardSuccess = ITIP20(token).transfer(to, amount);
+        require(standardSuccess, "Transfer failed");
+        require(ITIP20(token).balanceOf(to) == beforeBalance + amount, "Transfer amount mismatch");
     }
 
     function setFeeRecipient(address _newRecipient) external onlyOwner {

@@ -39,6 +39,7 @@ export type OnChainSession = {
   expiryTimestamp: bigint;
   state: number; // 0 NONE, 1 OPEN, 2 SETTLED, 3 REFUNDED
   taskHash: Hex;
+  feeBps: number;
 };
 
 export type DashboardData = {
@@ -215,7 +216,7 @@ export async function loadDashboardData(opts?: {
         abi: calyxEscrowAbi,
         functionName: 'sessions',
         args: [sessionId],
-      })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex];
+      })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
 
       return {
         sessionId: raw[0],
@@ -227,6 +228,7 @@ export async function loadDashboardData(opts?: {
         expiryTimestamp: raw[6],
         state: Number(raw[7]),
         taskHash: raw[8],
+        feeBps: Number(raw[9]),
       } satisfies OnChainSession;
     }));
     base.sessions = sessions;
