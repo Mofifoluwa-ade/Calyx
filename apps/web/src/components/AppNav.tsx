@@ -4,10 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const links = [
-  { href: '/explore', label: 'Explore', icon: '⌖' },
   { href: '/dashboard', label: 'Dashboard', icon: '◫' },
   { href: '/jobs', label: 'Jobs', icon: '↗' },
   { href: '/wallet', label: 'Wallet', icon: '◈' },
+  { href: '/settings', label: 'Settings', icon: '⚙' },
 ];
 
 export function AppNav() {
