@@ -38,7 +38,7 @@ On Windows PowerShell, load the same root `.env` before changing directories:
 
 ```powershell
 Get-Content .env | ForEach-Object {
-  if ($_ -match '^\\s*([^#][^=]*)=(.*)$') {
+  if ($_ -match '^\s*([^#][^=]*)=(.*)$') {
     Set-Item -Path "Env:$($matches[1])" -Value $matches[2]
   }
 }
