@@ -163,6 +163,8 @@ export async function loadDashboardData(opts?: {
 
   if (!address) return base;
 
+  const escrowAddress = contracts.escrow;
+  const tokenAddress = contracts.token;
   const publicClient = createPublicClient({
     chain,
     transport: http(),
@@ -170,7 +172,7 @@ export async function loadDashboardData(opts?: {
 
   try {
       const bal = await publicClient.readContract({
-        address: contracts.token,
+        address: tokenAddress,
         abi: erc20Abi,
         functionName: 'balanceOf',
         args: [address],
@@ -180,7 +182,7 @@ export async function loadDashboardData(opts?: {
     // Use indexed protocol events so older account activity is not hidden by a global session cap.
     const [openedByRequester, openedByWorker, workerAssignments] = await Promise.all([
       publicClient.getLogs({
-        address: contracts.escrow,
+        address: escrowAddress,
         event: sessionOpenedEvent,
         args: { requester: address },
         fromBlock: 0n,
