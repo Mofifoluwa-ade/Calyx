@@ -120,6 +120,11 @@ export function DashboardView() {
   }, [refresh]);
 
   useEffect(() => {
+    const injectedChainId = Number.parseInt((window as Window & { ethereum?: { chainId?: string } }).ethereum?.chainId ?? '0x0', 16);
+    if (getChain(injectedChainId)) setChainId(injectedChainId);
+  }, []);
+
+  useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if (event.key === '/' && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
         event.preventDefault();
@@ -207,6 +212,7 @@ export function DashboardView() {
           rpcUrls: chain.rpcUrls.default.http,
           blockExplorerUrls: chain.blockExplorers ? [chain.blockExplorers.default.url] : undefined,
         }] });
+        await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
       } catch (addError) {
         setData((previous) => previous ? { ...previous, error: addError instanceof Error ? addError.message : 'Could not add this network to your wallet.' } : previous);
       }
@@ -266,7 +272,7 @@ export function DashboardView() {
           <div className="dash-network-glyph" aria-hidden="true"><span /></div>
           <span className="dash-network-label">Selected network</span>
           <strong>{chain?.name ?? 'Unsupported network'}</strong>
-          <span className="dash-network-status"><i className={activeData?.contractsReady ? 'is-ready' : ''} />{activeData?.contractsReady ? 'Contracts available' : 'Contract setup needed'}</span>
+          <span className="dash-network-status"><i className={activeData?.contractsReady ? 'is-ready' : ''} />{activeData?.contractsReady ? 'Addresses configured' : 'Contract setup needed'}</span>
           {explorerUrl && <a href={explorerUrl} target="_blank" rel="noreferrer">Open block explorer <Icon name="external" /></a>}
         </div>
       </section>
@@ -314,7 +320,7 @@ export function DashboardView() {
           <div className="dash-empty-state"><div className="dash-empty-art dash-empty-network">⌁</div><h3>{chain?.name ?? 'This network'} isn’t connected yet</h3><p>There’s no escrow contract configured for this network. Choose a network with a deployment or check back after the contract is deployed.</p><label className="dash-empty-select">Choose another network<select value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>{SUPPORTED_CHAINS.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}</select></label></div>
         ) : loading && !activeData ? (
           <div className="dash-loading" aria-label="Loading sessions"><i /><i /><i /></div>
-        ) : activeData && !activeData.contractsReady ? null : !activeData ? (
+        ) : !activeData ? (
           <div className="dash-empty-state"><h3>Network data is unavailable</h3><p>Reconnect to this network and refresh the dashboard.</p><button type="button" className="btn-primary" onClick={() => void refresh(address)}>Try again <Icon name="arrow" /></button></div>
         ) : visibleSessions.length > 0 ? (
           <div className="dash-session-list">{visibleSessions.map((session) => <SessionRow key={session.sessionId} session={session} decimals={activeData.decimals} symbol={activeData.tokenSymbol} address={address} copied={copiedId === session.sessionId} onCopy={(id) => void copyToClipboard(id)} />)}</div>
@@ -324,7 +330,7 @@ export function DashboardView() {
           <div className="dash-no-results"><strong>No sessions match this view.</strong><span>Try another status or search term.</span><button type="button" onClick={() => { setFilter('all'); setQuery(''); }}>Clear filters</button></div>
         )}
 
-        {address && activeData?.contractsReady && sessions.length >= 40 && <p className="dash-list-note">Showing the latest sessions returned by the network. Refresh to check for new activity.</p>}
+        {address && activeData?.contractsReady && activeData.sessionsTruncated && <p className="dash-list-note">Showing activity from the latest 40 sessions on this network.</p>}
       </section>
 
       <footer className="dash-footer"><span>Balances and sessions are read directly from {chain?.name ?? 'the selected network'}.</span><Link href="/jobs/new">Create a job <Icon name="arrow" /></Link></footer>
