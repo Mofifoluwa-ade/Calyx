@@ -14,7 +14,7 @@ import {
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 
 type SessionFilter = 'all' | 'open' | 'settled' | 'refunded';
-type NetworkMode = 'testnet' | 'mainnet';
+type NetworkMode = 'testnet';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
@@ -134,7 +134,7 @@ export function DashboardView() {
     const injectedChain = getChain(injectedChainId);
     if (injectedChain) {
       setChainId(injectedChainId);
-      setNetworkMode(injectedChain.testnet ? 'testnet' : 'mainnet');
+      if (injectedChain.testnet) setNetworkMode('testnet');
     }
   }, []);
 
@@ -160,7 +160,7 @@ export function DashboardView() {
       const nextChain = getChain(nextChainId);
       if (Number.isFinite(nextChainId) && nextChain) {
         setChainId(nextChainId);
-        setNetworkMode(nextChain.testnet ? 'testnet' : 'mainnet');
+        if (nextChain.testnet) setNetworkMode('testnet');
       }
     };
     ethereum.on('accountsChanged', onAccountsChanged);
@@ -172,7 +172,7 @@ export function DashboardView() {
   }, [refresh]);
 
   const chain = getChain(chainId);
-  const modeChains = SUPPORTED_CHAINS.filter((supportedChain) => Boolean(supportedChain.testnet) === (networkMode === 'testnet'));
+  const modeChains = SUPPORTED_CHAINS.filter((supportedChain) => Boolean(supportedChain.testnet));
   const activeData = data?.chainId === chainId ? data : null;
   const address = data?.address ?? null;
   const walletChainId = typeof window !== 'undefined' ? Number.parseInt((window as Window & { ethereum?: { chainId?: string } }).ethereum?.chainId ?? '0x0', 16) : 0;
@@ -267,9 +267,8 @@ export function DashboardView() {
         </nav>
         <section className="dash-sidebar-network" aria-label="Network selection">
           <div className="dash-sidebar-section-title"><span>Network</span><span className="dash-sidebar-chain-id">{chainId}</span></div>
-          <div className="dash-environment-switch" role="group" aria-label="Choose network environment">
-            <button type="button" aria-pressed={networkMode === 'testnet'} className={networkMode === 'testnet' ? 'active' : ''} onClick={() => chooseNetworkMode('testnet')}>Testnet</button>
-            <button type="button" aria-pressed={networkMode === 'mainnet'} className={networkMode === 'mainnet' ? 'active' : ''} onClick={() => chooseNetworkMode('mainnet')}>Mainnet</button>
+          <div className="dash-environment-switch single" role="group" aria-label="Network environment">
+            <button type="button" aria-pressed="true" className="active">Testnet</button>
           </div>
           <label className="dash-sidebar-select-label" htmlFor="dash-network-select">Chain</label>
           <select id="dash-network-select" className="dash-sidebar-select" value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>
