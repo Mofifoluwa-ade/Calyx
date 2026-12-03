@@ -22,6 +22,7 @@ export interface Voucher {
   cumulativeAmount: bigint;
   signature: Hex;
   sequenceNumber: number;
+  tip20Memo: Hex;
   timestamp: number;
 }
 

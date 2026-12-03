@@ -13,7 +13,7 @@ import {
   type WalletClient,
   type PublicClient,
 } from 'viem';
-import { calyxEscrowAbi, erc20Abi, getContracts } from './contracts';
+import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWorkerAssignedEvent } from './contracts';
 import { getChain, DEFAULT_CHAIN } from './chains';
 
 export type OpenSessionParams = {
@@ -66,13 +66,12 @@ export function sessionStateLabel(state: number): string {
   return STATE_LABEL[state] ?? `State ${state}`;
 }
 
-export function formatToken(amount: bigint, decimals: number, symbol?: string): string {
-  const n = Number(formatUnits(amount, decimals));
-  const formatted = n.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return symbol ? `${formatted} ${symbol}` : `$${formatted}`;
+export function formatToken(amount: bigint, decimals: number, symbol = ''): string {
+  const raw = formatUnits(amount, decimals);
+  const [whole = '0', fraction = ''] = raw.split('.');
+  const grouped = BigInt(whole).toLocaleString();
+  const rounded = fraction.padEnd(2, '0').slice(0, 2);
+  return symbol ? `${grouped}.${rounded} ${symbol}` : `${grouped}.${rounded}`;
 }
 
 function taskHashFromContent(title: string, description: string): Hex {
@@ -84,24 +83,32 @@ function randomSessionId(): Hex {
   return toHex(bytes);
 }
 
-function getEthereum(): any | null {
+export type InjectedWalletProvider = {
+  request(args: { method: string; params?: unknown[] }): Promise<any>;
+  on?: (event: string, handler: (...args: any[]) => void) => void;
+  removeListener?: (event: string, handler: (...args: any[]) => void) => void;
+  chainId?: string;
+  isMetaMask?: boolean;
+};
+
+export function getWalletProvider(): InjectedWalletProvider | null {
   if (typeof window === 'undefined') return null;
-  const ethereum = (window as any).ethereum ?? null;
-  if (!ethereum) return null;
-  const providers = Array.isArray(ethereum.providers) ? ethereum.providers : [];
-  return providers.find((provider: any) => provider.isMetaMask) ?? providers[0] ?? ethereum;
+  const injected = (window as Window & { ethereum?: InjectedWalletProvider & { providers?: InjectedWalletProvider[] } }).ethereum;
+  if (!injected) return null;
+  const providers = Array.isArray(injected.providers) ? injected.providers : [];
+  return providers.find((provider) => provider.isMetaMask) ?? providers[0] ?? injected;
 }
 
-export async function connectWallet(): Promise<Address> {
-  const ethereum = getEthereum();
+export async function connectWallet(provider = getWalletProvider()): Promise<Address> {
+  const ethereum = provider;
   if (!ethereum) throw new Error('No injected wallet found');
   const accounts: string[] = await ethereum.request({ method: 'eth_requestAccounts' });
   if (!accounts[0]) throw new Error('No account');
   return accounts[0] as Address;
 }
 
-export async function getConnectedAddress(): Promise<Address | null> {
-  const ethereum = getEthereum();
+export async function getConnectedAddress(provider = getWalletProvider()): Promise<Address | null> {
+  const ethereum = provider;
   if (!ethereum) return null;
   try {
     const accounts: string[] = await ethereum.request({ method: 'eth_accounts' });
@@ -166,44 +173,45 @@ export async function loadDashboardData(opts?: {
       });
       base.tokenBalance = bal as bigint;
 
-    // Pull sessions (cap for testnet safety)
-    const count = (await publicClient.readContract({
-      address: contracts.escrow,
-      abi: calyxEscrowAbi,
-      functionName: 'getSessionCount',
-    })) as bigint;
-
-    const max = count > 40n ? 40 : Number(count);
-    base.sessionsTruncated = count > 40n;
-    const sessions: OnChainSession[] = [];
-
-    for (let i = 0; i < max; i++) {
-      const sessionIndex = count - BigInt(i) - 1n;
-      const sid = (await publicClient.readContract({
+    // Use indexed protocol events so older account activity is not hidden by a global session cap.
+    const [openedByRequester, openedByWorker, workerAssignments] = await Promise.all([
+      publicClient.getLogs({
         address: contracts.escrow,
-        abi: calyxEscrowAbi,
-        functionName: 'sessionIds',
-        args: [sessionIndex],
-      })) as Hex;
+        event: sessionOpenedEvent,
+        args: { requester: address },
+        fromBlock: 0n,
+      }),
+      publicClient.getLogs({
+        address: contracts.escrow,
+        event: sessionOpenedEvent,
+        args: { worker: address },
+        fromBlock: 0n,
+      }),
+      publicClient.getLogs({
+        address: contracts.escrow,
+        event: sessionWorkerAssignedEvent,
+        args: { worker: address },
+        fromBlock: 0n,
+      }),
+    ]);
 
+    const accountLogs = [...openedByRequester, ...openedByWorker, ...workerAssignments]
+      .sort((a, b) => {
+        const blockOrder = (b.blockNumber ?? 0n) - (a.blockNumber ?? 0n);
+        if (blockOrder !== 0n) return blockOrder > 0n ? 1 : -1;
+        return Number((b.logIndex ?? 0) - (a.logIndex ?? 0));
+      }) as Array<{ args: { sessionId?: Hex } }>;
+    const sessionIds = [...new Set(accountLogs.map((log) => log.args.sessionId).filter((id): id is Hex => Boolean(id)))];
+
+    const sessions = await Promise.all(sessionIds.map(async (sessionId) => {
       const raw = (await publicClient.readContract({
         address: contracts.escrow,
         abi: calyxEscrowAbi,
         functionName: 'sessions',
-        args: [sid],
-      })) as readonly [
-        Hex,
-        Address,
-        Address,
-        Address,
-        bigint,
-        bigint,
-        bigint,
-        number,
-        Hex,
-      ];
+        args: [sessionId],
+      })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex];
 
-      const session: OnChainSession = {
+      return {
         sessionId: raw[0],
         requester: raw[1],
         worker: raw[2],
@@ -213,14 +221,9 @@ export async function loadDashboardData(opts?: {
         expiryTimestamp: raw[6],
         state: Number(raw[7]),
         taskHash: raw[8],
-      };
+      } satisfies OnChainSession;
+    }));
 
-      const wallet = address.toLowerCase();
-      if (session.requester.toLowerCase() !== wallet && session.worker.toLowerCase() !== wallet) continue;
-
-      sessions.push(session);
-    }
-    base.sessions = sessions;
   } catch (e: any) {
     base.error = e?.shortMessage || e?.message || 'Failed to read chain state';
   }
@@ -232,12 +235,12 @@ export async function openSessionOnChain(
   params: OpenSessionParams,
   opts?: { chainId?: number }
 ): Promise<OpenSessionResult> {
-  const ethereum = getEthereum();
+  const ethereum = getWalletProvider();
   if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
 
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
   const chain = getChain(chainId);
-  if (!chain) throw new Error(`Unsupported chain: ${chainId}`);
+  if (!chain || !chain.testnet) throw new Error(`Calyx only supports configured testnets. Unsupported chain: ${chainId}`);
 
   const contracts = getContracts(chainId);
   if (!contracts?.escrow || !contracts?.token) {
@@ -246,20 +249,8 @@ export async function openSessionOnChain(
     );
   }
 
-  const publicClient = createPublicClient({
-    chain,
-    transport: http(),
-  }) as PublicClient;
-
-  const walletClient = createWalletClient({
-    chain,
-    transport: custom(ethereum),
-  }) as WalletClient;
-
-  const [account] = await walletClient.requestAddresses();
-  if (!account) throw new Error('Wallet returned no account');
-
-  const current = await publicClient.getChainId();
+  const currentHex = await ethereum.request({ method: 'eth_chainId' });
+  const current = Number.parseInt(String(currentHex), 16);
   if (current !== chainId) {
     try {
       await ethereum.request({
@@ -287,6 +278,14 @@ export async function openSessionOnChain(
       }
     }
   }
+
+  const walletChainHex = await ethereum.request({ method: 'eth_chainId' });
+  if (Number.parseInt(String(walletChainHex), 16) !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
+
+  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
+  const [account] = await walletClient.requestAddresses();
+  if (!account) throw new Error('Wallet returned no account');
 
   const amount = parseUnits(params.budgetUsd.toFixed(contracts.decimals), contracts.decimals);
   const sessionId = randomSessionId();
@@ -325,4 +324,38 @@ export async function openSessionOnChain(
   await publicClient.waitForTransactionReceipt({ hash: txHash });
 
   return { sessionId, txHash, chainId };
+}
+
+export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
+  const ethereum = getWalletProvider();
+  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
+
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const chain = getChain(chainId);
+  if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
+  const contracts = getContracts(chainId);
+  if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
+
+  const currentHex = await ethereum.request({ method: 'eth_chainId' });
+  if (Number.parseInt(String(currentHex), 16) !== chainId) {
+    await ethereum.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: `0x${chainId.toString(16)}` }],
+    });
+  }
+
+  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
+  const [account] = await walletClient.requestAddresses();
+  if (!account) throw new Error('Wallet returned no account.');
+  const hash = await walletClient.writeContract({
+    address: contracts.escrow,
+    abi: calyxEscrowAbi,
+    functionName: 'claimSession',
+    args: [sessionId],
+    account,
+    chain,
+  });
+  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
 }

@@ -21,6 +21,13 @@ export const calyxEscrowAbi = [
   },
   {
     type: 'function',
+    name: 'claimSession',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'sessionId', type: 'bytes32' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
     name: 'settleSession',
     stateMutability: 'nonpayable',
     inputs: [
@@ -45,6 +52,7 @@ export const calyxEscrowAbi = [
     inputs: [
       { name: 'sessionId', type: 'bytes32' },
       { name: 'cumulativeAmount', type: 'uint256' },
+      { name: 'tip20Memo', type: 'bytes' },
     ],
     outputs: [{ name: '', type: 'bytes32' }],
   },
@@ -81,6 +89,14 @@ export const calyxEscrowAbi = [
   },
   {
     type: 'event',
+    name: 'SessionWorkerAssigned',
+    inputs: [
+      { name: 'sessionId', type: 'bytes32', indexed: true },
+      { name: 'worker', type: 'address', indexed: true },
+    ],
+  },
+  {
+    type: 'event',
     name: 'SessionOpened',
     inputs: [
       { name: 'sessionId', type: 'bytes32', indexed: true },
@@ -93,6 +109,29 @@ export const calyxEscrowAbi = [
     ],
   },
 ] as const satisfies Abi;
+
+export const sessionOpenedEvent = {
+  type: 'event',
+  name: 'SessionOpened',
+  inputs: [
+    { name: 'sessionId', type: 'bytes32', indexed: true },
+    { name: 'requester', type: 'address', indexed: true },
+    { name: 'worker', type: 'address', indexed: true },
+    { name: 'token', type: 'address', indexed: false },
+    { name: 'maxDeposit', type: 'uint256', indexed: false },
+    { name: 'expiryTimestamp', type: 'uint64', indexed: false },
+    { name: 'taskHash', type: 'bytes32', indexed: false },
+  ],
+} as const;
+
+export const sessionWorkerAssignedEvent = {
+  type: 'event',
+  name: 'SessionWorkerAssigned',
+  inputs: [
+    { name: 'sessionId', type: 'bytes32', indexed: true },
+    { name: 'worker', type: 'address', indexed: true },
+  ],
+} as const;
 
 /** ERC20 / TIP-20 minimal ABI for approve + transfer */
 export const erc20Abi = [
@@ -142,46 +181,36 @@ export interface ChainContracts {
 }
 
 /**
- * Per-chain contract addresses.
- * Testnets only for product use.
- * Mainnet addresses must be set from verified deployments;
- * Tempo / Giwa / Elysium: deploy then fill in.
+ * Addresses are injected only after a deployment has been verified on the target testnet.
+ * Never add local Anvil or mainnet addresses here.
  */
+function envAddress(value: string | undefined): Address | null {
+  return value && /^0x[a-fA-F0-9]{40}$/.test(value) ? (value as Address) : null;
+}
+
 export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
-  4663: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'tUSD',
-    decimals: 6,
-  },
   46630: {
-    escrow: null,
-    token: null,
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_ESCROW),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_TOKEN),
     tokenSymbol: 'tUSD',
     decimals: 6,
   },
   42431: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'pathUSD',
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_ESCROW),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_TOKEN),
+    tokenSymbol: 'tUSD',
     decimals: 6,
   },
   91342: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'USDC',
-    decimals: 6,
-  },
-  99901: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'USDC',
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_ESCROW),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_TOKEN),
+    tokenSymbol: 'tUSD',
     decimals: 6,
   },
   99801: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'USDC',
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_ESCROW),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_TOKEN),
+    tokenSymbol: 'tUSD',
     decimals: 6,
   },
 };

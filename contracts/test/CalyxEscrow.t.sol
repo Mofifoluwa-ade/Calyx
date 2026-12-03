@@ -85,7 +85,8 @@ contract CalyxEscrowTest is Test {
         uint256 cumulativeAmount = 60 * 10**6;
 
         // Compute voucher hash
-        bytes32 voucherHash = escrow.getVoucherHash(SESSION_ID, cumulativeAmount);
+        bytes memory tip20Memo = "CALYX_TASK_PASSED_VERIFIED";
+        bytes32 voucherHash = escrow.getVoucherHash(SESSION_ID, cumulativeAmount, tip20Memo);
 
         // Requester signs voucher
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(requesterPrivateKey, voucherHash);
@@ -96,14 +97,42 @@ contract CalyxEscrowTest is Test {
         uint256 netWorkerExpected = 60 * 10**6 - feeExpected;
         uint256 refundExpected = 40 * 10**6;
 
-        bytes memory tip20Memo = "CALYX_TASK_PASSED_VERIFIED";
-
         escrow.settleSession(SESSION_ID, cumulativeAmount, signature, tip20Memo);
 
         assertEq(token.balanceOf(worker), netWorkerExpected);
         assertEq(token.balanceOf(feeRecipient), feeExpected);
         assertEq(token.balanceOf(requester), 900 * 10**6 + refundExpected); // 900 initial + 40 refund
         assertEq(token.balanceOf(address(escrow)), 0);
+    }
+
+
+    function test_OpenSessionWithoutAssignedWorkerAndAllowClaim() public {
+        vm.prank(requester);
+        escrow.openSession(SESSION_ID, address(0), address(token), 100 * 10**6, 3600, keccak256("OPEN_TASK"));
+        vm.prank(worker);
+        escrow.claimSession(SESSION_ID);
+        (, , address assignedWorker, , , , , , ) = escrow.sessions(SESSION_ID);
+        assertEq(assignedWorker, worker);
+    }
+
+    function test_RequesterCannotClaimOwnSession() public {
+        vm.prank(requester);
+        escrow.openSession(SESSION_ID, address(0), address(token), 100 * 10**6, 3600, keccak256("OPEN_TASK"));
+        vm.expectRevert("Requester cannot claim");
+        vm.prank(requester);
+        escrow.claimSession(SESSION_ID);
+    }
+
+    function test_VoucherSignatureBindsMemo() public {
+        vm.prank(requester);
+        escrow.openSession(SESSION_ID, worker, address(token), 100 * 10**6, 3600, keccak256("TASK"));
+        uint256 amount = 50 * 10**6;
+        bytes memory signedMemo = "VERIFIED";
+        bytes memory replacedMemo = "UNVERIFIED";
+        bytes32 digest = escrow.getVoucherHash(SESSION_ID, amount, signedMemo);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(requesterPrivateKey, digest);
+        vm.expectRevert("Invalid voucher signature");
+        escrow.settleSession(SESSION_ID, amount, abi.encodePacked(r, s, v), replacedMemo);
     }
 
     function test_RefundExpiredSession() public {

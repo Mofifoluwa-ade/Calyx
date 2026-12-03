@@ -44,22 +44,19 @@ export default function NewJobPage() {
     setTxHash(null);
 
     try {
-      if (canDeposit) {
-        const result = await openSessionOnChain(
-          {
-            title,
-            description,
-            budgetUsd: Number(budget),
-          },
-          { chainId }
-        );
-        setTxHash(result.txHash);
-        // Brief pause so user sees success, then go to jobs
-        setTimeout(() => router.push('/jobs'), 1200);
-      } else {
-        // Demo fallback when no wallet / contracts
-        setTimeout(() => router.push('/jobs'), 600);
+      if (!address) throw new Error('Connect your wallet before posting a testnet job.');
+      if (!contracts?.escrow || !contracts?.token) {
+        throw new Error(`Calyx contracts are not deployed on ${chain?.name ?? 'this testnet'} yet. Choose a configured testnet or wait for deployment.`);
       }
+      const amount = Number(budget);
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid budget greater than zero.');
+
+      const result = await openSessionOnChain(
+        { title, description, budgetUsd: amount },
+        { chainId }
+      );
+      setTxHash(result.txHash);
+      setTimeout(() => router.push('/jobs'), 1200);
     } catch (err: any) {
       setError(err?.message ?? 'Failed to open session');
       setSubmitting(false);
@@ -107,13 +104,13 @@ export default function NewJobPage() {
           {!canDeposit && (
             <p className="form-note" style={{ marginTop: '0.5rem' }}>
               {address
-                ? `Contracts not set on ${chain?.name ?? 'this chain'} yet — posting will stay demo-only.`
-                : 'Connect a wallet to lock a real budget. Without it this stays a demo post.'}
+                ? `Contracts are not deployed on ${chain?.name ?? 'this testnet'} yet. Testnet posting is unavailable until deployment.`
+                : 'Connect a wallet and choose a deployed testnet to open a real escrow session.'}
             </p>
           )}
           {canDeposit && (
             <p className="form-note" style={{ marginTop: '0.5rem' }}>
-              Will call openSession on {chain?.name} and lock {budget} {contracts?.tokenSymbol}.
+              Will open a testnet escrow session on {chain?.name} and lock {budget} {contracts?.tokenSymbol}.
             </p>
           )}
         </div>

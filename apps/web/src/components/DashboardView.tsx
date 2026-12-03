@@ -5,6 +5,7 @@ import Link from 'next/link';
 import '@/app/dashboard.css';
 import {
   connectWallet,
+  getWalletProvider,
   loadDashboardData,
   formatToken,
   sessionStateLabel,
@@ -14,7 +15,6 @@ import {
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 
 type SessionFilter = 'all' | 'open' | 'settled' | 'refunded';
-type NetworkMode = 'testnet';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
@@ -88,9 +88,9 @@ function SessionRow({
         </div>
       </div>
       <div className="dash-session-amount">
-        <strong>{formatToken(session.maxDeposit, decimals)}</strong>
+        <strong>{formatToken(session.maxDeposit, decimals, symbol)}</strong>
         <span>Budget · {symbol}</span>
-        {session.claimedAmount > 0n && <em>{formatToken(session.claimedAmount, decimals)} released</em>}
+        {session.claimedAmount > 0n && <em>{formatToken(session.claimedAmount, decimals, symbol)} released</em>}
       </div>
     </article>
   );
@@ -98,13 +98,11 @@ function SessionRow({
 
 export function DashboardView() {
   const [chainId, setChainId] = useState(DEFAULT_CHAIN.id);
-  const [networkMode, setNetworkMode] = useState<NetworkMode>('testnet');
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [allChains, setAllChains] = useState(false);
   const [filter, setFilter] = useState<SessionFilter>('all');
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -131,11 +129,10 @@ export function DashboardView() {
   }, [refresh]);
 
   useEffect(() => {
-    const injectedChainId = Number.parseInt((window as Window & { ethereum?: { chainId?: string } }).ethereum?.chainId ?? '0x0', 16);
+    const injectedChainId = Number.parseInt(getWalletProvider()?.chainId ?? '0x0', 16);
     const injectedChain = getChain(injectedChainId);
     if (injectedChain) {
       setChainId(injectedChainId);
-      if (injectedChain.testnet) setNetworkMode('testnet');
     }
   }, []);
 
@@ -152,7 +149,7 @@ export function DashboardView() {
   }, []);
 
   useEffect(() => {
-    const ethereum = (window as Window & { ethereum?: { on?: (event: string, handler: (...args: any[]) => void) => void; removeListener?: (event: string, handler: (...args: any[]) => void) => void } }).ethereum;
+    const ethereum = getWalletProvider();
     if (!ethereum?.on) return;
 
     const onAccountsChanged = (accounts: string[]) => { void refresh(accounts[0] ?? null); };
@@ -161,7 +158,6 @@ export function DashboardView() {
       const nextChain = getChain(nextChainId);
       if (Number.isFinite(nextChainId) && nextChain) {
         setChainId(nextChainId);
-        if (nextChain.testnet) setNetworkMode('testnet');
       }
     };
     ethereum.on('accountsChanged', onAccountsChanged);
@@ -173,16 +169,11 @@ export function DashboardView() {
   }, [refresh]);
 
   const chain = getChain(chainId);
-  const modeChains = SUPPORTED_CHAINS.filter((supportedChain) => Boolean(supportedChain.testnet));
+  const modeChains = SUPPORTED_CHAINS;
   const activeData = data?.chainId === chainId ? data : null;
-  const address = data?.address ?? null;
-  const walletChainId = typeof window !== 'undefined' ? Number.parseInt((window as Window & { ethereum?: { chainId?: string } }).ethereum?.chainId ?? '0x0', 16) : 0;
+  const address = activeData?.address ?? null;
+  const walletChainId = typeof window !== 'undefined' ? Number.parseInt(getWalletProvider()?.chainId ?? '0x0', 16) : 0;
   const needsNetworkSwitch = Boolean(address && walletChainId && walletChainId !== chainId);
-  const chooseNetworkMode = (mode: NetworkMode) => {
-    setNetworkMode(mode);
-    const firstChain = SUPPORTED_CHAINS.find((supportedChain) => Boolean(supportedChain.testnet) === (mode === 'testnet'));
-    if (firstChain) setChainId(firstChain.id);
-  };
   const sessions = useMemo(() => {
     if (!activeData?.address) return [];
     const wallet = activeData.address.toLowerCase();
@@ -216,7 +207,7 @@ export function DashboardView() {
   };
 
   const handleSwitchNetwork = async () => {
-    const ethereum = (window as Window & { ethereum?: { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;
+    const ethereum = getWalletProvider();
     if (!ethereum || !chain) return;
     setActionError(null);
     setSwitching(true);
@@ -272,7 +263,6 @@ export function DashboardView() {
             <button type="button" aria-pressed="true" className="active">Testnet</button>
           </div>
           <label className="dash-sidebar-select-label" htmlFor="dash-network-select">Chain</label>
-          <button type="button" className={`dash-all-chains ${allChains ? 'active' : ''}`} aria-pressed={allChains} onClick={() => setAllChains(!allChains)}>All chains</button>
           <select id="dash-network-select" className="dash-sidebar-select" value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>
             {modeChains.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}
           </select>
@@ -297,7 +287,7 @@ export function DashboardView() {
         <div className="dash-overview-main">
           <div className="dash-overview-topline">
             <span className="dash-live"><i className={address ? 'is-connected' : ''} /> {address ? 'Wallet connected' : 'Wallet not connected'}</span>
-            <span className="dash-current-network">{allChains ? 'All testnet chains' : chain?.name ?? 'Unsupported network'}</span>
+            <span className="dash-current-network">{chain?.name ?? 'Unsupported network'}</span>
           </div>
           <div className="dash-wallet-content">
             <div className="dash-wallet-icon"><Icon name="wallet" /></div>
@@ -321,7 +311,7 @@ export function DashboardView() {
       <section className="dash-metrics" aria-label="Account summary">
         <article className="dash-metric dash-metric-balance">
           <div className="dash-metric-head"><span>Token balance</span><span className="dash-metric-icon">◈</span></div>
-          <strong>{activeData?.tokenBalance != null ? formatToken(activeData.tokenBalance, activeData.decimals) : '—'}</strong>
+          <strong>{activeData?.tokenBalance != null ? formatToken(activeData.tokenBalance, activeData.decimals, activeData.tokenSymbol) : '—'}</strong>
           <span>{address ? activeData?.tokenSymbol ?? 'Network token' : 'Connect your wallet'}</span>
         </article>
         <article className="dash-metric">

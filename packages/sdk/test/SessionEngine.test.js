@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { toHex } from 'viem';
 import { SessionEngine } from '../dist/SessionEngine.js';
 
 test('SessionEngine: EIP-191 Voucher signature generation & off-chain ecrecover verification', async () => {
   const privateKey = generatePrivateKey();
   const requesterAccount = privateKeyToAccount(privateKey);
   const escrowAddress = '0x1111111111111111111111111111111111111111';
-  const chainId = 4663; // Tempo Chain ID
+  const chainId = 42431; // Tempo Moderato testnet
   const sessionId = '0x0000000000000000000000000000000000000000000000000000000000000001';
-  const cumulativeAmount = 50000000n; // 50 USDC (6 decimals)
+  const cumulativeAmount = 50000000n; // 50 test USD (6 decimals)
+  const tip20Memo = toHex('CALYX_TESTNET_VERIFIED');
 
   // 1. Requester signs voucher off-chain
   const voucher = await SessionEngine.signVoucher(
@@ -18,7 +20,8 @@ test('SessionEngine: EIP-191 Voucher signature generation & off-chain ecrecover 
     cumulativeAmount,
     escrowAddress,
     chainId,
-    1
+    1,
+    tip20Memo
   );
 
   assert.strictEqual(voucher.sessionId, sessionId);
@@ -31,7 +34,8 @@ test('SessionEngine: EIP-191 Voucher signature generation & off-chain ecrecover 
     voucher,
     escrowAddress,
     chainId,
-    requesterAccount.address
+    requesterAccount.address,
+    tip20Memo
   );
 
   assert.strictEqual(isValid, true, 'Voucher signature should verify against requester address');
@@ -41,7 +45,8 @@ test('SessionEngine: EIP-191 Voucher signature generation & off-chain ecrecover 
     voucher,
     escrowAddress,
     chainId,
-    '0x2222222222222222222222222222222222222222'
+    '0x2222222222222222222222222222222222222222',
+    tip20Memo
   );
 
   assert.strictEqual(isInvalidSigner, false, 'Should reject invalid expected requester address');

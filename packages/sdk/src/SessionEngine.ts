@@ -16,12 +16,13 @@ export class SessionEngine {
     sessionId: Hex,
     cumulativeAmount: bigint,
     escrowAddress: Address,
-    chainId: number
+    chainId: number,
+    tip20Memo: Hex
   ): Hex {
     const innerHash = keccak256(
       encodePacked(
-        ['bytes32', 'uint256', 'address', 'uint256'],
-        [sessionId, cumulativeAmount, escrowAddress, BigInt(chainId)]
+        ['bytes32', 'uint256', 'bytes32', 'address', 'uint256'],
+        [sessionId, cumulativeAmount, keccak256(tip20Memo), escrowAddress, BigInt(chainId)]
       )
     );
 
@@ -42,18 +43,19 @@ export class SessionEngine {
     cumulativeAmount: bigint,
     escrowAddress: Address,
     chainId: number,
-    sequenceNumber: number
+    sequenceNumber: number,
+    tip20Memo: Hex
   ): Promise<Voucher> {
-    const hash = this.computeVoucherHash(sessionId, cumulativeAmount, escrowAddress, chainId);
-    const signature = await account.signMessage({
-      message: { raw: hash }
-    });
+    const hash = this.computeVoucherHash(sessionId, cumulativeAmount, escrowAddress, chainId, tip20Memo);
+    // getVoucherHash already returns the final EIP-191 digest; sign it as a raw digest.
+    const signature = await account.sign({ hash });
 
     return {
       sessionId,
       cumulativeAmount,
       signature,
       sequenceNumber,
+      tip20Memo,
       timestamp: Date.now()
     };
   }
@@ -65,13 +67,15 @@ export class SessionEngine {
     voucher: Voucher,
     escrowAddress: Address,
     chainId: number,
-    expectedRequester: Address
+    expectedRequester: Address,
+    tip20Memo: Hex
   ): Promise<boolean> {
     const hash = this.computeVoucherHash(
       voucher.sessionId,
       voucher.cumulativeAmount,
       escrowAddress,
-      chainId
+      chainId,
+      tip20Memo
     );
 
     try {

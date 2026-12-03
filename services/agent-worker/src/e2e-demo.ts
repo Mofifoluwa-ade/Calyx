@@ -1,139 +1,106 @@
-import { createPublicClient, createWalletClient, http, parseUnits, keccak256, toHex, encodePacked } from 'viem';
+import {
+  createPublicClient,
+  createWalletClient,
+  encodePacked,
+  http,
+  keccak256,
+  parseUnits,
+  toHex,
+  type Address,
+  type Chain,
+  type Hex,
+} from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
-// Tempo Chain ID 4663 local node configuration
-const tempoLocalChain = {
-  id: 4663,
-  name: 'Tempo Testnet Local',
-  network: 'tempo-testnet',
-  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: {
-    default: { http: ['http://127.0.0.1:8545'] },
-    public: { http: ['http://127.0.0.1:8545'] }
-  }
+const TESTNET_IDS = new Set([46630, 42431, 91342, 99801]);
+const required = (name: string): string => {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
 };
 
-const DEPLOYED_MOCK_TIP20 = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
-const DEPLOYED_CALYX_ESCROW = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
-const DEPLOYED_VERIFIER_REGISTRY = '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0';
-
-// Account #0 (Requester) & Account #1 (Worker)
-const requesterAccount = privateKeyToAccount('0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80');
-const workerAccount = privateKeyToAccount('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d');
-
-const publicClient = createPublicClient({
-  chain: tempoLocalChain,
-  transport: http()
-});
-
-const walletClient = createWalletClient({
-  chain: tempoLocalChain,
-  transport: http(),
-  account: requesterAccount
-});
-
 async function main() {
-  console.log("==========================================");
-  console.log("Calyx Tempo End-to-End Live Session Demo");
-  console.log("==========================================");
-  console.log("Requester Address:", requesterAccount.address);
-  console.log("Worker Address:   ", workerAccount.address);
-  console.log("Escrow Contract:  ", DEPLOYED_CALYX_ESCROW);
-  console.log("==========================================");
+  const chainId = Number(required('CALYX_TESTNET_CHAIN_ID'));
+  if (!TESTNET_IDS.has(chainId)) throw new Error('Calyx E2E scripts only run on supported testnets.');
 
-  // 1. Compute Session ID & Task Hash
-  const sessionId = keccak256(toHex(`SESSION_${Date.now()}`));
-  const taskHash = keccak256(toHex("FIX_CSSV_STAKING_EDGE_CASE"));
-  const maxDeposit = parseUnits("150", 6); // 150 tUSD
+  const rpcUrl = required('CALYX_TESTNET_RPC_URL');
+  const escrowAddress = required('CALYX_ESCROW_ADDRESS') as Address;
+  const tokenAddress = required('CALYX_TEST_TOKEN_ADDRESS') as Address;
+  const workerAddress = required('CALYX_WORKER_ADDRESS') as Address;
+  const requesterKey = required('CALYX_REQUESTER_PRIVATE_KEY') as Hex;
+  const requester = privateKeyToAccount(requesterKey);
 
-  console.log("[Step 1] Opening MPP Session on CalyxEscrow...");
-  console.log("Session ID:", sessionId);
-  console.log("Max Deposit:", "150 tUSD");
+  const chain = {
+    id: chainId,
+    name: `Calyx testnet ${chainId}`,
+    nativeCurrency: { name: 'Testnet gas', symbol: 'ETH', decimals: 18 },
+    rpcUrls: { default: { http: [rpcUrl] } },
+    testnet: true,
+  } as Chain;
 
-  // 2. Open Session Transaction ABI
-  const openSessionAbi = [{
-    name: 'openSession',
-    type: 'function',
-    inputs: [
-      { name: 'sessionId', type: 'bytes32' },
-      { name: 'worker', type: 'address' },
-      { name: 'token', type: 'address' },
-      { name: 'maxDeposit', type: 'uint256' },
-      { name: 'durationSeconds', type: 'uint64' },
-      { name: 'taskHash', type: 'bytes32' }
-    ],
-    outputs: [{ type: 'bytes32' }],
-    stateMutability: 'nonpayable'
-  }] as const;
+  const publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
+  const walletClient = createWalletClient({ account: requester, chain, transport: http(rpcUrl) });
 
-  const openTxHash = await walletClient.writeContract({
-    address: DEPLOYED_CALYX_ESCROW,
-    abi: openSessionAbi,
-    functionName: 'openSession',
-    args: [sessionId, workerAccount.address, DEPLOYED_MOCK_TIP20, maxDeposit, 3600n, taskHash]
+  const tokenAbi = [
+    { type: 'function', name: '_mint', stateMutability: 'nonpayable', inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }], outputs: [] },
+    { type: 'function', name: 'approve', stateMutability: 'nonpayable', inputs: [{ name: 'spender', type: 'address' }, { name: 'amount', type: 'uint256' }], outputs: [{ type: 'bool' }] },
+  ] as const;
+  const escrowAbi = [
+    { type: 'function', name: 'openSession', stateMutability: 'nonpayable', inputs: [{ name: 'sessionId', type: 'bytes32' }, { name: 'worker', type: 'address' }, { name: 'token', type: 'address' }, { name: 'maxDeposit', type: 'uint256' }, { name: 'durationSeconds', type: 'uint64' }, { name: 'taskHash', type: 'bytes32' }], outputs: [{ type: 'bytes32' }] },
+    { type: 'function', name: 'settleSession', stateMutability: 'nonpayable', inputs: [{ name: 'sessionId', type: 'bytes32' }, { name: 'totalCumulativeAmount', type: 'uint256' }, { name: 'signature', type: 'bytes' }, { name: 'tip20Memo', type: 'bytes' }], outputs: [] },
+  ] as const;
+
+  const maxDeposit = parseUnits('10', 6);
+  const cumulativeAmount = parseUnits('6', 6);
+  const sessionId = keccak256(toHex(`CALYX_TESTNET_SESSION_${Date.now()}`));
+  const taskHash = keccak256(toHex('CALYX_TESTNET_E2E'));
+  const memo = toHex('CALYX_TESTNET_VERIFIED');
+
+  // MockTIP20 is intentionally faucet-like and only deployed to testnets.
+  const mintHash = await walletClient.writeContract({
+    address: tokenAddress, abi: tokenAbi, functionName: '_mint',
+    args: [requester.address, maxDeposit], account: requester,
   });
+  await publicClient.waitForTransactionReceipt({ hash: mintHash });
 
-  console.log("✔ Session Opened Tx Hash:", openTxHash);
-
-  // Wait for block receipt
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: openTxHash });
-  console.log("✔ Transaction Confirmed in Block #", receipt.blockNumber.toString());
-
-  // 3. Off-chain voucher streaming simulation
-  console.log("\n[Step 2] Worker agent streaming off-chain micro-vouchers...");
-  const cumulativeAmount = parseUnits("60", 6); // 60 tUSD claimed
-
-  const innerHash = keccak256(
-    encodePacked(
-      ['bytes32', 'uint256', 'address', 'uint256'],
-      [sessionId, cumulativeAmount, DEPLOYED_CALYX_ESCROW, BigInt(tempoLocalChain.id)]
-    )
-  );
-
-  const voucherHash = keccak256(
-    encodePacked(
-      ['string', 'bytes32'],
-      ['\x19Ethereum Signed Message:\n32', innerHash]
-    )
-  );
-
-  const signature = await requesterAccount.signMessage({
-    message: { raw: voucherHash }
+  const approveHash = await walletClient.writeContract({
+    address: tokenAddress, abi: tokenAbi, functionName: 'approve',
+    args: [escrowAddress, maxDeposit], account: requester,
   });
+  await publicClient.waitForTransactionReceipt({ hash: approveHash });
 
-  console.log("✔ Signed Voucher Signature:", signature);
-
-  // 4. Settle Session Transaction with TIP-20 Memo
-  console.log("\n[Step 3] Executing On-Chain Settlement with TIP-20 Memo...");
-  const settleAbi = [{
-    name: 'settleSession',
-    type: 'function',
-    inputs: [
-      { name: 'sessionId', type: 'bytes32' },
-      { name: 'totalCumulativeAmount', type: 'uint256' },
-      { name: 'signature', type: 'bytes' },
-      { name: 'tip20Memo', type: 'bytes' }
-    ],
-    outputs: [],
-    stateMutability: 'nonpayable'
-  }] as const;
-
-  const tip20Memo = toHex("CALYX_VERIFIED_TASK_PASSED_SESSION_001");
-
-  const settleTxHash = await walletClient.writeContract({
-    address: DEPLOYED_CALYX_ESCROW,
-    abi: settleAbi,
-    functionName: 'settleSession',
-    args: [sessionId, cumulativeAmount, signature, tip20Memo]
+  const openHash = await walletClient.writeContract({
+    address: escrowAddress, abi: escrowAbi, functionName: 'openSession',
+    args: [sessionId, workerAddress, tokenAddress, maxDeposit, 3600n, taskHash], account: requester,
   });
+  await publicClient.waitForTransactionReceipt({ hash: openHash });
 
-  console.log("✔ Settlement Tx Hash:", settleTxHash);
-  const settleReceipt = await publicClient.waitForTransactionReceipt({ hash: settleTxHash });
-  console.log("✔ Settlement Confirmed in Block #", settleReceipt.blockNumber.toString());
+  const innerHash = keccak256(encodePacked(
+    ['bytes32', 'uint256', 'bytes32', 'address', 'uint256'],
+    [sessionId, cumulativeAmount, keccak256(memo), escrowAddress, BigInt(chainId)],
+  ));
+  const voucherHash = keccak256(encodePacked(
+    ['string', 'bytes32'],
+    ['\\x19Ethereum Signed Message:\\n32', innerHash],
+  ));
+  const signature = await requester.sign({ hash: voucherHash });
 
-  console.log("==========================================");
-  console.log("SUCCESS! MPP Session settled on Tempo.");
-  console.log("==========================================");
+  const settleHash = await walletClient.writeContract({
+    address: escrowAddress, abi: escrowAbi, functionName: 'settleSession',
+    args: [sessionId, cumulativeAmount, signature, memo], account: requester,
+  });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: settleHash });
+
+  console.log('Calyx testnet session settled', {
+    chainId,
+    sessionId,
+    openTransaction: openHash,
+    settlementTransaction: settleHash,
+    blockNumber: receipt.blockNumber.toString(),
+  });
 }
 
-main().catch(console.error);
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
