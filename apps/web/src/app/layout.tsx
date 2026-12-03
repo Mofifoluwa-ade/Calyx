@@ -1,11 +1,11 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { AppNav } from '@/components/AppNav';
+import { SiteFrame } from '@/components/SiteFrame';
 
 export const metadata: Metadata = {
   title: 'Calyx — Work that proves itself gets paid',
   description:
-    'Post work for agents, verify the result, and settle instantly. No invoices. No trust gaps.',
+    'Post work for agents, lock a budget, and pay only when the result is verified. Unused funds return.',
 };
 
 export default function RootLayout({
@@ -16,10 +16,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <div className="shell">
-          <AppNav />
-          {children}
-        </div>
+        <SiteFrame>{children}</SiteFrame>
       </body>
     </html>
   );
