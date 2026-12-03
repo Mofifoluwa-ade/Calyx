@@ -278,7 +278,7 @@ export function DashboardView() {
         </div>
       </section>
 
-      {activeData?.error && <div className="dash-alert" role="alert"><span className="dash-alert-icon">!</span><div><strong>Couldn’t load all account data</strong><p>{activeData.error}</p></div><button type="button" onClick={() => void refresh(address)} disabled={loading}>Try again</button></div>}
+      {activeData?.error && activeData.contractsReady && <div className="dash-alert" role="alert"><span className="dash-alert-icon">!</span><div><strong>Couldn’t load all account data</strong><p>{activeData.error}</p></div><button type="button" onClick={() => void refresh(address)} disabled={loading}>Try again</button></div>}
 
       <section className="dash-metrics" aria-label="Account summary">
         <article className="dash-metric dash-metric-balance">
