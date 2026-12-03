@@ -188,13 +188,13 @@ export async function loadDashboardData(opts?: {
         fromBlock: 0n,
       }),
       publicClient.getLogs({
-        address: contracts.escrow,
+        address: escrowAddress,
         event: sessionOpenedEvent,
         args: { worker: address },
         fromBlock: 0n,
       }),
       publicClient.getLogs({
-        address: contracts.escrow,
+        address: escrowAddress,
         event: sessionWorkerAssignedEvent,
         args: { worker: address },
         fromBlock: 0n,
@@ -211,7 +211,7 @@ export async function loadDashboardData(opts?: {
 
     const sessions = await Promise.all(sessionIds.map(async (sessionId) => {
       const raw = (await publicClient.readContract({
-        address: contracts.escrow,
+        address: escrowAddress,
         abi: calyxEscrowAbi,
         functionName: 'sessions',
         args: [sessionId],
