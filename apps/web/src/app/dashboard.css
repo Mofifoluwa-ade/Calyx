@@ -8,7 +8,7 @@
 
 .dash-layout { display: grid; grid-template-columns: 208px minmax(0,1fr); align-items: start; gap: 28px; }
 .dash-content { min-width: 0; }
-.dash-sidebar { position: sticky; top: 18px; display: flex; min-height: min(680px,calc(100vh - 108px)); flex-direction: column; padding: 16px 13px 13px; border: 1px solid #e4e9e0; border-radius: 19px; background: #fffefa; box-shadow: 0 9px 27px rgba(32,50,39,.035); }
+.dash-sidebar { position: sticky; top: 18px; display: flex; min-height: min(680px,calc(100vh - 108px)); flex-direction: column; padding: 18px 16px 16px; border: 1px solid #e4e9e0; border-radius: 19px; background: #fffefa; box-shadow: 0 9px 27px rgba(32,50,39,.035); }
 .dash-sidebar-brand { display: flex; align-items: center; gap: 10px; padding: 4px 4px 18px; }
 .dash-sidebar-mark { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 11px; background: #eaf3e9; color: #3c8056; font-size: 20px; }
 .dash-sidebar-brand div { display: flex; flex-direction: column; gap: 3px; }
@@ -19,7 +19,7 @@
 .dash-side-nav a > span { display: grid; width: 18px; place-items: center; font-size: 14px; }
 .dash-side-nav a:hover { background: #f5f8f3; color: #356647; }
 .dash-side-nav a.active { background: #edf4eb; color: #2d6944; }
-.dash-sidebar-network { display: flex; flex-direction: column; gap: 10px; padding: 19px 2px 14px; }
+.dash-sidebar-network { display: flex; flex-direction: column; gap: 13px; padding: 24px 6px 18px; }
 .dash-sidebar-section-title { display: flex; align-items: center; justify-content: space-between; color: #45634e; font-size: 11px; font-weight: 800; }
 .dash-sidebar-chain-id { border: 1px solid #e8ede5; border-radius: 6px; padding: 3px 5px; color: #a0a99f; font-family: 'DM Mono', monospace; font-size: 8px; font-weight: 500; }
 .dash-environment-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border: 1px solid #e9ede6; border-radius: 10px; background: #f5f7f2; }
@@ -279,4 +279,40 @@
   .dash-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .dash-metric { padding: 17px 14px 16px; }
   .dash-metric > strong { font-size: clamp(20px,1.8vw,28px); }
+}
+
+
+/* Keep the network switcher beside the brand on compact screens. */
+@media (max-width: 850px) {
+  .dash-sidebar-network {
+    position: fixed;
+    z-index: 60;
+    top: 8px;
+    right: 16px;
+    width: min(260px, calc(100vw - 140px));
+    min-height: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .dash-sidebar-section-title,
+  .dash-sidebar-select-label,
+  .dash-sidebar-network-state,
+  .dash-sidebar-explorer,
+  .dash-sidebar-note { display: none; }
+  .dash-environment-switch { flex: 1; min-width: 0; gap: 2px; padding: 2px; border-radius: 9px; }
+  .dash-environment-switch button { min-width: 0; min-height: 34px; padding: 0 5px; font-size: 9px; white-space: nowrap; }
+  .dash-sidebar-select { width: 106px; min-width: 0; flex: none; padding: 8px 19px 8px 7px; font-size: 9px; }
+}
+
+@media (max-width: 390px) {
+  .dash-sidebar-network { right: 12px; width: calc(100vw - 128px); gap: 5px; }
+  .dash-environment-switch button { padding: 0 3px; font-size: 8px; }
+  .dash-sidebar-select { width: 96px; padding: 8px 16px 8px 5px; font-size: 8px; }
 }
