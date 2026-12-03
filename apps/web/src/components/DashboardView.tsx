@@ -14,6 +14,7 @@ import {
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 
 type SessionFilter = 'all' | 'open' | 'settled' | 'refunded';
+type NetworkMode = 'testnet' | 'mainnet';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
@@ -90,6 +91,7 @@ function SessionRow({
 
 export function DashboardView() {
   const [chainId, setChainId] = useState(DEFAULT_CHAIN.id);
+  const [networkMode, setNetworkMode] = useState<NetworkMode>(DEFAULT_CHAIN.testnet ? 'testnet' : 'mainnet');
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
@@ -121,7 +123,11 @@ export function DashboardView() {
 
   useEffect(() => {
     const injectedChainId = Number.parseInt((window as Window & { ethereum?: { chainId?: string } }).ethereum?.chainId ?? '0x0', 16);
-    if (getChain(injectedChainId)) setChainId(injectedChainId);
+    const injectedChain = getChain(injectedChainId);
+    if (injectedChain) {
+      setChainId(injectedChainId);
+      setNetworkMode(injectedChain.testnet ? 'testnet' : 'mainnet');
+    }
   }, []);
 
   useEffect(() => {
@@ -143,7 +149,11 @@ export function DashboardView() {
     const onAccountsChanged = (accounts: string[]) => { void refresh(accounts[0] ?? null); };
     const onChainChanged = (hexChainId: string) => {
       const nextChainId = Number.parseInt(hexChainId, 16);
-      if (Number.isFinite(nextChainId) && getChain(nextChainId)) setChainId(nextChainId);
+      const nextChain = getChain(nextChainId);
+      if (Number.isFinite(nextChainId) && nextChain) {
+        setChainId(nextChainId);
+        setNetworkMode(nextChain.testnet ? 'testnet' : 'mainnet');
+      }
     };
     ethereum.on('accountsChanged', onAccountsChanged);
     ethereum.on('chainChanged', onChainChanged);
@@ -154,10 +164,16 @@ export function DashboardView() {
   }, [refresh]);
 
   const chain = getChain(chainId);
+  const modeChains = SUPPORTED_CHAINS.filter((supportedChain) => Boolean(supportedChain.testnet) === (networkMode === 'testnet'));
   const activeData = data?.chainId === chainId ? data : null;
   const address = data?.address ?? null;
   const walletChainId = typeof window !== 'undefined' ? Number.parseInt((window as Window & { ethereum?: { chainId?: string } }).ethereum?.chainId ?? '0x0', 16) : 0;
   const needsNetworkSwitch = Boolean(address && walletChainId && walletChainId !== chainId);
+  const chooseNetworkMode = (mode: NetworkMode) => {
+    setNetworkMode(mode);
+    const firstChain = SUPPORTED_CHAINS.find((supportedChain) => Boolean(supportedChain.testnet) === (mode === 'testnet'));
+    if (firstChain) setChainId(firstChain.id);
+  };
   const sessions = useMemo(() => {
     if (!activeData?.address) return [];
     const wallet = activeData.address.toLowerCase();
@@ -236,6 +252,31 @@ export function DashboardView() {
 
   return (
     <main className="page dash">
+      <div className="dash-layout">
+      <aside className="dash-sidebar" aria-label="Dashboard navigation and network settings">
+        <div className="dash-sidebar-brand"><span className="dash-sidebar-mark" aria-hidden="true">⌁</span><div><strong>Workspace</strong><span>ACCOUNT OVERVIEW</span></div></div>
+        <nav className="dash-side-nav" aria-label="Dashboard sections">
+          <a className="active" href="#dashboard-top"><span aria-hidden="true">◫</span> Overview</a>
+          <a href="#dash-activity-title"><span aria-hidden="true">↗</span> Sessions</a>
+        </nav>
+        <section className="dash-sidebar-network" aria-label="Network selection">
+          <div className="dash-sidebar-section-title"><span>Network</span><span className="dash-sidebar-chain-id">{chainId}</span></div>
+          <div className="dash-environment-switch" role="group" aria-label="Choose network environment">
+            <button type="button" aria-pressed={networkMode === 'testnet'} className={networkMode === 'testnet' ? 'active' : ''} onClick={() => chooseNetworkMode('testnet')}>Testnet</button>
+            <button type="button" aria-pressed={networkMode === 'mainnet'} className={networkMode === 'mainnet' ? 'active' : ''} onClick={() => chooseNetworkMode('mainnet')}>Mainnet</button>
+          </div>
+          <label className="dash-sidebar-select-label" htmlFor="dash-network-select">Chain</label>
+          <select id="dash-network-select" className="dash-sidebar-select" value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>
+            {modeChains.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}
+          </select>
+          <div className="dash-sidebar-network-state"><i className={activeData?.contractsReady ? 'is-ready' : ''} /><span>{activeData?.contractsReady ? 'Contract addresses set' : 'Deployment unavailable'}</span></div>
+          {explorerUrl && <a className="dash-sidebar-explorer" href={explorerUrl} target="_blank" rel="noreferrer">Open explorer <Icon name="external" /></a>}
+          <p className="dash-sidebar-note">Choose a network to view its wallet activity.</p>
+        </section>
+        <div className="dash-sidebar-footer"><span className="dash-sidebar-footer-mark">✳</span><span>Balances update from the selected network.</span></div>
+      </aside>
+
+      <div className="dash-content" id="dashboard-top">
       <header className="dash-heading">
         <div>
           <div className="eyebrow">Your workspace <span className="dash-eyebrow-dot">/</span> onchain</div>
@@ -245,16 +286,11 @@ export function DashboardView() {
         <Link href="/jobs/new" className="btn-primary dash-post"><span aria-hidden="true">＋</span> Post a job <Icon name="arrow" /></Link>
       </header>
 
-      <section className="dash-overview" aria-label="Wallet and network">
+      <section className="dash-overview" aria-label="Wallet">
         <div className="dash-overview-main">
           <div className="dash-overview-topline">
-            <span className="dash-live"><i /> Live account</span>
-            <label className="dash-network-select">
-              <span>Network</span>
-              <select value={chainId} onChange={(event) => setChainId(Number(event.target.value))} aria-label="Choose network">
-                {SUPPORTED_CHAINS.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}
-              </select>
-            </label>
+            <span className="dash-live"><i className={address ? 'is-connected' : ''} /> {address ? 'Wallet connected' : 'Wallet not connected'}</span>
+            <span className="dash-current-network">{chain?.name ?? 'Unsupported network'}</span>
           </div>
           <div className="dash-wallet-content">
             <div className="dash-wallet-icon"><Icon name="wallet" /></div>
@@ -268,13 +304,6 @@ export function DashboardView() {
             </div>
           </div>
           {needsNetworkSwitch && <div className="dash-network-mismatch"><span>Your wallet is on another network.</span><button type="button" onClick={() => void handleSwitchNetwork()} disabled={switching}>{switching ? 'Switching…' : `Switch to ${chain?.name}`} <Icon name="arrow" /></button></div>}
-        </div>
-        <div className="dash-network-card">
-          <div className="dash-network-glyph" aria-hidden="true"><span /></div>
-          <span className="dash-network-label">Selected network</span>
-          <strong>{chain?.name ?? 'Unsupported network'}</strong>
-          <span className="dash-network-status"><i className={activeData?.contractsReady ? 'is-ready' : ''} />{activeData?.contractsReady ? 'Addresses configured' : 'Contract setup needed'}</span>
-          {explorerUrl && <a href={explorerUrl} target="_blank" rel="noreferrer">Open block explorer <Icon name="external" /></a>}
         </div>
       </section>
 
@@ -318,7 +347,7 @@ export function DashboardView() {
         {!address ? (
           <div className="dash-empty-state"><div className="dash-empty-art"><Icon name="wallet" /></div><h3>Connect your wallet to get started</h3><p>Your dashboard will show sessions you opened or joined, plus your available token balance.</p><button type="button" className="btn-primary" onClick={() => void handleConnect()} disabled={connecting}>{connecting ? 'Connecting…' : 'Connect wallet'} <Icon name="arrow" /></button></div>
         ) : activeData && !activeData.contractsReady ? (
-          <div className="dash-empty-state"><div className="dash-empty-art dash-empty-network">⌁</div><h3>{chain?.name ?? 'This network'} isn’t connected yet</h3><p>There’s no escrow contract configured for this network. Choose a network with a deployment or check back after the contract is deployed.</p><label className="dash-empty-select">Choose another network<select value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>{SUPPORTED_CHAINS.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}</select></label></div>
+          <div className="dash-empty-state"><div className="dash-empty-art dash-empty-network">⌁</div><h3>{chain?.name ?? 'This network'} isn’t connected yet</h3><p>There’s no escrow contract configured for this network. Choose another chain from the network switcher in the sidebar, or check back after the contract is deployed.</p></div>
         ) : loading && !activeData ? (
           <div className="dash-loading" aria-label="Loading sessions"><i /><i /><i /></div>
         ) : !activeData ? (
@@ -335,6 +364,8 @@ export function DashboardView() {
       </section>
 
       <footer className="dash-footer"><span>Balances and sessions are read directly from {chain?.name ?? 'the selected network'}.</span><Link href="/jobs/new">Create a job <Icon name="arrow" /></Link></footer>
+      </div>
+      </div>
     </main>
   );
 }
