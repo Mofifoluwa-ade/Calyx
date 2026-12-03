@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import '@/app/dashboard.css';
 import {
   connectWallet,
   loadDashboardData,
@@ -121,7 +122,6 @@ export function DashboardView() {
         </div>
       </header>
 
-      {/* Wallet strip */}
       <section className="dash-wallet">
         <div className="dash-wallet-left">
           {data?.address ? (
@@ -144,13 +144,8 @@ export function DashboardView() {
         </button>
       </section>
 
-      {data?.error && (
-        <div className="dash-banner warn">
-          {data.error}
-        </div>
-      )}
+      {data?.error && <div className="dash-banner warn">{data.error}</div>}
 
-      {/* Stats — real numbers only */}
       <div className="dash-stats">
         <article className="dash-stat">
           <span className="dash-stat-label">Token balance</span>
@@ -184,7 +179,6 @@ export function DashboardView() {
         </article>
       </div>
 
-      {/* Active */}
       <section className="dash-section">
         <div className="dash-section-head">
           <h2>Active sessions</h2>
@@ -234,7 +228,6 @@ export function DashboardView() {
         )}
       </section>
 
-      {/* Settled */}
       <section className="dash-section">
         <div className="dash-section-head">
           <h2>Settled</h2>
