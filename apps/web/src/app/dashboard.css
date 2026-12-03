@@ -195,32 +195,36 @@
   .dash-sidebar-brand, .dash-side-nav, .dash-sidebar-footer { display: none; }
   .dash-heading { order: 0; width: 100%; }
   .dash-sidebar-network {
-    order: 1;
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
-    align-content: center;
-    gap: 7px 10px;
+    position: fixed;
+    z-index: 60;
+    top: 8px;
+    right: 16px;
+    width: min(260px, calc(100vw - 140px));
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
     margin: 0;
-    padding: 12px 14px;
-    border: 1px solid #e4e9e0;
-    border-radius: 15px;
-    background: #fffefa;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
-  .dash-sidebar-section-title, .dash-sidebar-note, .dash-sidebar-network-state, .dash-sidebar-explorer { grid-column: 1 / -1; }
-  .dash-sidebar-section-title { grid-row: 1; }
-  .dash-environment-switch { grid-column: 1; grid-row: 2 / span 2; align-self: center; }
-  .dash-sidebar-select-label { grid-column: 2; grid-row: 2; margin-top: 0; }
-  .dash-sidebar-select { grid-column: 2; grid-row: 3; }
-  .dash-sidebar-network-state { grid-row: 4; }
-  .dash-sidebar-explorer { grid-row: 5; }
-  .dash-sidebar-note { grid-row: 6; }
+  .dash-sidebar-section-title,
+  .dash-sidebar-select-label,
+  .dash-sidebar-network-state,
+  .dash-sidebar-explorer,
+  .dash-sidebar-note { display: none; }
+  .dash-environment-switch { flex: 1; min-width: 0; gap: 2px; padding: 2px; border-radius: 9px; }
+  .dash-environment-switch button { min-width: 0; min-height: 34px; padding: 0 5px; font-size: 9px; white-space: nowrap; }
+  .dash-sidebar-select { width: 106px; min-width: 0; flex: none; padding: 8px 19px 8px 7px; font-size: 9px; }
   .dash-overview { order: 2; width: 100%; }
   .dash-alert { order: 3; width: 100%; }
   .dash-metrics { order: 4; width: 100%; }
   .dash-activity { order: 5; width: 100%; }
   .dash-footer { order: 6; width: 100%; }
-
   .dash-toolbar { align-items: flex-start; flex-direction: column; gap: 10px; }
   .dash-search { width: 100%; }
 }
@@ -232,17 +236,9 @@
   .dash-mobile-break { display: block; }
   .dash-post { align-self: stretch; }
   .dash-overview-main { padding: 17px 16px 15px; }
-  .dash-sidebar, .dash-content { display: contents; }
-  .dash-sidebar-brand, .dash-side-nav, .dash-sidebar-footer { display: none; }
-  .dash-sidebar-network { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px 10px; padding: 0; }
-  .dash-sidebar-section-title, .dash-sidebar-network-state, .dash-sidebar-explorer, .dash-sidebar-note { grid-column: 1 / -1; }
-  .dash-sidebar-section-title { grid-row: 1; }
-  .dash-environment-switch { grid-column: 1; grid-row: 2 / span 2; align-self: center; }
-  .dash-sidebar-select-label { grid-column: 2; grid-row: 2; margin: 0; }
-  .dash-sidebar-select { grid-column: 2; grid-row: 3; padding: 8px 23px 8px 8px; }
-  .dash-sidebar-network-state { grid-row: 4; }
-  .dash-sidebar-explorer { grid-row: 5; }
-  .dash-sidebar-note { grid-row: 6; }
+  .dash-sidebar-network { right: 12px; width: calc(100vw - 128px); gap: 5px; }
+  .dash-environment-switch button { padding: 0 3px; font-size: 8px; }
+  .dash-sidebar-select { width: 96px; padding: 8px 16px 8px 5px; font-size: 8px; }
   .dash-wallet-content { align-items: flex-start; flex-wrap: wrap; }
   .dash-wallet-copy { min-width: calc(100% - 65px); }
   .dash-wallet-actions { width: 100%; justify-content: flex-start; padding-left: 57px; }
@@ -265,12 +261,18 @@
   .dash-session-amount > span { align-self: center; }
   .dash-session-amount em { width: 100%; }
   .dash-session-parties { gap: 5px; font-size: 8px; }
+  .dash-session-meta { align-items: flex-start; flex-direction: column; gap: 5px; }
   .dash-current-network { font-size: 9px; }
   .dash-alert { align-items: flex-start; flex-wrap: wrap; }
   .dash-alert button { margin-left: 33px; }
   .dash-footer { align-items: flex-start; flex-direction: column; font-size: 9px; }
 }
 
+@media (max-width: 390px) {
+  .dash-sidebar-network { right: 12px; width: calc(100vw - 128px); gap: 5px; }
+  .dash-environment-switch button { padding: 0 2px; font-size: 8px; }
+  .dash-sidebar-select { width: 92px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .dash *, .dash *::before, .dash *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
@@ -282,37 +284,13 @@
 }
 
 
-/* Keep the network switcher beside the brand on compact screens. */
-@media (max-width: 850px) {
-  .dash-sidebar-network {
-    position: fixed;
-    z-index: 60;
-    top: 8px;
-    right: 16px;
-    width: min(260px, calc(100vw - 140px));
-    min-height: 0;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .dash-sidebar-section-title,
-  .dash-sidebar-select-label,
-  .dash-sidebar-network-state,
-  .dash-sidebar-explorer,
-  .dash-sidebar-note { display: none; }
-  .dash-environment-switch { flex: 1; min-width: 0; gap: 2px; padding: 2px; border-radius: 9px; }
-  .dash-environment-switch button { min-width: 0; min-height: 34px; padding: 0 5px; font-size: 9px; white-space: nowrap; }
-  .dash-sidebar-select { width: 106px; min-width: 0; flex: none; padding: 8px 19px 8px 7px; font-size: 9px; }
-}
 
-@media (max-width: 390px) {
-  .dash-sidebar-network { right: 12px; width: calc(100vw - 128px); gap: 5px; }
-  .dash-environment-switch button { padding: 0 3px; font-size: 8px; }
-  .dash-sidebar-select { width: 96px; padding: 8px 16px 8px 5px; font-size: 8px; }
-}
+
+.dash-session-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 7px; color: #98a398; font-size: 9px; line-height: 1.4; }
+.dash-session-meta a { display: inline-flex; align-items: center; gap: 4px; color: #4d805e; font-weight: 800; }
+.dash-session-meta svg { width: 11px; height: 11px; }
+
+.dash-success { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; border: 1px solid #dce8dc; border-radius: 12px; padding: 10px 13px; background: #f3f8f1; color: #426c4b; font-size: 11px; }
+.dash-success > span { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 50%; background: #e1eee0; font-weight: 900; }
+.dash-success p { flex: 1; margin: 0; }
+.dash-success button { background: none; color: #547c5b; font-size: 10px; font-weight: 800; }
