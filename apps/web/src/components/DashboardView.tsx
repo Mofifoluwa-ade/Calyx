@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import '@/app/dashboard.css';
 import {
@@ -13,37 +13,76 @@ import {
 } from '@/lib/session';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 
-function shortAddr(a: string) {
-  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+type SessionFilter = 'all' | 'open' | 'settled' | 'refunded';
+
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+function shortAddress(address: string) {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
 function shortId(id: string) {
   return `${id.slice(0, 10)}…${id.slice(-6)}`;
 }
 
-function SessionRow({ s, decimals, symbol }: { s: OnChainSession; decimals: number; symbol: string }) {
-  const open = s.state === 1;
-  const settled = s.state === 2;
+function Icon({ name }: { name: 'arrow' | 'copy' | 'external' | 'refresh' | 'search' | 'wallet' }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const paths = {
+    arrow: <><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></>,
+    copy: <><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></>,
+    external: <><path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></>,
+    refresh: <><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/></>,
+    search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/></>,
+    wallet: <><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18"/><path d="M16 14h.01"/></>,
+  };
+  return <svg aria-hidden="true" viewBox="0 0 24 24" {...common}>{paths[name]}</svg>;
+}
+
+function SessionRow({
+  session,
+  decimals,
+  symbol,
+  address,
+  copied,
+  onCopy,
+}: {
+  session: OnChainSession;
+  decimals: number;
+  symbol: string;
+  address: string;
+  copied: boolean;
+  onCopy: (id: string) => void;
+}) {
+  const requester = session.requester.toLowerCase() === address.toLowerCase();
+  const workerAssigned = session.worker !== ZERO_ADDRESS;
+  const expired = session.state === 1 && session.expiryTimestamp * 1000n < BigInt(Date.now());
+  const role = requester ? 'You opened this' : 'You are the worker';
+
   return (
-    <article className={`dash-session ${open ? 'is-open' : ''} ${settled ? 'is-settled' : ''}`}>
+    <article className="dash-session-row">
+      <div className="dash-session-mark" aria-hidden="true">{requester ? '↗' : '↙'}</div>
       <div className="dash-session-main">
-        <div className="dash-session-meta">
-          <span className={`dash-pill state-${s.state}`}>{sessionStateLabel(s.state)}</span>
-          <span className="dash-mono">{shortId(s.sessionId)}</span>
+        <div className="dash-session-titleline">
+          <span className={`dash-pill state-${session.state}`}>{expired ? 'Expired' : sessionStateLabel(session.state)}</span>
+          <span className="dash-session-role">{role}</span>
+        </div>
+        <div className="dash-session-idline">
+          <span className="dash-mono" title={session.sessionId}>{shortId(session.sessionId)}</span>
+          <button type="button" className="dash-icon-button" onClick={() => onCopy(session.sessionId)} aria-label={copied ? 'Session ID copied' : 'Copy session ID'} title={copied ? 'Copied' : 'Copy session ID'}>
+            <Icon name="copy" />
+          </button>
+          {copied && <span className="dash-copy-note">Copied</span>}
         </div>
         <div className="dash-session-parties">
-          <span>Requester {shortAddr(s.requester)}</span>
-          {s.worker !== '0x0000000000000000000000000000000000000000' && (
-            <span>· Worker {shortAddr(s.worker)}</span>
-          )}
+          <span><span className="dash-party-label">From</span> {shortAddress(session.requester)}</span>
+          <span className="dash-party-separator" aria-hidden="true">·</span>
+          <span><span className="dash-party-label">To</span> {workerAssigned ? shortAddress(session.worker) : 'Open to a worker'}</span>
         </div>
       </div>
-      <div className="dash-session-side">
-        <strong>{formatToken(s.maxDeposit, decimals)}</strong>
+      <div className="dash-session-amount">
+        <strong>{formatToken(session.maxDeposit, decimals)}</strong>
         <span>Budget · {symbol}</span>
-        {s.claimedAmount > 0n && (
-          <em>{formatToken(s.claimedAmount, decimals)} claimed</em>
-        )}
+        {session.claimedAmount > 0n && <em>{formatToken(session.claimedAmount, decimals)} released</em>}
       </div>
     </article>
   );
@@ -54,201 +93,241 @@ export function DashboardView() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [filter, setFilter] = useState<SessionFilter>('all');
+  const [query, setQuery] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async (addr?: string | null) => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     try {
-      const next = await loadDashboardData({
-        chainId,
-        address: (addr as `0x${string}`) ?? undefined,
-      });
-      setData(next);
+      const next = await loadDashboardData({ chainId, address: (addr as `0x${string}`) ?? undefined });
+      if (currentRequest === requestId.current) setData(next);
+    } catch (error) {
+      if (currentRequest === requestId.current) {
+        setData((previous) => previous ? { ...previous, error: error instanceof Error ? error.message : 'Unable to read this network.' } : null);
+      }
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
   }, [chainId]);
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
-  const onConnect = async () => {
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if (event.key === '/' && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+        event.preventDefault();
+        searchInput.current?.focus();
+      }
+      if (event.key === 'Escape') searchInput.current?.blur();
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
+
+  useEffect(() => {
+    const ethereum = (window as Window & { ethereum?: { on?: (event: string, handler: (...args: any[]) => void) => void; removeListener?: (event: string, handler: (...args: any[]) => void) => void } }).ethereum;
+    if (!ethereum?.on) return;
+
+    const onAccountsChanged = (accounts: string[]) => { void refresh(accounts[0] ?? null); };
+    const onChainChanged = (hexChainId: string) => {
+      const nextChainId = Number.parseInt(hexChainId, 16);
+      if (Number.isFinite(nextChainId) && getChain(nextChainId)) setChainId(nextChainId);
+    };
+    ethereum.on('accountsChanged', onAccountsChanged);
+    ethereum.on('chainChanged', onChainChanged);
+    return () => {
+      ethereum.removeListener?.('accountsChanged', onAccountsChanged);
+      ethereum.removeListener?.('chainChanged', onChainChanged);
+    };
+  }, [refresh]);
+
+  const chain = getChain(chainId);
+  const activeData = data?.chainId === chainId ? data : null;
+  const address = data?.address ?? null;
+  const walletChainId = typeof window !== 'undefined' ? Number.parseInt((window as Window & { ethereum?: { chainId?: string } }).ethereum?.chainId ?? '0x0', 16) : 0;
+  const needsNetworkSwitch = Boolean(address && walletChainId && walletChainId !== chainId);
+  const sessions = useMemo(() => {
+    if (!activeData?.address) return [];
+    const wallet = activeData.address.toLowerCase();
+    return activeData.sessions.filter((session) => session.requester.toLowerCase() === wallet || session.worker.toLowerCase() === wallet);
+  }, [activeData]);
+  const openSessions = sessions.filter((session) => session.state === 1);
+  const released = sessions.reduce((total, session) => total + session.claimedAmount, 0n);
+  const locked = openSessions.reduce((total, session) => total + (session.maxDeposit - session.claimedAmount), 0n);
+
+  const visibleSessions = useMemo(() => {
+      const normalizedQuery = query.trim().toLowerCase();
+    return sessions.filter((session) => {
+      if (filter !== 'all' && sessionStateLabel(session.state).toLowerCase() !== filter) return false;
+      if (!normalizedQuery) return true;
+      return [session.sessionId, session.requester, session.worker].some((value) => value.toLowerCase().includes(normalizedQuery));
+    });
+  }, [filter, query, sessions]);
+
+  const handleConnect = async () => {
     setConnecting(true);
     try {
-      const a = await connectWallet();
-      await refresh(a);
-    } catch (e: any) {
-      setData((prev) =>
-        prev
-          ? { ...prev, error: e?.message ?? 'Connect failed' }
-          : null
-      );
+      const account = await connectWallet();
+      await refresh(account);
+    } catch (error) {
+      setData((previous) => previous ? { ...previous, error: error instanceof Error ? error.message : 'Wallet connection failed.' } : {
+        chainId, chainName: chain?.name ?? 'Network', address: null, tokenBalance: null,
+        tokenSymbol: 'USD', decimals: 6, contractsReady: false, sessions: [],
+        error: error instanceof Error ? error.message : 'Wallet connection failed.',
+      });
     } finally {
       setConnecting(false);
     }
   };
 
-  const chain = getChain(chainId);
-  const openSessions = data?.sessions.filter((s) => s.state === 1) ?? [];
-  const settledSessions = data?.sessions.filter((s) => s.state === 2) ?? [];
-  const locked = openSessions.reduce((acc, s) => acc + s.maxDeposit, 0n);
-  const claimed = data?.sessions.reduce((acc, s) => acc + s.claimedAmount, 0n) ?? 0n;
+  const handleSwitchNetwork = async () => {
+    const ethereum = (window as Window & { ethereum?: { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;
+    if (!ethereum || !chain) return;
+    setSwitching(true);
+    try {
+      await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
+    } catch (error) {
+      if ((error as { code?: number })?.code !== 4902) {
+        setData((previous) => previous ? { ...previous, error: error instanceof Error ? error.message : 'Could not switch networks.' } : previous);
+        setSwitching(false);
+        return;
+      }
+      try {
+        await ethereum.request({ method: 'wallet_addEthereumChain', params: [{
+          chainId: `0x${chainId.toString(16)}`,
+          chainName: chain.name,
+          nativeCurrency: chain.nativeCurrency,
+          rpcUrls: chain.rpcUrls.default.http,
+          blockExplorerUrls: chain.blockExplorers ? [chain.blockExplorers.default.url] : undefined,
+        }] });
+      } catch (addError) {
+        setData((previous) => previous ? { ...previous, error: addError instanceof Error ? addError.message : 'Could not add this network to your wallet.' } : previous);
+      }
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const copyToClipboard = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedId(value);
+      window.setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      setData((previous) => previous ? { ...previous, error: 'Clipboard access is unavailable in this browser.' } : previous);
+    }
+  };
+
+  const explorerUrl = chain?.blockExplorers?.default.url;
 
   return (
-    <main className="dash">
-      <header className="dash-head">
+    <main className="page dash">
+      <header className="dash-heading">
         <div>
-          <div className="eyebrow">Dashboard</div>
-          <h1>Overview</h1>
-          <p className="dash-sub">
-            Live from {chain?.name ?? 'testnet'}. No sample jobs — only sessions on this network.
-          </p>
+          <div className="eyebrow">Your workspace <span className="dash-eyebrow-dot">/</span> onchain</div>
+          <h1>Your work,<br className="dash-mobile-break" /> accounted for.</h1>
+          <p className="dash-intro">A clear view of the budgets you’ve locked and the work you’ve completed.</p>
         </div>
-        <div className="dash-head-actions">
-          <select
-            className="dash-chain"
-            value={chainId}
-            onChange={(e) => setChainId(Number(e.target.value))}
-          >
-            {SUPPORTED_CHAINS.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <Link href="/jobs/new" className="btn-primary">
-            Post a job
-          </Link>
-        </div>
+        <Link href="/jobs/new" className="btn-primary dash-post"><span aria-hidden="true">＋</span> Post a job <Icon name="arrow" /></Link>
       </header>
 
-      <section className="dash-wallet">
-        <div className="dash-wallet-left">
-          {data?.address ? (
-            <>
-              <span className="dash-dot" />
-              <span className="dash-mono">{shortAddr(data.address)}</span>
-              <span className="dash-muted">on {data.chainName}</span>
-            </>
-          ) : (
-            <>
-              <span className="dash-muted">Wallet disconnected</span>
-              <button type="button" className="btn-ghost" onClick={onConnect} disabled={connecting}>
-                {connecting ? 'Connecting…' : 'Connect wallet'}
-              </button>
-            </>
-          )}
+      <section className="dash-overview" aria-label="Wallet and network">
+        <div className="dash-overview-main">
+          <div className="dash-overview-topline">
+            <span className="dash-live"><i /> Live account</span>
+            <label className="dash-network-select">
+              <span>Network</span>
+              <select value={chainId} onChange={(event) => setChainId(Number(event.target.value))} aria-label="Choose network">
+                {SUPPORTED_CHAINS.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="dash-wallet-content">
+            <div className="dash-wallet-icon"><Icon name="wallet" /></div>
+            <div className="dash-wallet-copy">
+              <span className="dash-wallet-label">{address ? 'Connected wallet' : 'Wallet not connected'}</span>
+              {address ? <button className="dash-address" type="button" onClick={() => void copyToClipboard(address)} title="Copy wallet address">{shortAddress(address)} <Icon name="copy" /></button> : <strong>Connect to see your activity</strong>}
+              <span className="dash-wallet-caption">{address ? `Reading ${activeData?.chainName ?? chain?.name ?? 'network'} activity` : 'Your onchain sessions are private to your wallet.'}</span>
+            </div>
+            <div className="dash-wallet-actions">
+              {address ? <button type="button" className="dash-outline-button" onClick={() => void refresh(address)} disabled={loading}><Icon name="refresh" /> {loading ? 'Updating' : 'Refresh'}</button> : <button type="button" className="dash-light-button" onClick={() => void handleConnect()} disabled={connecting}>{connecting ? 'Connecting…' : 'Connect wallet'} <Icon name="arrow" /></button>}
+            </div>
+          </div>
+          {needsNetworkSwitch && <div className="dash-network-mismatch"><span>Your wallet is on another network.</span><button type="button" onClick={() => void handleSwitchNetwork()} disabled={switching}>{switching ? 'Switching…' : `Switch to ${chain?.name}`} <Icon name="arrow" /></button></div>}
         </div>
-        <button type="button" className="dash-refresh" onClick={() => refresh(data?.address)} disabled={loading}>
-          {loading ? 'Reading…' : 'Refresh'}
-        </button>
+        <div className="dash-network-card">
+          <div className="dash-network-glyph" aria-hidden="true"><span /></div>
+          <span className="dash-network-label">Selected network</span>
+          <strong>{chain?.name ?? 'Unsupported network'}</strong>
+          <span className="dash-network-status"><i className={activeData?.contractsReady ? 'is-ready' : ''} />{activeData?.contractsReady ? 'Contracts available' : 'Contract setup needed'}</span>
+          {explorerUrl && <a href={explorerUrl} target="_blank" rel="noreferrer">Open block explorer <Icon name="external" /></a>}
+        </div>
       </section>
 
-      {data?.error && <div className="dash-banner warn">{data.error}</div>}
+      {activeData?.error && <div className="dash-alert" role="alert"><span className="dash-alert-icon">!</span><div><strong>Couldn’t load all account data</strong><p>{activeData.error}</p></div><button type="button" onClick={() => void refresh(address)} disabled={loading}>Try again</button></div>}
 
-      <div className="dash-stats">
-        <article className="dash-stat">
-          <span className="dash-stat-label">Token balance</span>
-          <strong className="dash-stat-value">
-            {data?.tokenBalance != null
-              ? formatToken(data.tokenBalance, data.decimals, data.tokenSymbol)
-              : '—'}
-          </strong>
-          <span className="dash-stat-sub">
-            {data?.contractsReady ? 'Wallet balance' : 'Contracts not set'}
-          </span>
+      <section className="dash-metrics" aria-label="Account summary">
+        <article className="dash-metric dash-metric-balance">
+          <div className="dash-metric-head"><span>Token balance</span><span className="dash-metric-icon">◈</span></div>
+          <strong>{activeData?.tokenBalance != null ? formatToken(activeData.tokenBalance, activeData.decimals) : '—'}</strong>
+          <span>{address ? activeData?.tokenSymbol ?? 'Network token' : 'Connect your wallet'}</span>
         </article>
-        <article className="dash-stat">
-          <span className="dash-stat-label">Open sessions</span>
-          <strong className="dash-stat-value">{openSessions.length}</strong>
-          <span className="dash-stat-sub">Budget still locked</span>
+        <article className="dash-metric">
+          <div className="dash-metric-head"><span>Open sessions</span><span className="dash-metric-icon">↗</span></div>
+          <strong>{address ? openSessions.length : '—'}</strong>
+          <span>Work still in progress</span>
         </article>
-        <article className="dash-stat">
-          <span className="dash-stat-label">Locked</span>
-          <strong className="dash-stat-value">
-            {data ? formatToken(locked, data.decimals, data.tokenSymbol) : '—'}
-          </strong>
-          <span className="dash-stat-sub">Across open sessions</span>
+        <article className="dash-metric">
+          <div className="dash-metric-head"><span>Remaining escrow</span><span className="dash-metric-icon">⌑</span></div>
+          <strong>{address && activeData ? formatToken(locked, activeData.decimals) : '—'}</strong>
+          <span>{address ? `Locked in ${openSessions.length} open ${openSessions.length === 1 ? 'session' : 'sessions'}` : 'Funds secured onchain'}</span>
         </article>
-        <article className="dash-stat">
-          <span className="dash-stat-label">Claimed</span>
-          <strong className="dash-stat-value">
-            {data ? formatToken(claimed, data.decimals, data.tokenSymbol) : '—'}
-          </strong>
-          <span className="dash-stat-sub">Released to workers</span>
+        <article className="dash-metric">
+          <div className="dash-metric-head"><span>Released</span><span className="dash-metric-icon">↙</span></div>
+          <strong>{address && activeData ? formatToken(released, activeData.decimals) : '—'}</strong>
+          <span>Verified work paid out</span>
         </article>
-      </div>
-
-      <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>Active sessions</h2>
-          <Link href="/jobs" className="small-link">
-            All jobs →
-          </Link>
-        </div>
-
-        {!data?.address && (
-          <div className="dash-empty">
-            <p>Connect a wallet to see sessions you opened or claimed on this testnet.</p>
-            <button type="button" className="btn-primary" onClick={onConnect}>
-              Connect wallet
-            </button>
-          </div>
-        )}
-
-        {data?.address && !data.contractsReady && (
-          <div className="dash-empty">
-            <p>
-              CalyxEscrow is not deployed on {data.chainName} yet. Deploy, set addresses in{' '}
-              <code>lib/contracts.ts</code>, then refresh.
-            </p>
-          </div>
-        )}
-
-        {data?.address && data.contractsReady && openSessions.length === 0 && (
-          <div className="dash-empty">
-            <p>No open sessions for this address on {data.chainName}.</p>
-            <Link href="/jobs/new" className="btn-primary">
-              Post a job & lock budget
-            </Link>
-          </div>
-        )}
-
-        {openSessions.length > 0 && (
-          <div className="dash-session-list">
-            {openSessions.map((s) => (
-              <SessionRow
-                key={s.sessionId}
-                s={s}
-                decimals={data!.decimals}
-                symbol={data!.tokenSymbol}
-              />
-            ))}
-          </div>
-        )}
       </section>
 
-      <section className="dash-section">
-        <div className="dash-section-head">
-          <h2>Settled</h2>
+      <section className="dash-activity" aria-labelledby="dash-activity-title">
+        <div className="dash-activity-heading">
+          <div><div className="eyebrow">Account activity</div><h2 id="dash-activity-title">Your sessions <span>{address ? sessions.length : '—'}</span></h2></div>
+          <button type="button" className="dash-refresh-button" onClick={() => void refresh(address)} disabled={loading}><Icon name="refresh" />{loading ? 'Updating' : 'Refresh data'}</button>
         </div>
-        {settledSessions.length === 0 ? (
-          <div className="dash-empty quiet">
-            <p>Settled sessions will show here after verify & release.</p>
+        <div className="dash-toolbar">
+          <div className="dash-filters" role="tablist" aria-label="Filter sessions">
+            {(['all', 'open', 'settled', 'refunded'] as SessionFilter[]).map((item) => <button type="button" role="tab" aria-selected={filter === item} className={filter === item ? 'active' : ''} onClick={() => setFilter(item)} key={item}>{item === 'all' ? 'All sessions' : item === 'open' ? 'Open' : item === 'settled' ? 'Settled' : 'Refunded'}{item === 'all' && address ? <span>{sessions.length}</span> : null}</button>)}
           </div>
+          <label className="dash-search"><Icon name="search" /><input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search address or session ID" aria-label="Search sessions" /><kbd>/</kbd></label>
+        </div>
+
+        {!address ? (
+          <div className="dash-empty-state"><div className="dash-empty-art"><Icon name="wallet" /></div><h3>Connect your wallet to get started</h3><p>Your dashboard will show sessions you opened or joined, plus your available token balance.</p><button type="button" className="btn-primary" onClick={() => void handleConnect()} disabled={connecting}>{connecting ? 'Connecting…' : 'Connect wallet'} <Icon name="arrow" /></button></div>
+        ) : activeData && !activeData.contractsReady ? (
+          <div className="dash-empty-state"><div className="dash-empty-art dash-empty-network">⌁</div><h3>{chain?.name ?? 'This network'} isn’t connected yet</h3><p>There’s no escrow contract configured for this network. Choose a network with a deployment or check back after the contract is deployed.</p><label className="dash-empty-select">Choose another network<select value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>{SUPPORTED_CHAINS.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}</select></label></div>
+        ) : loading && !activeData ? (
+          <div className="dash-loading" aria-label="Loading sessions"><i /><i /><i /></div>
+        ) : activeData && !activeData.contractsReady ? null : !activeData ? (
+          <div className="dash-empty-state"><h3>Network data is unavailable</h3><p>Reconnect to this network and refresh the dashboard.</p><button type="button" className="btn-primary" onClick={() => void refresh(address)}>Try again <Icon name="arrow" /></button></div>
+        ) : visibleSessions.length > 0 ? (
+          <div className="dash-session-list">{visibleSessions.map((session) => <SessionRow key={session.sessionId} session={session} decimals={activeData.decimals} symbol={activeData.tokenSymbol} address={address} copied={copiedId === session.sessionId} onCopy={(id) => void copyToClipboard(id)} />)}</div>
+        ) : sessions.length === 0 ? (
+          <div className="dash-empty-state dash-empty-compact"><div className="dash-empty-art">✳</div><h3>No sessions yet</h3><p>When you post work or join a session, its escrow activity will appear here.</p><Link href="/jobs/new" className="btn-primary">Post your first job <Icon name="arrow" /></Link></div>
         ) : (
-          <div className="dash-session-list">
-            {settledSessions.map((s) => (
-              <SessionRow
-                key={s.sessionId}
-                s={s}
-                decimals={data!.decimals}
-                symbol={data!.tokenSymbol}
-              />
-            ))}
-          </div>
+          <div className="dash-no-results"><strong>No sessions match this view.</strong><span>Try another status or search term.</span><button type="button" onClick={() => { setFilter('all'); setQuery(''); }}>Clear filters</button></div>
         )}
+
+        {address && activeData?.contractsReady && sessions.length >= 40 && <p className="dash-list-note">Showing the latest sessions returned by the network. Refresh to check for new activity.</p>}
       </section>
+
+      <footer className="dash-footer"><span>Balances and sessions are read directly from {chain?.name ?? 'the selected network'}.</span><Link href="/jobs/new">Create a job <Icon name="arrow" /></Link></footer>
     </main>
   );
 }
