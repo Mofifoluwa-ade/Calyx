@@ -4,7 +4,6 @@ import {
   custom,
   http,
   parseUnits,
-  formatUnits,
   keccak256,
   encodePacked,
   toHex,
@@ -67,11 +66,16 @@ export function sessionStateLabel(state: number): string {
 }
 
 export function formatToken(amount: bigint, decimals: number, symbol = ''): string {
-  const raw = formatUnits(amount, decimals);
-  const [whole = '0', fraction = ''] = raw.split('.');
-  const grouped = BigInt(whole).toLocaleString();
-  const rounded = fraction.padEnd(2, '0').slice(0, 2);
-  return symbol ? `${grouped}.${rounded} ${symbol}` : `${grouped}.${rounded}`;
+  const unit = 10n ** BigInt(decimals);
+  const absolute = amount < 0n ? -amount : amount;
+  const whole = absolute / unit;
+  const fraction = (absolute % unit).toString().padStart(decimals, '0');
+  let cents = BigInt((fraction + '00').slice(0, 2));
+  if (decimals > 2 && Number(fraction[2] ?? '0') >= 5) cents += 1n;
+  const roundedWhole = whole + cents / 100n;
+  cents %= 100n;
+  const formatted = `${amount < 0n ? '-' : ''}${roundedWhole.toLocaleString()}.${cents.toString().padStart(2, '0')}`;
+  return symbol ? `${formatted} ${symbol}` : formatted;
 }
 
 function taskHashFromContent(title: string, description: string): Hex {
@@ -223,6 +227,7 @@ export async function loadDashboardData(opts?: {
         taskHash: raw[8],
       } satisfies OnChainSession;
     }));
+    base.sessions = sessions;
 
   } catch (e: any) {
     base.error = e?.shortMessage || e?.message || 'Failed to read chain state';
@@ -273,6 +278,10 @@ export async function openSessionOnChain(
             },
           ],
         });
+        await ethereum.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: `0x${chainId.toString(16)}` }],
+        });
       } else {
         throw switchErr;
       }
@@ -287,6 +296,7 @@ export async function openSessionOnChain(
   const [account] = await walletClient.requestAddresses();
   if (!account) throw new Error('Wallet returned no account');
 
+  if (!Number.isFinite(params.budgetUsd) || params.budgetUsd <= 0) throw new Error('Budget must be greater than zero.');
   const amount = parseUnits(params.budgetUsd.toFixed(contracts.decimals), contracts.decimals);
   const sessionId = randomSessionId();
   const worker = (params.worker ?? '0x0000000000000000000000000000000000000000') as Address;
