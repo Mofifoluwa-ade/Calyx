@@ -162,7 +162,6 @@ export async function loadDashboardData(opts?: {
         args: [address],
       });
       base.tokenBalance = bal as bigint;
-    }
 
     // Pull sessions (cap for testnet safety)
     const count = (await publicClient.readContract({
