@@ -1,7 +1,9 @@
 import './globals.css';
 import './accessibility.css';
+import '@reown/appkit/styles';
 import type { Metadata } from 'next';
 import { SiteFrame } from '@/components/SiteFrame';
+import { WalletProviders } from '@/components/WalletProviders';
 
 const siteUrl = new URL('https://calyx-inky.vercel.app');
 
@@ -43,7 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
-        <SiteFrame>{children}</SiteFrame>
+        <WalletProviders><SiteFrame>{children}</SiteFrame></WalletProviders>
       </body>
     </html>
   );
