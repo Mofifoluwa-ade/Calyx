@@ -14,6 +14,7 @@ const wagmiAdapter = reownProjectId
   ? new WagmiAdapter({
       projectId: reownProjectId,
       networks: appKitNetworks,
+      enableBaseAccount: false,
       ssr: true,
       storage: createStorage({ storage: cookieStorage }),
     })
