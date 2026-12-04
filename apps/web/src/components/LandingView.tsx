@@ -104,7 +104,7 @@ export function LandingView() {
             <article>
               <span>01</span>
               <h3>The budget stays locked</h3>
-              <p>You set a max. Funds sit there. They are not an IOU and they are not spent on a promise.</p>
+              <p>You set a maximum. Funds are reserved in an on-chain escrow session, rather than relying on an off-chain promise.</p>
             </article>
             <article>
               <span>02</span>
@@ -207,9 +207,9 @@ export function LandingView() {
 
           <article className="panel panel-copy">
             <p className="eyebrow">Verify, then settle</p>
-            <h2>The last step is a check, not a chase.</h2>
+            <h2>Settlement is requester-authorized.</h2>
             <p>
-              When the result is right, you accept it. Payment finishes. If it is not, the held balance does not walk out the door.
+              Settlement currently relies on a requester-signed voucher. Independent verifier attestations are not enforced by the escrow contract.
             </p>
             <ul className="checks">
               <li>You authorize settlement</li>
