@@ -181,26 +181,28 @@ export async function loadDashboardData(opts?: {
       });
       base.tokenBalance = bal as bigint;
 
-    // Use indexed protocol events so older account activity is not hidden by a global session cap.
+    // Read historical activity in bounded ranges to avoid a single oversized RPC log query.
+    const latestBlock = await publicClient.getBlockNumber();
+    const readLogsInChunks = async <T,>(read: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>) => {
+      const collected: T[] = [];
+      const chunkSize = 20_000n;
+      for (let fromBlock = 0n; fromBlock <= latestBlock; fromBlock += chunkSize) {
+        const toBlock = fromBlock + chunkSize - 1n > latestBlock ? latestBlock : fromBlock + chunkSize - 1n;
+        const page = await read(fromBlock, toBlock);
+        collected.push(...page);
+      }
+      return collected;
+    };
     const [openedByRequester, openedByWorker, workerAssignments] = await Promise.all([
-      publicClient.getLogs({
-        address: escrowAddress,
-        event: sessionOpenedEvent,
-        args: { requester: address },
-        fromBlock: 0n,
-      }),
-      publicClient.getLogs({
-        address: escrowAddress,
-        event: sessionOpenedEvent,
-        args: { worker: address },
-        fromBlock: 0n,
-      }),
-      publicClient.getLogs({
-        address: escrowAddress,
-        event: sessionWorkerAssignedEvent,
-        args: { worker: address },
-        fromBlock: 0n,
-      }),
+      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
+        address: escrowAddress, event: sessionOpenedEvent, args: { requester: address }, fromBlock, toBlock,
+      })),
+      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
+        address: escrowAddress, event: sessionOpenedEvent, args: { worker: address }, fromBlock, toBlock,
+      })),
+      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
+        address: escrowAddress, event: sessionWorkerAssignedEvent, args: { worker: address }, fromBlock, toBlock,
+      })),
     ]);
 
     const accountLogs = [...openedByRequester, ...openedByWorker, ...workerAssignments]
@@ -218,28 +220,34 @@ export async function loadDashboardData(opts?: {
     }
     const sessionIds = [...new Set(accountLogs.map((log) => log.args.sessionId).filter((id): id is Hex => Boolean(id)))];
 
-    const sessions = await Promise.all(sessionIds.map(async (sessionId) => {
-      const raw = (await publicClient.readContract({
-        address: escrowAddress,
-        abi: calyxEscrowAbi,
-        functionName: 'sessions',
-        args: [sessionId],
-      })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
+    const sessions: OnChainSession[] = [];
+    // Bound concurrent contract reads so large wallets do not overwhelm public RPC endpoints.
+    for (let offset = 0; offset < sessionIds.length; offset += 20) {
+      const batch = sessionIds.slice(offset, offset + 20);
+      const page = await Promise.all(batch.map(async (sessionId) => {
+        const raw = (await publicClient.readContract({
+          address: escrowAddress,
+          abi: calyxEscrowAbi,
+          functionName: 'sessions',
+          args: [sessionId],
+        })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
 
-      return {
-        sessionId: raw[0],
-        requester: raw[1],
-        worker: raw[2],
-        token: raw[3],
-        maxDeposit: raw[4],
-        claimedAmount: raw[5],
-        expiryTimestamp: raw[6],
-        state: Number(raw[7]),
-        taskHash: raw[8],
-        feeBps: Number(raw[9]),
-        transactionHash: transactionBySession.get(sessionId),
-      } satisfies OnChainSession;
-    }));
+        return {
+          sessionId: raw[0],
+          requester: raw[1],
+          worker: raw[2],
+          token: raw[3],
+          maxDeposit: raw[4],
+          claimedAmount: raw[5],
+          expiryTimestamp: raw[6],
+          state: Number(raw[7]),
+          taskHash: raw[8],
+          feeBps: Number(raw[9]),
+          transactionHash: transactionBySession.get(sessionId),
+        } satisfies OnChainSession;
+      }));
+      sessions.push(...page);
+    }
     base.sessions = sessions;
 
   } catch (e: any) {
