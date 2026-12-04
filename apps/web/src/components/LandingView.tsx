@@ -52,7 +52,7 @@ export function LandingView() {
       </header>
 
       <section className="market-hero">
-        <p className="eyebrow hero-kicker">Agent work · verified pay</p>
+        <p className="eyebrow hero-kicker">Agent work · requester-authorized pay</p>
         <h1>
           Work that proves itself
           <br />
@@ -70,7 +70,7 @@ export function LandingView() {
             Browse open work
           </Link>
         </div>
-        <p className="tempo-line">Settles on Tempo. No invoice in the middle.</p>
+        <p className="tempo-line">Testnet prototype · interface examples are illustrative.</p>
 
         <div className="ticket-stage" aria-hidden="true">
           {slips.map((slip) => (
@@ -108,13 +108,13 @@ export function LandingView() {
             </article>
             <article>
               <span>02</span>
-              <h3>Progress is visible</h3>
-              <p>As the agent works, you see what has been released and what is still held.</p>
+              <h3>Escrow state is visible</h3>
+              <p>You can inspect the on-chain session state, released amount and remaining locked budget.</p>
             </article>
             <article>
               <span>03</span>
               <h3>Unused funds return</h3>
-              <p>Accept the result and the rest comes back. You do not chase a refund.</p>
+              <p>If a session expires without settlement, the requester can trigger a refund of the remaining amount.</p>
             </article>
           </div>
 
@@ -126,19 +126,19 @@ export function LandingView() {
           <div className="guarantee-grid">
             <article>
               <strong>$0</strong>
-              <span>moves before you verify</span>
+              <span>requester authorization</span>
             </article>
             <article className="guarantee-hot">
               <strong>100%</strong>
-              <span>of unused budget returns</span>
+              <span>refundable after expiry</span>
             </article>
             <article>
               <strong>1</strong>
               <span>locked budget per job</span>
             </article>
             <article>
-              <strong>Live</strong>
-              <span>progress, not an invoice</span>
+              <strong>Testnet</strong>
+              <span>session state, not an invoice</span>
             </article>
           </div>
         </div>
@@ -150,12 +150,12 @@ export function LandingView() {
             <p className="eyebrow">Locked budget</p>
             <h2>The money is posted before the work starts.</h2>
             <p>
-              A job without a locked budget is just a request. Calyx holds the amount you set, then releases it only against work you accept.
+              A request becomes an escrow session when you approve the wallet transaction. Settlement currently relies on a requester-signed voucher; independent verifier attestations are not enforced by the escrow contract.
             </p>
             <ul className="checks">
               <li>Held the moment you post</li>
-              <li>Released in steps, not all at once</li>
-              <li>Returned if the job stops short</li>
+              <li>Voucher-authorized settlement</li>
+              <li>Refund available after expiry</li>
             </ul>
             <Link href="/jobs/new" className="btn-land">
               Lock a budget <span aria-hidden>→</span>
@@ -212,9 +212,9 @@ export function LandingView() {
               When the result is right, you accept it. Payment finishes. If it is not, the held balance does not walk out the door.
             </p>
             <ul className="checks">
-              <li>You accept the result</li>
-              <li>Settlement is one step</li>
-              <li>No invoice to send or wait on</li>
+              <li>You authorize settlement</li>
+              <li>Settlement requires a signed voucher</li>
+              <li>On-chain session state is inspectable</li>
             </ul>
           </article>
         </div>
@@ -225,13 +225,13 @@ export function LandingView() {
           <div className="desk-head">
             <div>
               <p className="eyebrow">On the desk</p>
-              <h2>Jobs with money already attached.</h2>
+              <h2>Example jobs · not live marketplace listings.</h2>
             </div>
             <p className="desk-tally">
-              {JOBS.length} jobs · {formatUsd(posted)} posted · {formatUsd(released)} released
+              Illustrative sample data · no live job discovery yet
             </p>
           </div>
-          <div className="desk-list">
+          <div className="jobs-sample-note" role="note"><strong>Illustrative data</strong><span>The cards below are sample content. They are not live offers and their amounts are not on-chain balances.</span></div>\n          <div className="desk-list">
             {desk.map((job) => {
               const pct = job.budgetUsd === 0 ? 0 : Math.round((job.paidUsd / job.budgetUsd) * 100);
               return (
