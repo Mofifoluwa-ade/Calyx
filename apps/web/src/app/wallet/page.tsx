@@ -138,7 +138,7 @@ export default function WalletPage() {
 
       <section className="section">
         <div className="section-head"><h2>Escrow overview</h2></div>
-        <div className="stats-grid">
+        <div className="wallet-summary-grid">
           <article className="card"><span className="muted">Currently locked</span><strong>{loading ? '—' : data?.contractsReady && address ? formatToken(locked, data.decimals, data.tokenSymbol) : '—'}</strong></article>
           <article className="card"><span className="muted">Released to workers</span><strong>{loading ? '—' : data?.contractsReady && address ? formatToken(released, data.decimals, data.tokenSymbol) : '—'}</strong></article>
           <article className="card"><span className="muted">Sessions found</span><strong>{loading ? '—' : address && data?.contractsReady ? sessions.length : '—'}</strong></article>
