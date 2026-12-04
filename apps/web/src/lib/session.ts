@@ -1,7 +1,5 @@
 import {
   createPublicClient,
-  createWalletClient,
-  custom,
   http,
   parseUnits,
   keccak256,
@@ -9,11 +7,12 @@ import {
   toHex,
   type Address,
   type Hex,
-  type WalletClient,
   type PublicClient,
 } from 'viem';
 import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWorkerAssignedEvent } from './contracts';
 import { getChain, DEFAULT_CHAIN } from './chains';
+import { getAccount, getWalletClient, switchChain } from 'wagmi/actions';
+import { openWalletModal, wagmiConfig } from './walletkit';
 
 export type OpenSessionParams = {
   title: string;
@@ -89,39 +88,13 @@ function randomSessionId(): Hex {
   return toHex(bytes);
 }
 
-export type InjectedWalletProvider = {
-  request(args: { method: string; params?: unknown[] }): Promise<any>;
-  on?: (event: string, handler: (...args: any[]) => void) => void;
-  removeListener?: (event: string, handler: (...args: any[]) => void) => void;
-  chainId?: string;
-  isMetaMask?: boolean;
-};
-
-export function getWalletProvider(): InjectedWalletProvider | null {
-  if (typeof window === 'undefined') return null;
-  const injected = (window as Window & { ethereum?: InjectedWalletProvider & { providers?: InjectedWalletProvider[] } }).ethereum;
-  if (!injected) return null;
-  const providers = Array.isArray(injected.providers) ? injected.providers : [];
-  return providers.find((provider) => provider.isMetaMask) ?? providers[0] ?? injected;
+/** Open the Reown AppKit wallet selector. Account state is observed through Wagmi. */
+export async function connectWallet(): Promise<void> {
+  await openWalletModal();
 }
 
-export async function connectWallet(provider = getWalletProvider()): Promise<Address> {
-  const ethereum = provider;
-  if (!ethereum) throw new Error('No injected wallet found');
-  const accounts: string[] = await ethereum.request({ method: 'eth_requestAccounts' });
-  if (!accounts[0]) throw new Error('No account');
-  return accounts[0] as Address;
-}
-
-export async function getConnectedAddress(provider = getWalletProvider()): Promise<Address | null> {
-  const ethereum = provider;
-  if (!ethereum) return null;
-  try {
-    const accounts: string[] = await ethereum.request({ method: 'eth_accounts' });
-    return (accounts[0] as Address) ?? null;
-  } catch {
-    return null;
-  }
+export async function getConnectedAddress(): Promise<Address | null> {
+  return getAccount(wagmiConfig).address ?? null;
 }
 
 /**
@@ -261,62 +234,26 @@ export async function openSessionOnChain(
   params: OpenSessionParams,
   opts?: { chainId?: number }
 ): Promise<OpenSessionResult> {
-  const ethereum = getWalletProvider();
-  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
-
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
   const chain = getChain(chainId);
-  if (!chain || !chain.testnet) throw new Error(`Calyx only supports configured testnets. Unsupported chain: ${chainId}`);
+  if (!chain?.testnet) throw new Error(`Calyx only supports configured testnets. Unsupported chain: ${chainId}`);
 
   const contracts = getContracts(chainId);
   if (!contracts?.escrow || !contracts?.token) {
-    throw new Error(
-      `Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`
-    );
+    throw new Error(`Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`);
   }
 
-  const currentHex = await ethereum.request({ method: 'eth_chainId' });
-  const current = Number.parseInt(String(currentHex), 16);
-  if (current !== chainId) {
-    try {
-      await ethereum.request({
-        method: 'wallet_switchEthereumChain',
-        params: [{ chainId: `0x${chainId.toString(16)}` }],
-      });
-    } catch (switchErr: any) {
-      if (switchErr?.code === 4902) {
-        await ethereum.request({
-          method: 'wallet_addEthereumChain',
-          params: [
-            {
-              chainId: `0x${chainId.toString(16)}`,
-              chainName: chain.name,
-              nativeCurrency: chain.nativeCurrency,
-              rpcUrls: chain.rpcUrls.default.http,
-              blockExplorerUrls: chain.blockExplorers
-                ? [chain.blockExplorers.default.url]
-                : undefined,
-            },
-          ],
-        });
-        await ethereum.request({
-          method: 'wallet_switchEthereumChain',
-          params: [{ chainId: `0x${chainId.toString(16)}` }],
-        });
-      } else {
-        throw switchErr;
-      }
-    }
+  let accountState = getAccount(wagmiConfig);
+  if (!accountState.isConnected || !accountState.address) throw new Error('Connect a wallet using the Calyx wallet dialog before opening a session.');
+  if (accountState.chainId !== chainId) {
+    await switchChain(wagmiConfig, { chainId });
+    accountState = getAccount(wagmiConfig);
   }
-
-  const walletChainHex = await ethereum.request({ method: 'eth_chainId' });
-  if (Number.parseInt(String(walletChainHex), 16) !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
+  const account = accountState.address;
+  if (!account || accountState.chainId !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
 
   const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
-  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
-  const [account] = await walletClient.requestAddresses();
-  if (!account) throw new Error('Wallet returned no account');
-
+  const walletClient = await getWalletClient(wagmiConfig, { chainId });
   if (!Number.isFinite(params.budgetUsd) || params.budgetUsd <= 0) throw new Error('Budget must be greater than zero.');
   const amount = parseUnits(params.budgetUsd.toFixed(contracts.decimals), contracts.decimals);
   const sessionId = randomSessionId();
@@ -351,33 +288,27 @@ export async function openSessionOnChain(
     account,
     chain,
   });
-
   await publicClient.waitForTransactionReceipt({ hash: txHash });
-
   return { sessionId, txHash, chainId };
 }
 
 export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
-  const ethereum = getWalletProvider();
-  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
-
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
   const chain = getChain(chainId);
   if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
   const contracts = getContracts(chainId);
   if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
 
-  const currentHex = await ethereum.request({ method: 'eth_chainId' });
-  if (Number.parseInt(String(currentHex), 16) !== chainId) {
-    await ethereum.request({
-      method: 'wallet_switchEthereumChain',
-      params: [{ chainId: `0x${chainId.toString(16)}` }],
-    });
+  let accountState = getAccount(wagmiConfig);
+  if (!accountState.isConnected || !accountState.address) throw new Error('Connect a wallet using the Calyx wallet dialog first.');
+  if (accountState.chainId !== chainId) {
+    await switchChain(wagmiConfig, { chainId });
+    accountState = getAccount(wagmiConfig);
   }
+  const account = accountState.address;
+  if (!account || accountState.chainId !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
 
-  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
-  const [account] = await walletClient.requestAddresses();
-  if (!account) throw new Error('Wallet returned no account.');
+  const walletClient = await getWalletClient(wagmiConfig, { chainId });
   const hash = await walletClient.writeContract({
     address: contracts.escrow,
     abi: calyxEscrowAbi,
@@ -391,43 +322,24 @@ export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: num
   return hash;
 }
 
-
 /** Mint faucet tokens from the test-only MockTIP20 deployed by the Calyx testnet script. */
 export async function requestTestTokensOnChain(opts?: { chainId?: number }): Promise<Hex> {
-  const ethereum = getWalletProvider();
-  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
-
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
   const chain = getChain(chainId);
   if (!chain?.testnet) throw new Error('Calyx test-token faucet is testnet-only.');
   const contracts = getContracts(chainId);
   if (!contracts?.token) throw new Error(`Test token is not configured on ${chain.name} yet.`);
-  const tokenAddress = contracts.token;
 
-  const currentHex = await ethereum.request({ method: 'eth_chainId' });
-  if (Number.parseInt(String(currentHex), 16) !== chainId) {
-    const params = [{ chainId: `0x${chainId.toString(16)}` }];
-    try {
-      await ethereum.request({ method: 'wallet_switchEthereumChain', params });
-    } catch (cause) {
-      if ((cause as { code?: number })?.code !== 4902) throw cause;
-      await ethereum.request({
-        method: 'wallet_addEthereumChain',
-        params: [{
-          chainId: `0x${chainId.toString(16)}`,
-          chainName: chain.name,
-          nativeCurrency: chain.nativeCurrency,
-          rpcUrls: chain.rpcUrls.default.http,
-          blockExplorerUrls: chain.blockExplorers ? [chain.blockExplorers.default.url] : undefined,
-        }],
-      });
-      await ethereum.request({ method: 'wallet_switchEthereumChain', params });
-    }
+  let accountState = getAccount(wagmiConfig);
+  if (!accountState.isConnected || !accountState.address) throw new Error('Connect a wallet using the Calyx wallet dialog first.');
+  if (accountState.chainId !== chainId) {
+    await switchChain(wagmiConfig, { chainId });
+    accountState = getAccount(wagmiConfig);
   }
+  const account = accountState.address;
+  if (!account || accountState.chainId !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
 
-  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
-  const [account] = await walletClient.requestAddresses();
-  if (!account) throw new Error('Wallet returned no account.');
+  const walletClient = await getWalletClient(wagmiConfig, { chainId });
   const faucetAbi = [{
     type: 'function',
     name: '_mint',
@@ -437,7 +349,7 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
   }] as const;
   const amount = parseUnits('1000', contracts.decimals);
   const hash = await walletClient.writeContract({
-    address: tokenAddress,
+    address: contracts.token,
     abi: faucetAbi,
     functionName: '_mint',
     args: [account, amount],
