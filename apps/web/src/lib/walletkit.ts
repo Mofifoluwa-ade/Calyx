@@ -14,7 +14,6 @@ const wagmiAdapter = reownProjectId
   ? new WagmiAdapter({
       projectId: reownProjectId,
       networks: appKitNetworks,
-      enableBaseAccount: false,
       ssr: true,
       // Reown and the app can resolve separate @wagmi/core copies in the npm workspace.
       // The storage adapter is runtime-compatible; bridge the duplicated package type boundary.
