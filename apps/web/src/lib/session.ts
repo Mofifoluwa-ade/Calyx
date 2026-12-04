@@ -10,7 +10,7 @@ import {
   type PublicClient,
 } from 'viem';
 import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWorkerAssignedEvent } from './contracts';
-import { getChain, DEFAULT_CHAIN } from './chains';
+import { getChain, DEFAULT_CHAIN, type SupportedChainId } from './chains';
 import { getAccount, getWalletClient, switchChain } from 'wagmi/actions';
 import { openWalletModal, wagmiConfig } from './walletkit';
 
@@ -250,14 +250,14 @@ export async function openSessionOnChain(
   let accountState = getAccount(wagmiConfig);
   if (!accountState.isConnected || !accountState.address) throw new Error('Connect a wallet using the Calyx wallet dialog before opening a session.');
   if (accountState.chainId !== chainId) {
-    await switchChain(wagmiConfig, { chainId });
+    await switchChain(wagmiConfig, { chainId: chainId as SupportedChainId });
     accountState = getAccount(wagmiConfig);
   }
   const account = accountState.address;
   if (!account || accountState.chainId !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
 
   const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
-  const walletClient = await getWalletClient(wagmiConfig, { chainId });
+  const walletClient = await getWalletClient(wagmiConfig, { chainId: chainId as SupportedChainId });
   if (!Number.isFinite(params.budgetUsd) || params.budgetUsd <= 0) throw new Error('Budget must be greater than zero.');
   const amount = parseUnits(params.budgetUsd.toFixed(contracts.decimals), contracts.decimals);
   const sessionId = randomSessionId();
