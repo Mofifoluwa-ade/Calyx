@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Briefcase, LayoutDashboard, Settings, Wallet } from 'lucide-react';
 import { usePathname } from 'next/navigation';
+import { useAccount, useSwitchChain } from 'wagmi';
 import '@/app/dashboard.css';
 import {
   connectWallet,
-  getWalletProvider,
   loadDashboardData,
   requestTestTokensOnChain,
   formatToken,
@@ -109,6 +109,8 @@ function SessionRow({
 
 export function DashboardView() {
   const pathname = usePathname();
+  const { address: connectedAddress, chainId: connectedChainId } = useAccount();
+  const { switchChainAsync } = useSwitchChain();
   const [chainId, setChainId] = useState(DEFAULT_CHAIN.id);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -139,16 +141,8 @@ export function DashboardView() {
   }, [chainId]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  useEffect(() => {
-    const injectedChainId = Number.parseInt(getWalletProvider()?.chainId ?? '0x0', 16);
-    const injectedChain = getChain(injectedChainId);
-    if (injectedChain) {
-      setChainId(injectedChainId);
-    }
-  }, []);
+    void refresh(connectedAddress ?? null);
+  }, [refresh, connectedAddress]);
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
@@ -162,31 +156,11 @@ export function DashboardView() {
     return () => window.removeEventListener('keydown', onShortcut);
   }, []);
 
-  useEffect(() => {
-    const ethereum = getWalletProvider();
-    if (!ethereum?.on) return;
-
-    const onAccountsChanged = (accounts: string[]) => { void refresh(accounts[0] ?? null); };
-    const onChainChanged = (hexChainId: string) => {
-      const nextChainId = Number.parseInt(hexChainId, 16);
-      const nextChain = getChain(nextChainId);
-      if (Number.isFinite(nextChainId) && nextChain) {
-        setChainId(nextChainId);
-      }
-    };
-    ethereum.on('accountsChanged', onAccountsChanged);
-    ethereum.on('chainChanged', onChainChanged);
-    return () => {
-      ethereum.removeListener?.('accountsChanged', onAccountsChanged);
-      ethereum.removeListener?.('chainChanged', onChainChanged);
-    };
-  }, [refresh]);
-
   const chain = getChain(chainId);
   const modeChains = SUPPORTED_CHAINS;
   const activeData = data?.chainId === chainId ? data : null;
-  const address = activeData?.address ?? null;
-  const walletChainId = typeof window !== 'undefined' ? Number.parseInt(getWalletProvider()?.chainId ?? '0x0', 16) : 0;
+  const address = connectedAddress ?? null;
+  const walletChainId = connectedChainId ?? 0;
   const needsNetworkSwitch = Boolean(address && walletChainId && walletChainId !== chainId);
   const sessions = useMemo(() => {
     if (!activeData?.address) return [];
@@ -211,9 +185,8 @@ export function DashboardView() {
     setActionError(null);
     setConnecting(true);
     try {
-      const account = await connectWallet();
+      await connectWallet();
       setActionError(null);
-      await refresh(account);
     } catch (error) {
       setActionError(walletErrorMessage(error));
     } finally {
@@ -237,30 +210,13 @@ export function DashboardView() {
   };
 
   const handleSwitchNetwork = async () => {
-    const ethereum = getWalletProvider();
-    if (!ethereum || !chain) return;
+    if (!chain) return;
     setActionError(null);
     setSwitching(true);
     try {
-      await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
+      await switchChainAsync({ chainId: chainId as (typeof SUPPORTED_CHAINS)[number]['id'] });
     } catch (error) {
-      if ((error as { code?: number })?.code !== 4902) {
-        setActionError(walletErrorMessage(error));
-        setSwitching(false);
-        return;
-      }
-      try {
-        await ethereum.request({ method: 'wallet_addEthereumChain', params: [{
-          chainId: `0x${chainId.toString(16)}`,
-          chainName: chain.name,
-          nativeCurrency: chain.nativeCurrency,
-          rpcUrls: chain.rpcUrls.default.http,
-          blockExplorerUrls: chain.blockExplorers ? [chain.blockExplorers.default.url] : undefined,
-        }] });
-        await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
-      } catch (addError) {
-        setActionError(walletErrorMessage(addError));
-      }
+      setActionError(walletErrorMessage(error));
     } finally {
       setSwitching(false);
     }
