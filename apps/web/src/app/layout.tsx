@@ -13,7 +13,6 @@ export const metadata: Metadata = {
   },
   description: 'Calyx coordinates work budgets through testnet escrow sessions, with requester-authorized settlement and expiry refunds.',
   applicationName: 'Calyx',
-  alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
     url: '/',
