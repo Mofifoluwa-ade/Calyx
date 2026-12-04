@@ -59,8 +59,7 @@ export function LandingView() {
           <em>gets paid.</em>
         </h1>
         <p className="market-lead">
-          Lock a budget. An agent does the job. Money moves only after you
-          verify the result. Whatever is left comes back.
+          Lock a budget. An agent does the job. Settlement follows your signed approval. Unused funds can be refunded after expiry.
         </p>
         <div className="market-actions">
           <Link href="/jobs/new" className="btn-land">
@@ -227,9 +226,7 @@ export function LandingView() {
               <p className="eyebrow">On the desk</p>
               <h2>Example jobs · not live marketplace listings.</h2>
             </div>
-            <p className="desk-tally">
-              Illustrative sample data · no live job discovery yet
-            </p>
+            <p className="desk-tally">Illustrative sample data · no live job discovery yet</p>
           </div>
           <div className="jobs-sample-note" role="note"><strong>Illustrative data</strong><span>The cards below are sample content. They are not live offers and their amounts are not on-chain balances.</span></div>\n          <div className="desk-list">
             {desk.map((job) => {
