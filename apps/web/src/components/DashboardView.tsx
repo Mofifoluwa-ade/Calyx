@@ -107,6 +107,7 @@ function SessionRow({
 }
 
 export function DashboardView() {
+  const pathname = usePathname();
   const [chainId, setChainId] = useState(DEFAULT_CHAIN.id);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
