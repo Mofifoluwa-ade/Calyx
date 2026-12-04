@@ -12,7 +12,12 @@ import {
 import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWorkerAssignedEvent } from './contracts';
 import { getChain, DEFAULT_CHAIN, type SupportedChainId } from './chains';
 import { getAccount, getWalletClient, switchChain } from 'wagmi/actions';
+import type { Config } from 'wagmi';
 import { openWalletModal, wagmiConfig } from './walletkit';
+
+// AppKit's adapter and Wagmi's actions can resolve separate @wagmi/core copies in npm workspaces.
+// Keep the runtime config, but bridge the duplicate package type boundary for the actions API.
+const actionConfig = wagmiConfig as unknown as Config;
 
 export type OpenSessionParams = {
   title: string;
@@ -96,7 +101,7 @@ export async function connectWallet(): Promise<void> {
 }
 
 export async function getConnectedAddress(): Promise<Address | null> {
-  return getAccount(wagmiConfig).address ?? null;
+  return getAccount(actionConfig).address ?? null;
 }
 
 /**
@@ -245,17 +250,17 @@ export async function openSessionOnChain(
     throw new Error(`Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`);
   }
 
-  let accountState = getAccount(wagmiConfig);
+  let accountState = getAccount(actionConfig);
   if (!accountState.isConnected || !accountState.address) throw new Error('Connect a wallet using the Calyx wallet dialog before opening a session.');
   if (accountState.chainId !== chainId) {
-    await switchChain(wagmiConfig, { chainId: chainId as SupportedChainId });
-    accountState = getAccount(wagmiConfig);
+    await switchChain(actionConfig, { chainId: chainId as SupportedChainId });
+    accountState = getAccount(actionConfig);
   }
   const account = accountState.address;
   if (!account || accountState.chainId !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
 
   const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
-  const walletClient = await getWalletClient(wagmiConfig, { chainId: chainId as SupportedChainId });
+  const walletClient = await getWalletClient(actionConfig, { chainId: chainId as SupportedChainId });
   if (!Number.isFinite(params.budgetUsd) || params.budgetUsd <= 0) throw new Error('Budget must be greater than zero.');
   const amount = parseUnits(params.budgetUsd.toFixed(contracts.decimals), contracts.decimals);
   const sessionId = randomSessionId();
@@ -301,16 +306,16 @@ export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: num
   const contracts = getContracts(chainId);
   if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
 
-  let accountState = getAccount(wagmiConfig);
+  let accountState = getAccount(actionConfig);
   if (!accountState.isConnected || !accountState.address) throw new Error('Connect a wallet using the Calyx wallet dialog first.');
   if (accountState.chainId !== chainId) {
-    await switchChain(wagmiConfig, { chainId });
-    accountState = getAccount(wagmiConfig);
+    await switchChain(actionConfig, { chainId });
+    accountState = getAccount(actionConfig);
   }
   const account = accountState.address;
   if (!account || accountState.chainId !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
 
-  const walletClient = await getWalletClient(wagmiConfig, { chainId });
+  const walletClient = await getWalletClient(actionConfig, { chainId });
   const hash = await walletClient.writeContract({
     address: contracts.escrow,
     abi: calyxEscrowAbi,
@@ -332,16 +337,16 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
   const contracts = getContracts(chainId);
   if (!contracts?.token) throw new Error(`Test token is not configured on ${chain.name} yet.`);
 
-  let accountState = getAccount(wagmiConfig);
+  let accountState = getAccount(actionConfig);
   if (!accountState.isConnected || !accountState.address) throw new Error('Connect a wallet using the Calyx wallet dialog first.');
   if (accountState.chainId !== chainId) {
-    await switchChain(wagmiConfig, { chainId });
-    accountState = getAccount(wagmiConfig);
+    await switchChain(actionConfig, { chainId });
+    accountState = getAccount(actionConfig);
   }
   const account = accountState.address;
   if (!account || accountState.chainId !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
 
-  const walletClient = await getWalletClient(wagmiConfig, { chainId });
+  const walletClient = await getWalletClient(actionConfig, { chainId });
   const faucetAbi = [{
     type: 'function',
     name: '_mint',
