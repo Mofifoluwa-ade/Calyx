@@ -132,7 +132,7 @@ export default function WalletPage() {
         {!isConnected ? <button type="button" className="btn-primary" onClick={() => void handleConnect()} disabled={connecting}>{connecting ? 'Opening wallet selector…' : 'Connect wallet'}</button> : <span className="wallet-connected-status"><i/> Connected</span>}
         <label className="wallet-network-control">
           <span>Active testnet</span>
-          <select value={activeChainId} onChange={(event) => void handleSwitchNetwork(Number(event.target.value))}>
+          <select value={activeChainId} disabled={switchingNetwork} onChange={(event) => void handleSwitchNetwork(Number(event.target.value))}>
             {SUPPORTED_CHAINS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
