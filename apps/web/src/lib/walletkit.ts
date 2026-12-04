@@ -36,6 +36,8 @@ export const appKit = reownProjectId && wagmiAdapter
       adapters: [wagmiAdapter],
       projectId: reownProjectId,
       networks: appKitNetworks,
+      enableBaseAccount: false,
+      enableCoinbase: false,
       defaultNetwork: DEFAULT_CHAIN as unknown as AppKitNetwork,
       metadata: {
         name: 'Calyx',
