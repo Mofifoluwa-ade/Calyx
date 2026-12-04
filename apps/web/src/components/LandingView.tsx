@@ -29,8 +29,6 @@ const slips = [
 ];
 
 export function LandingView() {
-  const posted = JOBS.reduce((sum, job) => sum + job.budgetUsd, 0);
-  const released = JOBS.reduce((sum, job) => sum + job.paidUsd, 0);
   const desk = JOBS.filter((job) => job.status !== 'cancelled').slice(0, 4);
 
   return (
