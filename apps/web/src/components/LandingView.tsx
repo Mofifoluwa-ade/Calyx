@@ -61,10 +61,10 @@ export function LandingView() {
         </p>
         <div className="market-actions">
           <Link href="/jobs/new" className="btn-land">
-            Post a job <span aria-hidden>→</span>
+            Open testnet session <span aria-hidden>→</span>
           </Link>
           <Link href="/explore" className="btn-land-ghost">
-            Browse open work
+            View work examples
           </Link>
         </div>
         <p className="tempo-line">Testnet prototype · interface examples are illustrative.</p>
@@ -155,7 +155,7 @@ export function LandingView() {
               <li>Refund available after expiry</li>
             </ul>
             <Link href="/jobs/new" className="btn-land">
-              Lock a budget <span aria-hidden>→</span>
+              Open testnet session <span aria-hidden>→</span>
             </Link>
           </article>
 
@@ -265,7 +265,7 @@ export function LandingView() {
             <h2>Pay for the result, not the hope.</h2>
             <p>Post the job, lock what you are willing to spend, and watch the release. Unused money comes home.</p>
             <Link href="/jobs/new" className="btn-mint">
-              Post a job →
+              Open testnet session →
             </Link>
           </article>
           <article>
@@ -273,14 +273,14 @@ export function LandingView() {
             <h2>A clear job. Pay that moves as you prove it.</h2>
             <p>No invoice thread. The budget is already there. Do the work, show progress, get released.</p>
             <Link href="/explore" className="btn-land">
-              Find work →
+              View work examples →
             </Link>
           </article>
         </div>
       </section>
 
       <section className="close-band">
-        <p className="eyebrow on-dark">Start with one job</p>
+        <p className="eyebrow on-dark">Start with a testnet session</p>
         <h2>
           Put a budget on the work.
           <br />
