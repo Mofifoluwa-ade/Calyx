@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import '@/app/dashboard.css';
 import {
   connectWallet,
@@ -278,25 +279,30 @@ export function DashboardView() {
   return (
     <main className="page dash">
       <div className="dash-layout">
-      <aside className="dash-sidebar" aria-label="Dashboard navigation and network settings">
-        <div className="dash-sidebar-brand"><span className="dash-sidebar-mark" aria-hidden="true">⌁</span><div><strong>Workspace</strong><span>ACCOUNT OVERVIEW</span></div></div>
-        <nav className="dash-side-nav" aria-label="Dashboard sections">
-          <a className="active" href="#dashboard-top"><span aria-hidden="true">◫</span> Overview</a>
-          <a href="#dash-activity-title"><span aria-hidden="true">↗</span> Sessions</a>
-        </nav>
+      <aside className="dash-sidebar" aria-label="Workspace navigation and network settings">
+        <div className="dash-sidebar-brand"><span className="dash-sidebar-mark" aria-hidden="true">⌁</span><div><strong>Calyx</strong><span>WORKSPACE</span></div></div>
+
         <section className="dash-sidebar-network" aria-label="Network selection">
           <div className="dash-sidebar-section-title"><span>Network</span><span className="dash-sidebar-chain-id">{chainId}</span></div>
-          <div className="dash-environment-switch single" role="group" aria-label="Network environment">
+          <div className="dash-environment-switch" role="group" aria-label="Network environment">
             <button type="button" aria-pressed="true" className="active">Testnet</button>
+            <button type="button" disabled aria-disabled="true" title="Mainnet is not enabled yet">Mainnet <span className="dash-coming-soon">Soon</span></button>
           </div>
-          <label className="dash-sidebar-select-label" htmlFor="dash-network-select">Chain</label>
+          <label className="dash-sidebar-select-label" htmlFor="dash-network-select">Select chain</label>
           <select id="dash-network-select" className="dash-sidebar-select" value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>
             {modeChains.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}
           </select>
           <div className="dash-sidebar-network-state"><i className={activeData?.contractsReady ? 'is-ready' : ''} /><span>{activeData?.contractsReady ? 'Contract addresses set' : 'Deployment unavailable'}</span></div>
           {explorerUrl && <a className="dash-sidebar-explorer" href={explorerUrl} target="_blank" rel="noreferrer">Open explorer <Icon name="external" /></a>}
-          <p className="dash-sidebar-note">Choose a network to view its wallet activity.</p>
         </section>
+
+        <nav className="dash-side-nav" aria-label="Main navigation">
+          <Link href="/dashboard" aria-current={pathname === '/dashboard' ? 'page' : undefined} className={pathname === '/dashboard' ? 'active' : ''}><span aria-hidden="true">◫</span> Dashboard</Link>
+          <Link href="/jobs" aria-current={pathname.startsWith('/jobs') ? 'page' : undefined} className={pathname.startsWith('/jobs') ? 'active' : ''}><span aria-hidden="true">▤</span> Jobs</Link>
+          <Link href="/wallet" aria-current={pathname.startsWith('/wallet') ? 'page' : undefined} className={pathname.startsWith('/wallet') ? 'active' : ''}><span aria-hidden="true">◈</span> Wallet</Link>
+          <Link href="/settings" aria-current={pathname.startsWith('/settings') ? 'page' : undefined} className={pathname.startsWith('/settings') ? 'active' : ''}><span aria-hidden="true">⚙</span> Settings</Link>
+        </nav>
+        <a className="dash-sidebar-page-link" href="#dash-activity-title"><span aria-hidden="true">↗</span> Jump to sessions</a>
         <div className="dash-sidebar-footer"><span className="dash-sidebar-footer-mark">✳</span><span>Balances update from the selected network.</span></div>
       </aside>
 
