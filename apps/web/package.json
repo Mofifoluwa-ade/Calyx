@@ -16,7 +16,7 @@
     "lucide-react": "^0.359.0",
     "clsx": "^2.1.0",
     "tailwind-merge": "^2.2.2",
-    "viem": "^2.43.4",
+    "viem": "^2.44.4",
     "@reown/appkit": "1.8.24",
     "@reown/appkit-adapter-wagmi": "1.8.24",
     "wagmi": "^2.19.5",
