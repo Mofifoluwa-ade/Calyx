@@ -29,6 +29,8 @@ contract CalyxEscrow {
     address public feeRecipient;
     uint16 public protocolFeeBps = 150; // 1.5% (150 BPS)
     uint16 public constant MAX_BPS = 10000;
+    mapping(address => bool) public supportedTokens;
+    bool private _entered;
 
     mapping(bytes32 => Session) public sessions;
     bytes32[] public sessionIds;
@@ -64,10 +66,18 @@ contract CalyxEscrow {
 
     event FeeRecipientUpdated(address newRecipient);
     event ProtocolFeeUpdated(uint16 newFeeBps);
+    event SupportedTokenUpdated(address indexed token, bool supported);
 
     modifier onlyOwner() {
         require(msg.sender == owner, "Only owner");
         _;
+    }
+
+    modifier nonReentrant() {
+        require(!_entered, "Reentrancy blocked");
+        _entered = true;
+        _;
+        _entered = false;
     }
 
     constructor(address _feeRecipient) {
@@ -86,10 +96,11 @@ contract CalyxEscrow {
         uint256 maxDeposit,
         uint64 durationSeconds,
         bytes32 taskHash
-    ) external returns (bytes32) {
+    ) external nonReentrant returns (bytes32) {
         require(sessions[sessionId].state == SessionState.NONE, "Session ID exists");
         require(worker != msg.sender, "Requester cannot be worker");
         require(token != address(0), "Invalid token");
+        require(supportedTokens[token], "Unsupported token");
         require(maxDeposit > 0, "Deposit must be > 0");
         require(durationSeconds >= 60, "Duration must be >= 60s");
         require(durationSeconds <= 365 days, "Duration exceeds one year");
@@ -161,7 +172,7 @@ contract CalyxEscrow {
         uint256 totalCumulativeAmount,
         bytes memory signature,
         bytes memory tip20Memo
-    ) external {
+    ) external nonReentrant {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
         require(block.timestamp <= session.expiryTimestamp, "Session expired");
@@ -208,7 +219,7 @@ contract CalyxEscrow {
     /**
      * @notice Refunds locked deposit to requester if the session expires without full settlement.
      */
-    function refundExpiredSession(bytes32 sessionId) external {
+    function refundExpiredSession(bytes32 sessionId) external nonReentrant {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
         require(block.timestamp > session.expiryTimestamp, "Session not expired");
@@ -221,7 +232,7 @@ contract CalyxEscrow {
         emit SessionRefunded(sessionId, session.requester, refundAmount);
     }
 
-    function claimSession(bytes32 sessionId) external {
+    function claimSession(bytes32 sessionId) external nonReentrant {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
         require(block.timestamp <= session.expiryTimestamp, "Session expired");
@@ -272,6 +283,12 @@ contract CalyxEscrow {
         bool standardSuccess = ITIP20(token).transfer(to, amount);
         require(standardSuccess, "Transfer failed");
         require(ITIP20(token).balanceOf(to) == beforeBalance + amount, "Transfer amount mismatch");
+    }
+
+    function setSupportedToken(address token, bool supported) external onlyOwner {
+        require(token != address(0), "Invalid token");
+        supportedTokens[token] = supported;
+        emit SupportedTokenUpdated(token, supported);
     }
 
     function setFeeRecipient(address _newRecipient) external onlyOwner {

@@ -1,0 +1,23 @@
+# Calyx
+
+Calyx is a testnet application for coordinating work budgets through on-chain escrow sessions.
+
+## Product model
+- A requester opens an escrow session and reserves a test-token budget.
+- A worker can claim an unassigned session.
+- Settlement is authorized by a requester-signed voucher.
+- Unused funds may be refunded after session expiry.
+- The current escrow settlement path does not enforce VerifierRegistry attestations.
+
+## Current limitations
+- Supported deployments are testnet-only.
+- Public job discovery is a prototype and sample listings are not live offers.
+- A session opened on-chain is not automatically published as a searchable marketplace listing.
+- Mainnet transactions are not enabled.
+
+## Useful pages
+- Website: https://calyx-inky.vercel.app/
+- Dashboard: https://calyx-inky.vercel.app/dashboard
+- Jobs preview: https://calyx-inky.vercel.app/jobs
+- Explore preview: https://calyx-inky.vercel.app/explore
+- Repository: https://github.com/Mofifoluwa-ade/Calyx
