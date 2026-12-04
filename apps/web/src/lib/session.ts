@@ -12,14 +12,13 @@ import {
   type WalletClient,
   type PublicClient,
 } from 'viem';
-import { calyxEscrowAbi, erc20Abi, getContracts } from './contracts';
-import { getChain, DEFAULT_CHAIN, type SupportedChainId } from './chains';
+import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWorkerAssignedEvent } from './contracts';
+import { getChain, DEFAULT_CHAIN } from './chains';
 
 export type OpenSessionParams = {
   title: string;
   description: string;
   budgetUsd: number;
-  /** Optional preferred worker; zero address = open to any */
   worker?: Address;
   durationSeconds?: number;
 };
@@ -30,6 +29,56 @@ export type OpenSessionResult = {
   chainId: number;
 };
 
+export type OnChainSession = {
+  sessionId: Hex;
+  requester: Address;
+  worker: Address;
+  token: Address;
+  maxDeposit: bigint;
+  claimedAmount: bigint;
+  expiryTimestamp: bigint;
+  state: number; // 0 NONE, 1 OPEN, 2 SETTLED, 3 REFUNDED
+  taskHash: Hex;
+  feeBps: number;
+};
+
+export type DashboardData = {
+  chainId: number;
+  chainName: string;
+  address: Address | null;
+  tokenBalance: bigint | null;
+  tokenSymbol: string;
+  decimals: number;
+  contractsReady: boolean;
+  sessions: OnChainSession[];
+  sessionsTruncated: boolean;
+  error?: string;
+};
+
+const STATE_LABEL: Record<number, string> = {
+  0: 'None',
+  1: 'Open',
+  2: 'Settled',
+  3: 'Refunded',
+};
+
+export function sessionStateLabel(state: number): string {
+  return STATE_LABEL[state] ?? `State ${state}`;
+}
+
+export function formatToken(amount: bigint, decimals: number, symbol = ''): string {
+  const unit = 10n ** BigInt(decimals);
+  const absolute = amount < 0n ? -amount : amount;
+  const whole = absolute / unit;
+  const fraction = (absolute % unit).toString().padStart(decimals, '0');
+  let cents = BigInt((fraction + '00').slice(0, 2));
+  if (decimals > 2 && Number(fraction[2] ?? '0') >= 5) cents += 1n;
+  const roundedWhole = whole + cents / 100n;
+  cents %= 100n;
+  const formatted = `${amount < 0n ? '-' : ''}${roundedWhole.toLocaleString()}.${cents.toString().padStart(2, '0')}`;
+  return symbol ? `${formatted} ${symbol}` : formatted;
+}
+
 function taskHashFromContent(title: string, description: string): Hex {
   return keccak256(encodePacked(['string', 'string'], [title, description]));
 }
@@ -39,45 +88,178 @@ function randomSessionId(): Hex {
   return toHex(bytes);
 }
 
-/**
- * Opens a real MPP session: approve token (if needed) then openSession.
- * Throws if wallet missing, chain unsupported, or contracts not deployed.
- */
-export async function openSessionOnChain(
-  params: OpenSessionParams,
-  opts?: { chainId?: number }
-): Promise<OpenSessionResult> {
-  if (typeof window === 'undefined' || !(window as any).ethereum) {
-    throw new Error('No wallet detected. Connect a wallet first.');
-  }
+export type InjectedWalletProvider = {
+  request(args: { method: string; params?: unknown[] }): Promise<any>;
+  on?: (event: string, handler: (...args: any[]) => void) => void;
+  removeListener?: (event: string, handler: (...args: any[]) => void) => void;
+  chainId?: string;
+  isMetaMask?: boolean;
+};
 
-  const ethereum = (window as any).ethereum;
+export function getWalletProvider(): InjectedWalletProvider | null {
+  if (typeof window === 'undefined') return null;
+  const injected = (window as Window & { ethereum?: InjectedWalletProvider & { providers?: InjectedWalletProvider[] } }).ethereum;
+  if (!injected) return null;
+  const providers = Array.isArray(injected.providers) ? injected.providers : [];
+  return providers.find((provider) => provider.isMetaMask) ?? providers[0] ?? injected;
+}
+
+export async function connectWallet(provider = getWalletProvider()): Promise<Address> {
+  const ethereum = provider;
+  if (!ethereum) throw new Error('No injected wallet found');
+  const accounts: string[] = await ethereum.request({ method: 'eth_requestAccounts' });
+  if (!accounts[0]) throw new Error('No account');
+  return accounts[0] as Address;
+}
+
+export async function getConnectedAddress(provider = getWalletProvider()): Promise<Address | null> {
+  const ethereum = provider;
+  if (!ethereum) return null;
+  try {
+    const accounts: string[] = await ethereum.request({ method: 'eth_accounts' });
+    return (accounts[0] as Address) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Load real dashboard state from the selected testnet.
+ * No mock jobs. Empty sessions when contracts are missing or wallet is disconnected.
+ */
+export async function loadDashboardData(opts?: {
+  chainId?: number;
+  address?: Address | null;
+}): Promise<DashboardData> {
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
   const chain = getChain(chainId);
-  if (!chain) throw new Error(`Unsupported chain: ${chainId}`);
-
   const contracts = getContracts(chainId);
-  if (!contracts?.escrow || !contracts?.token) {
-    throw new Error(
-      `Contracts not deployed on ${chain.name} yet. Deploy CalyxEscrow + a stablecoin, then set addresses in lib/contracts.ts.`
-    );
+
+  const base: DashboardData = {
+    chainId,
+    chainName: chain?.name ?? `Chain ${chainId}`,
+    address: opts?.address ?? null,
+    tokenBalance: null,
+    tokenSymbol: contracts?.tokenSymbol ?? 'USD',
+    decimals: contracts?.decimals ?? 6,
+    contractsReady: Boolean(contracts?.escrow && contracts?.token),
+    sessions: [],
+    sessionsTruncated: false,
+  };
+
+  let address = opts?.address ?? null;
+  if (!address) address = await getConnectedAddress();
+  base.address = address;
+
+  if (!chain || !chain.testnet) {
+    return { ...base, error: `Calyx only supports configured testnets. Unsupported chain ${chainId}` };
   }
 
+  if (!contracts?.escrow || !contracts?.token) {
+    return {
+      ...base,
+      error: `Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`,
+    };
+  }
+
+  if (!address) return base;
+
+  const escrowAddress = contracts.escrow;
+  const tokenAddress = contracts.token;
   const publicClient = createPublicClient({
     chain,
     transport: http(),
   }) as PublicClient;
 
-  const walletClient = createWalletClient({
-    chain,
-    transport: custom(ethereum),
-  }) as WalletClient;
+  try {
+      const bal = await publicClient.readContract({
+        address: tokenAddress,
+        abi: erc20Abi,
+        functionName: 'balanceOf',
+        args: [address],
+      });
+      base.tokenBalance = bal as bigint;
 
-  const [account] = await walletClient.requestAddresses();
-  if (!account) throw new Error('Wallet returned no account');
+    // Use indexed protocol events so older account activity is not hidden by a global session cap.
+    const [openedByRequester, openedByWorker, workerAssignments] = await Promise.all([
+      publicClient.getLogs({
+        address: escrowAddress,
+        event: sessionOpenedEvent,
+        args: { requester: address },
+        fromBlock: 0n,
+      }),
+      publicClient.getLogs({
+        address: escrowAddress,
+        event: sessionOpenedEvent,
+        args: { worker: address },
+        fromBlock: 0n,
+      }),
+      publicClient.getLogs({
+        address: escrowAddress,
+        event: sessionWorkerAssignedEvent,
+        args: { worker: address },
+        fromBlock: 0n,
+      }),
+    ]);
 
-  // Ensure correct network
-  const current = await publicClient.getChainId();
+    const accountLogs = [...openedByRequester, ...openedByWorker, ...workerAssignments]
+      .sort((a, b) => {
+        const blockOrder = (b.blockNumber ?? 0n) - (a.blockNumber ?? 0n);
+        if (blockOrder !== 0n) return blockOrder > 0n ? 1 : -1;
+        return Number((b.logIndex ?? 0) - (a.logIndex ?? 0));
+      }) as Array<{ args: { sessionId?: Hex } }>;
+    const sessionIds = [...new Set(accountLogs.map((log) => log.args.sessionId).filter((id): id is Hex => Boolean(id)))];
+
+    const sessions = await Promise.all(sessionIds.map(async (sessionId) => {
+      const raw = (await publicClient.readContract({
+        address: escrowAddress,
+        abi: calyxEscrowAbi,
+        functionName: 'sessions',
+        args: [sessionId],
+      })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
+
+      return {
+        sessionId: raw[0],
+        requester: raw[1],
+        worker: raw[2],
+        token: raw[3],
+        maxDeposit: raw[4],
+        claimedAmount: raw[5],
+        expiryTimestamp: raw[6],
+        state: Number(raw[7]),
+        taskHash: raw[8],
+        feeBps: Number(raw[9]),
+      } satisfies OnChainSession;
+    }));
+    base.sessions = sessions;
+
+  } catch (e: any) {
+    base.error = e?.shortMessage || e?.message || 'Failed to read chain state';
+  }
+
+  return base;
+}
+
+export async function openSessionOnChain(
+  params: OpenSessionParams,
+  opts?: { chainId?: number }
+): Promise<OpenSessionResult> {
+  const ethereum = getWalletProvider();
+  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
+
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const chain = getChain(chainId);
+  if (!chain || !chain.testnet) throw new Error(`Calyx only supports configured testnets. Unsupported chain: ${chainId}`);
+
+  const contracts = getContracts(chainId);
+  if (!contracts?.escrow || !contracts?.token) {
+    throw new Error(
+      `Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`
+    );
+  }
+
+  const currentHex = await ethereum.request({ method: 'eth_chainId' });
+  const current = Number.parseInt(String(currentHex), 16);
   if (current !== chainId) {
     try {
       await ethereum.request({
@@ -100,19 +282,31 @@ export async function openSessionOnChain(
             },
           ],
         });
+        await ethereum.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: `0x${chainId.toString(16)}` }],
+        });
       } else {
         throw switchErr;
       }
     }
   }
 
+  const walletChainHex = await ethereum.request({ method: 'eth_chainId' });
+  if (Number.parseInt(String(walletChainHex), 16) !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
+
+  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
+  const [account] = await walletClient.requestAddresses();
+  if (!account) throw new Error('Wallet returned no account');
+
+  if (!Number.isFinite(params.budgetUsd) || params.budgetUsd <= 0) throw new Error('Budget must be greater than zero.');
   const amount = parseUnits(params.budgetUsd.toFixed(contracts.decimals), contracts.decimals);
   const sessionId = randomSessionId();
   const worker = (params.worker ?? '0x0000000000000000000000000000000000000000') as Address;
-  const duration = BigInt(params.durationSeconds ?? 7 * 24 * 60 * 60); // 7d default
+  const duration = BigInt(params.durationSeconds ?? 7 * 24 * 60 * 60);
   const taskHash = taskHashFromContent(params.title, params.description);
 
-  // Approve if allowance insufficient
   const allowance = await publicClient.readContract({
     address: contracts.token,
     abi: erc20Abi,
@@ -120,7 +314,7 @@ export async function openSessionOnChain(
     args: [account, contracts.escrow],
   });
 
-  if (allowance < amount) {
+  if ((allowance as bigint) < amount) {
     const approveHash = await walletClient.writeContract({
       address: contracts.token,
       abi: erc20Abi,
@@ -146,24 +340,36 @@ export async function openSessionOnChain(
   return { sessionId, txHash, chainId };
 }
 
-export async function connectWallet(): Promise<Address> {
-  if (typeof window === 'undefined' || !(window as any).ethereum) {
-    throw new Error('No injected wallet found');
-  }
-  const ethereum = (window as any).ethereum;
-  const accounts: string[] = await ethereum.request({ method: 'eth_requestAccounts' });
-  if (!accounts[0]) throw new Error('No account');
-  return accounts[0] as Address;
-}
+export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
+  const ethereum = getWalletProvider();
+  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
 
-export async function getConnectedAddress(): Promise<Address | null> {
-  if (typeof window === 'undefined' || !(window as any).ethereum) return null;
-  try {
-    const accounts: string[] = await (window as any).ethereum.request({
-      method: 'eth_accounts',
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const chain = getChain(chainId);
+  if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
+  const contracts = getContracts(chainId);
+  if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
+
+  const currentHex = await ethereum.request({ method: 'eth_chainId' });
+  if (Number.parseInt(String(currentHex), 16) !== chainId) {
+    await ethereum.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: `0x${chainId.toString(16)}` }],
     });
-    return (accounts[0] as Address) ?? null;
-  } catch {
-    return null;
   }
+
+  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
+  const [account] = await walletClient.requestAddresses();
+  if (!account) throw new Error('Wallet returned no account.');
+  const hash = await walletClient.writeContract({
+    address: contracts.escrow,
+    abi: calyxEscrowAbi,
+    functionName: 'claimSession',
+    args: [sessionId],
+    account,
+    chain,
+  });
+  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
 }

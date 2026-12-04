@@ -22,6 +22,7 @@ contract CalyxEscrow {
         uint64 expiryTimestamp;
         SessionState state;
         bytes32 taskHash;
+        uint16 feeBps;
     }
 
     address public owner;
@@ -31,6 +32,8 @@ contract CalyxEscrow {
 
     mapping(bytes32 => Session) public sessions;
     bytes32[] public sessionIds;
+
+    event SessionWorkerAssigned(bytes32 indexed sessionId, address indexed worker);
 
     event SessionOpened(
         bytes32 indexed sessionId,
@@ -85,12 +88,14 @@ contract CalyxEscrow {
         bytes32 taskHash
     ) external returns (bytes32) {
         require(sessions[sessionId].state == SessionState.NONE, "Session ID exists");
-        require(worker != address(0), "Invalid worker");
+        require(worker != msg.sender, "Requester cannot be worker");
         require(token != address(0), "Invalid token");
         require(maxDeposit > 0, "Deposit must be > 0");
         require(durationSeconds >= 60, "Duration must be >= 60s");
-
-        uint64 expiryTimestamp = uint64(block.timestamp) + durationSeconds;
+        require(durationSeconds <= 365 days, "Duration exceeds one year");
+        uint256 expiry = block.timestamp + durationSeconds;
+        require(expiry <= type(uint64).max, "Expiry overflow");
+        uint64 expiryTimestamp = uint64(expiry);
 
         sessions[sessionId] = Session({
             sessionId: sessionId,
@@ -101,7 +106,8 @@ contract CalyxEscrow {
             claimedAmount: 0,
             expiryTimestamp: expiryTimestamp,
             state: SessionState.OPEN,
-            taskHash: taskHash
+            taskHash: taskHash,
+            feeBps: protocolFeeBps
         });
 
         sessionIds.push(sessionId);
@@ -124,11 +130,12 @@ contract CalyxEscrow {
     }
 
     /**
-     * @notice Computes the cryptographic voucher hash for signature verification.
+     * @notice Computes the signed voucher digest, binding the settlement memo to the requester signature.
      */
     function getVoucherHash(
         bytes32 sessionId,
-        uint256 cumulativeAmount
+        uint256 cumulativeAmount,
+        bytes memory tip20Memo
     ) public view returns (bytes32) {
         return keccak256(
             abi.encodePacked(
@@ -137,6 +144,7 @@ contract CalyxEscrow {
                     abi.encodePacked(
                         sessionId,
                         cumulativeAmount,
+                        keccak256(tip20Memo),
                         address(this),
                         block.chainid
                     )
@@ -157,11 +165,12 @@ contract CalyxEscrow {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
         require(block.timestamp <= session.expiryTimestamp, "Session expired");
+        require(session.worker != address(0), "Worker not assigned");
         require(totalCumulativeAmount > 0, "Cumulative amount must be > 0");
         require(totalCumulativeAmount <= session.maxDeposit, "Exceeds max deposit");
 
         // Verify signature from requester
-        bytes32 voucherHash = getVoucherHash(sessionId, totalCumulativeAmount);
+        bytes32 voucherHash = getVoucherHash(sessionId, totalCumulativeAmount, tip20Memo);
         address signer = recoverSigner(voucherHash, signature);
         require(signer == session.requester, "Invalid voucher signature");
 
@@ -169,7 +178,7 @@ contract CalyxEscrow {
         session.state = SessionState.SETTLED;
 
         // Calculate protocol fee and net payout
-        uint256 feeAmount = (totalCumulativeAmount * protocolFeeBps) / MAX_BPS;
+        uint256 feeAmount = (totalCumulativeAmount * session.feeBps) / MAX_BPS;
         uint256 netWorkerAmount = totalCumulativeAmount - feeAmount;
         uint256 refundAmount = session.maxDeposit - totalCumulativeAmount;
 
@@ -212,6 +221,16 @@ contract CalyxEscrow {
         emit SessionRefunded(sessionId, session.requester, refundAmount);
     }
 
+    function claimSession(bytes32 sessionId) external {
+        Session storage session = sessions[sessionId];
+        require(session.state == SessionState.OPEN, "Session not open");
+        require(block.timestamp <= session.expiryTimestamp, "Session expired");
+        require(session.worker == address(0), "Worker already assigned");
+        require(msg.sender != session.requester, "Requester cannot claim");
+        session.worker = msg.sender;
+        emit SessionWorkerAssigned(sessionId, msg.sender);
+    }
+
     function recoverSigner(bytes32 _ethSignedMessageHash, bytes memory _sig) internal pure returns (address) {
         require(_sig.length == 65, "Invalid signature length");
 
@@ -225,24 +244,34 @@ contract CalyxEscrow {
             v := byte(0, mload(add(_sig, 96)))
         }
 
-        if (v < 27) {
-            v += 27;
-        }
-
+        require(v == 27 || v == 28, "Invalid signature v");
+        require(uint256(s) <= 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0, "Invalid signature s");
         return ecrecover(_ethSignedMessageHash, v, r, s);
     }
 
     function _safeTransferWithMemo(address token, address to, uint256 amount, bytes memory memo) internal {
-        // Attempt TIP-20 transferWithMemo via low-level call
+        uint256 beforeBalance = ITIP20(token).balanceOf(to);
+
         (bool success, bytes memory data) = token.call(
             abi.encodeWithSelector(ITIP20.transferWithMemo.selector, to, amount, memo)
         );
 
-        if (!success || (data.length > 0 && !abi.decode(data, (bool)))) {
-            // Fall back to standard ERC20 transfer
-            bool stdSuccess = ITIP20(token).transfer(to, amount);
-            require(stdSuccess, "Transfer failed");
+        bool returnOk = data.length == 0;
+        if (data.length >= 32) {
+            returnOk = abi.decode(data, (bool));
         }
+
+        uint256 afterMemoBalance = ITIP20(token).balanceOf(to);
+        if (success && returnOk && afterMemoBalance == beforeBalance + amount) {
+            return;
+        }
+
+        // Never retry a transfer if the memo call changed balances: that could pay twice.
+        require(afterMemoBalance == beforeBalance, "Memo transfer partially executed");
+
+        bool standardSuccess = ITIP20(token).transfer(to, amount);
+        require(standardSuccess, "Transfer failed");
+        require(ITIP20(token).balanceOf(to) == beforeBalance + amount, "Transfer amount mismatch");
     }
 
     function setFeeRecipient(address _newRecipient) external onlyOwner {

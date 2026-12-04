@@ -46,8 +46,8 @@ export function LandingView() {
           <Link href="/explore">Explore</Link>
           <Link href="/wallet">Wallet</Link>
         </nav>
-        <Link href="/jobs/new" className="btn-land small">
-          Post a job
+        <Link href="/dashboard" className="btn-land small">
+          Open app
         </Link>
       </header>
 

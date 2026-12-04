@@ -2,7 +2,7 @@ import { type Address, type Abi } from 'viem';
 import type { SupportedChainId } from './chains';
 
 /**
- * CalyxEscrow minimal ABI for deposit / session flow.
+ * CalyxEscrow minimal ABI for deposit / session / dashboard reads.
  */
 export const calyxEscrowAbi = [
   {
@@ -18,6 +18,13 @@ export const calyxEscrowAbi = [
       { name: 'taskHash', type: 'bytes32' },
     ],
     outputs: [{ name: '', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
+    name: 'claimSession',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'sessionId', type: 'bytes32' }],
+    outputs: [],
   },
   {
     type: 'function',
@@ -45,6 +52,7 @@ export const calyxEscrowAbi = [
     inputs: [
       { name: 'sessionId', type: 'bytes32' },
       { name: 'cumulativeAmount', type: 'uint256' },
+      { name: 'tip20Memo', type: 'bytes' },
     ],
     outputs: [{ name: '', type: 'bytes32' }],
   },
@@ -63,6 +71,29 @@ export const calyxEscrowAbi = [
       { name: 'expiryTimestamp', type: 'uint64' },
       { name: 'state', type: 'uint8' },
       { name: 'taskHash', type: 'bytes32' },
+      { name: 'feeBps', type: 'uint16' },
+    ],
+  },
+  {
+    type: 'function',
+    name: 'getSessionCount',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'sessionIds',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'uint256' }],
+    outputs: [{ name: '', type: 'bytes32' }],
+  },
+  {
+    type: 'event',
+    name: 'SessionWorkerAssigned',
+    inputs: [
+      { name: 'sessionId', type: 'bytes32', indexed: true },
+      { name: 'worker', type: 'address', indexed: true },
     ],
   },
   {
@@ -79,6 +110,29 @@ export const calyxEscrowAbi = [
     ],
   },
 ] as const satisfies Abi;
+
+export const sessionOpenedEvent = {
+  type: 'event',
+  name: 'SessionOpened',
+  inputs: [
+    { name: 'sessionId', type: 'bytes32', indexed: true },
+    { name: 'requester', type: 'address', indexed: true },
+    { name: 'worker', type: 'address', indexed: true },
+    { name: 'token', type: 'address', indexed: false },
+    { name: 'maxDeposit', type: 'uint256', indexed: false },
+    { name: 'expiryTimestamp', type: 'uint64', indexed: false },
+    { name: 'taskHash', type: 'bytes32', indexed: false },
+  ],
+} as const;
+
+export const sessionWorkerAssignedEvent = {
+  type: 'event',
+  name: 'SessionWorkerAssigned',
+  inputs: [
+    { name: 'sessionId', type: 'bytes32', indexed: true },
+    { name: 'worker', type: 'address', indexed: true },
+  ],
+} as const;
 
 /** ERC20 / TIP-20 minimal ABI for approve + transfer */
 export const erc20Abi = [
@@ -128,43 +182,36 @@ export interface ChainContracts {
 }
 
 /**
- * Per-chain contract addresses.
- * RH values come from the existing broadcast (chain 4663).
- * Tempo / Giwa / Elysium: deploy then fill in.
+ * Addresses are injected only after a deployment has been verified on the target testnet.
+ * Never add local Anvil or mainnet addresses here.
  */
+function envAddress(value: string | undefined): Address | null {
+  return value && /^0x[a-fA-F0-9]{40}$/.test(value) ? (value as Address) : null;
+}
+
 export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
-  // Robinhood Chain (from contracts/broadcast)
-  4663: {
-    escrow: '0xe7f1725e7734ce288f8367e1bb143e90bb3f0512',
-    token: '0x5fbdb2315678afecb367f032d93f642f64180aa3',
+  46630: {
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_ESCROW),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_TOKEN),
     tokenSymbol: 'tUSD',
     decimals: 6,
   },
-  // Tempo Moderato — deploy CalyxEscrow + use a TIP-20 test stablecoin
   42431: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'pathUSD',
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_ESCROW),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_TOKEN),
+    tokenSymbol: 'tUSD',
     decimals: 6,
   },
-  // Giwa Sepolia
   91342: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'USDC',
-    decimals: 6,
-  },
-  // Elysium main / test
-  99901: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'USDC',
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_ESCROW),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_TOKEN),
+    tokenSymbol: 'tUSD',
     decimals: 6,
   },
   99801: {
-    escrow: null,
-    token: null,
-    tokenSymbol: 'USDC',
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_ESCROW),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_TOKEN),
+    tokenSymbol: 'tUSD',
     decimals: 6,
   },
 };

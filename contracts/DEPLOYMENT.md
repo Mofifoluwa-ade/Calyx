@@ -1,0 +1,76 @@
+# Calyx testnet contracts
+
+Calyx is configured for testnets only. The supported chain IDs are:
+
+| Network | Chain ID | Foundry endpoint |
+| --- | ---: | --- |
+| Robinhood Chain Testnet | 46630 | `robinhood_testnet` |
+| Tempo Moderato | 42431 | `tempo_testnet` |
+| Giwa Sepolia | 91342 | `giwa_sepolia` |
+| Elysium Testnet | 99801 | `elysium_testnet` |
+
+The deploy script rejects every other chain ID, including local Anvil and mainnets. It requires `PRIVATE_KEY` and `CALYX_FEE_RECIPIENT`; it has no development-key fallback.
+
+## Build and test
+
+From the repository root:
+
+```sh
+cd contracts
+forge test -vvv
+```
+
+## Deploy to one testnet
+
+1. Fund a dedicated deployer with that testnet's gas token.
+2. Put `PRIVATE_KEY` and `CALYX_FEE_RECIPIENT` in the repository-root `.env` file (copy `.env.example` first). Never commit it or share the key in chat.
+3. From the repository root, load the environment, then enter the contracts directory:
+
+```sh
+source .env
+cd contracts
+forge script script/DeployCalyx.s.sol:DeployCalyx \
+  --rpc-url robinhood_testnet \
+  --broadcast
+```
+
+On Windows PowerShell, load the same root `.env` before changing directories:
+
+```powershell
+Get-Content .env | ForEach-Object {
+  if ($_ -match '^\s*([^#][^=]*)=(.*)$') {
+    Set-Item -Path "Env:$($matches[1])" -Value $matches[2]
+  }
+}
+Set-Location contracts
+forge script script/DeployCalyx.s.sol:DeployCalyx --rpc-url robinhood_testnet --broadcast
+```
+
+Use `tempo_testnet`, `giwa_sepolia`, or `elysium_testnet` instead of `robinhood_testnet` for the other supported networks.
+
+The script deploys a test-only `MockTIP20`, `CalyxEscrow`, and `VerifierRegistry`. The mock token has six decimals and an unrestricted mint function. It is a faucet-style test asset and must never be deployed to mainnet.
+
+## Configure the web app
+
+After a deployment has been confirmed on the intended testnet:
+
+1. Verify the three deployment addresses and transaction receipts in that network's explorer.
+2. Set the matching `NEXT_PUBLIC_CALYX_*_ESCROW` and `NEXT_PUBLIC_CALYX_*_TOKEN` variables from `.env.example`.
+3. For local Next.js development, copy only the relevant `NEXT_PUBLIC_CALYX_*` values into `apps/web/.env.local`. In Vercel, add the same public variables to the Calyx project's Preview environment and redeploy the preview.
+4. Connect a wallet, switch to the same testnet, mint test tokens from the mock token if needed, approve the escrow, and open a session.
+
+Do not copy addresses from `contracts/broadcast/DeployCalyx.s.sol/4663`: that artifact records standard Anvil deployment addresses and a local development chain ID in its transactions. It is not a live Robinhood testnet deployment.
+
+## Contract behaviour
+
+- A requester deposits the maximum budget when opening a session.
+- A session may be created with a zero worker address so it can be claimed by a worker later.
+- A worker must be assigned before settlement; a worker can claim an unassigned session once, and the requester cannot claim their own session.
+- The protocol fee rate is snapshotted when a session opens, so later owner fee changes do not alter an active session.
+- The requester signs a cumulative settlement voucher bound to the session, amount, escrow address, chain ID, and TIP-20 memo.
+- Settlement pays the worker net of the snapshotted protocol fee and returns the unused deposit to the requester.
+- Memo transfers are checked against recipient balance deltas before the standard-transfer fallback is attempted, preventing silent no-op memo calls or duplicate payouts.
+- Unsettled sessions can be refunded after expiry.
+- Voucher signatures reject invalid recovery IDs and high-`s` malleable signatures.
+
+This is testnet software, not an audited production escrow. Review the contract and deployment parameters before any production use.
