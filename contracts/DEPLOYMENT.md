@@ -48,7 +48,7 @@ forge script script/DeployCalyx.s.sol:DeployCalyx --rpc-url robinhood_testnet --
 
 Use `tempo_testnet`, `giwa_sepolia`, or `elysium_testnet` instead of `robinhood_testnet` for the other supported networks.
 
-The script deploys a test-only `MockTIP20`, `CalyxEscrow`, and `VerifierRegistry`. The mock token has six decimals and an unrestricted mint function. It is a faucet-style test asset and must never be deployed to mainnet.
+The script deploys a test-only `MockTIP20`, `CalyxEscrow`, and `VerifierRegistry`, then explicitly allowlists the mock token in the escrow. The escrow rejects every token that is not allowlisted by its owner. The mock token has six decimals and an unrestricted mint function. It is a faucet-style test asset and must never be deployed to mainnet.
 
 ## Configure the web app
 
@@ -63,14 +63,14 @@ Do not copy addresses from `contracts/broadcast/DeployCalyx.s.sol/4663`: that ar
 
 ## Contract behaviour
 
-- A requester deposits the maximum budget when opening a session.
+- Only owner-allowlisted token contracts can be used to open sessions; adding a token is an explicit privileged operation.\n- State-changing entry points that call token contracts use a reentrancy lock.\n- A requester deposits the maximum budget when opening a session.
 - A session may be created with a zero worker address so it can be claimed by a worker later.
 - A worker must be assigned before settlement; a worker can claim an unassigned session once, and the requester cannot claim their own session.
 - The protocol fee rate is snapshotted when a session opens, so later owner fee changes do not alter an active session.
-- The requester signs a cumulative settlement voucher bound to the session, amount, escrow address, chain ID, and TIP-20 memo.
+- The requester signs a cumulative settlement voucher bound to the session, amount, escrow address, chain ID, and TIP-20 memo.\n- `VerifierRegistry` records verifier registrations and result events, but escrow settlement does not currently enforce registry attestations. Settlement is requester-authorized, not independently verifier-gated.
 - Settlement pays the worker net of the snapshotted protocol fee and returns the unused deposit to the requester.
 - Memo transfers are checked against recipient balance deltas before the standard-transfer fallback is attempted, preventing silent no-op memo calls or duplicate payouts.
 - Unsettled sessions can be refunded after expiry.
 - Voucher signatures reject invalid recovery IDs and high-`s` malleable signatures.
 
-This is testnet software, not an audited production escrow. Review the contract and deployment parameters before any production use.
+The owner controls token allowlisting, fee settings and fee recipient. For any production deployment, transfer ownership to a reviewed multisig rather than a single hot wallet. This is testnet software, not an audited production escrow. The allowlist and reentrancy changes are defense-in-depth, not a substitute for independent audit, fuzzing and invariant testing.
