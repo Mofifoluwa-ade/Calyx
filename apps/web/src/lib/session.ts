@@ -133,23 +133,21 @@ export async function loadDashboardData(opts?: {
     return { ...base, error: `Calyx only supports configured testnets. Unsupported chain ${chainId}` };
   }
 
-  if (!contracts?.escrow || !contracts?.token) {
-    return {
-      ...base,
-      error: `Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`,
-    };
-  }
-
   if (!address) return base;
 
-  const escrowAddress = contracts.escrow;
-  const tokenAddress = contracts.token;
   const publicClient = createPublicClient({
     chain,
     transport: http(),
   }) as PublicClient;
 
   try {
+      base.nativeBalance = await publicClient.getBalance({ address });
+      if (!contracts?.escrow || !contracts?.token) {
+        base.error = `Contracts not deployed on ${chain.name} yet. Deploy the testnet contracts and configure the NEXT_PUBLIC_CALYX_* addresses from .env.example.`;
+        return base;
+      }
+      const escrowAddress = contracts.escrow;
+      const tokenAddress = contracts.token;
       const bal = await publicClient.readContract({
         address: tokenAddress,
         abi: erc20Abi,
