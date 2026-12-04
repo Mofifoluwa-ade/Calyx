@@ -27,12 +27,23 @@ contract CalyxEscrowTest is Test {
 
         token = new MockTIP20();
         escrow = new CalyxEscrow(feeRecipient);
+        escrow.setSupportedToken(address(token), true);
         registry = new VerifierRegistry();
 
         // Mint stablecoins to requester & approve escrow contract
         token._mint(requester, 1000 * 10**6);
         vm.prank(requester);
         token.approve(address(escrow), type(uint256).max);
+    }
+
+    function test_RejectsTokenThatIsNotAllowlisted() public {
+        LegacyTestToken unsupported = new LegacyTestToken();
+        unsupported.mint(requester, 100 * 10**6);
+        vm.prank(requester);
+        unsupported.approve(address(escrow), type(uint256).max);
+        vm.expectRevert("Unsupported token");
+        vm.prank(requester);
+        escrow.openSession(keccak256("UNSUPPORTED"), worker, address(unsupported), 10 * 10**6, 3600, keccak256("TASK"));
     }
 
     function test_OpenSession() public {
@@ -170,6 +181,7 @@ contract CalyxEscrowTest is Test {
         vm.prank(requester);
         legacy.approve(address(escrow), type(uint256).max);
 
+        escrow.setSupportedToken(address(legacy), true);
         vm.prank(requester);
         escrow.openSession(SESSION_ID, worker, address(legacy), 100 * 10**6, 3600, keccak256("LEGACY_TASK"));
 
