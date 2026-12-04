@@ -16,7 +16,9 @@ const wagmiAdapter = reownProjectId
       networks: appKitNetworks,
       enableBaseAccount: false,
       ssr: true,
-      storage: createStorage({ storage: cookieStorage }),
+      // Reown and the app can resolve separate @wagmi/core copies in the npm workspace.
+      // The storage adapter is runtime-compatible; bridge the duplicated package type boundary.
+      storage: createStorage({ storage: cookieStorage }) as unknown as Parameters<typeof WagmiAdapter>[0]['storage'],
     })
   : null;
 
