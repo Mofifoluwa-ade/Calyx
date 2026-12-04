@@ -1,6 +1,5 @@
 import './globals.css';
 import './accessibility.css';
-import '@reown/appkit/styles';
 import type { Metadata } from 'next';
 import { SiteFrame } from '@/components/SiteFrame';
 import { WalletProviders } from '@/components/WalletProviders';
