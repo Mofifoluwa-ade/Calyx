@@ -1817,3 +1817,10 @@ button {
   .wallet-section-heading { align-items:flex-start; flex-direction:column; }
   .wallet-page-footer { flex-direction:column; }
 }
+
+.wallet-environment-switch { display:inline-flex; align-items:center; gap:3px; padding:3px; border:1px solid var(--line); border-radius:10px; background:#f4f6f1; }
+.wallet-environment-switch button { display:inline-flex; min-height:34px; align-items:center; gap:6px; padding:0 10px; border:0; border-radius:7px; background:transparent; color:#829087; font-size:10px; font-weight:800; }
+.wallet-environment-switch button.active { background:#e4efe4; color:#315d40; }
+.wallet-environment-switch button:disabled { opacity:.7; cursor:not-allowed; }
+.wallet-environment-switch button span { padding:2px 5px; border-radius:999px; background:#e7e9e2; color:#8a9388; font-size:8px; text-transform:uppercase; }
+@media(max-width:520px) { .wallet-environment-switch { width:100%; justify-content:space-between; } }
