@@ -40,6 +40,7 @@ export type OnChainSession = {
   state: number; // 0 NONE, 1 OPEN, 2 SETTLED, 3 REFUNDED
   taskHash: Hex;
   feeBps: number;
+  transactionHash?: Hex;
 };
 
 export type DashboardData = {
@@ -207,7 +208,14 @@ export async function loadDashboardData(opts?: {
         const blockOrder = (b.blockNumber ?? 0n) - (a.blockNumber ?? 0n);
         if (blockOrder !== 0n) return blockOrder > 0n ? 1 : -1;
         return Number((b.logIndex ?? 0) - (a.logIndex ?? 0));
-      }) as Array<{ args: { sessionId?: Hex } }>;
+      }) as unknown as Array<{ args: { sessionId?: Hex }; transactionHash?: Hex }>;
+    const transactionBySession = new Map<Hex, Hex>();
+    for (const log of accountLogs) {
+      const sessionId = log.args.sessionId;
+      if (sessionId && log.transactionHash && !transactionBySession.has(sessionId)) {
+        transactionBySession.set(sessionId, log.transactionHash);
+      }
+    }
     const sessionIds = [...new Set(accountLogs.map((log) => log.args.sessionId).filter((id): id is Hex => Boolean(id)))];
 
     const sessions = await Promise.all(sessionIds.map(async (sessionId) => {
@@ -229,6 +237,7 @@ export async function loadDashboardData(opts?: {
         state: Number(raw[7]),
         taskHash: raw[8],
         feeBps: Number(raw[9]),
+        transactionHash: transactionBySession.get(sessionId),
       } satisfies OnChainSession;
     }));
     base.sessions = sessions;
@@ -366,6 +375,64 @@ export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: num
     abi: calyxEscrowAbi,
     functionName: 'claimSession',
     args: [sessionId],
+    account,
+    chain,
+  });
+  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+
+/** Mint faucet tokens from the test-only MockTIP20 deployed by the Calyx testnet script. */
+export async function requestTestTokensOnChain(opts?: { chainId?: number }): Promise<Hex> {
+  const ethereum = getWalletProvider();
+  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
+
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const chain = getChain(chainId);
+  if (!chain?.testnet) throw new Error('Calyx test-token faucet is testnet-only.');
+  const contracts = getContracts(chainId);
+  if (!contracts?.token) throw new Error(`Test token is not configured on ${chain.name} yet.`);
+  const tokenAddress = contracts.token;
+
+  const currentHex = await ethereum.request({ method: 'eth_chainId' });
+  if (Number.parseInt(String(currentHex), 16) !== chainId) {
+    const params = [{ chainId: `0x${chainId.toString(16)}` }];
+    try {
+      await ethereum.request({ method: 'wallet_switchEthereumChain', params });
+    } catch (cause) {
+      if ((cause as { code?: number })?.code !== 4902) throw cause;
+      await ethereum.request({
+        method: 'wallet_addEthereumChain',
+        params: [{
+          chainId: `0x${chainId.toString(16)}`,
+          chainName: chain.name,
+          nativeCurrency: chain.nativeCurrency,
+          rpcUrls: chain.rpcUrls.default.http,
+          blockExplorerUrls: chain.blockExplorers ? [chain.blockExplorers.default.url] : undefined,
+        }],
+      });
+      await ethereum.request({ method: 'wallet_switchEthereumChain', params });
+    }
+  }
+
+  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
+  const [account] = await walletClient.requestAddresses();
+  if (!account) throw new Error('Wallet returned no account.');
+  const faucetAbi = [{
+    type: 'function',
+    name: '_mint',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }],
+    outputs: [],
+  }] as const;
+  const amount = parseUnits('1000', contracts.decimals);
+  const hash = await walletClient.writeContract({
+    address: tokenAddress,
+    abi: faucetAbi,
+    functionName: '_mint',
+    args: [account, amount],
     account,
     chain,
   });

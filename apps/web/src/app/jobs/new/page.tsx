@@ -148,7 +148,7 @@ export default function NewJobPage() {
           </label>
 
           <label className="field">
-            <span>Max budget (USDC)</span>
+            <span>Max budget ({contracts?.tokenSymbol ?? 'test token'})</span>
             <input
               type="number"
               min="1"
@@ -161,7 +161,7 @@ export default function NewJobPage() {
         </div>
 
         <div className="form-note">
-          The full budget is reserved when you post. Unused amount returns to you after the job is closed.
+          The full test-token budget is reserved when you post. Unused funds return to you if the session expires without settlement. Need test tokens? <Link href="/dashboard">Request them from your dashboard</Link>.
         </div>
 
         {error && (
