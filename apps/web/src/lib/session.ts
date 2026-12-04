@@ -47,6 +47,8 @@ export type DashboardData = {
   chainName: string;
   address: Address | null;
   tokenBalance: bigint | null;
+  nativeBalance: bigint | null;
+  nativeSymbol: string;
   tokenSymbol: string;
   decimals: number;
   contractsReady: boolean;
@@ -114,6 +116,8 @@ export async function loadDashboardData(opts?: {
     chainName: chain?.name ?? `Chain ${chainId}`,
     address: opts?.address ?? null,
     tokenBalance: null,
+    nativeBalance: null,
+    nativeSymbol: chain?.nativeCurrency.symbol ?? 'NATIVE',
     tokenSymbol: contracts?.tokenSymbol ?? 'USD',
     decimals: contracts?.decimals ?? 6,
     contractsReady: Boolean(contracts?.escrow && contracts?.token),
