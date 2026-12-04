@@ -145,6 +145,10 @@ export function DashboardView() {
   }, [refresh, connectedAddress]);
 
   useEffect(() => {
+    if (connectedChainId && getChain(connectedChainId)) setChainId(connectedChainId);
+  }, [connectedChainId]);
+
+  useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if (event.key === '/' && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
         event.preventDefault();
