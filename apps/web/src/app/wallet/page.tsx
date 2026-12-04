@@ -114,6 +114,7 @@ export default function WalletPage() {
           <p className="page-sub">Your on-chain balances and escrow activity, read directly from the selected testnet.</p>
         </div>
         <div className="wallet-header-actions">
+          <div className="wallet-environment-switch" role="group" aria-label="Network environment"><button type="button" className="active" aria-pressed="true">Testnet</button><button type="button" disabled aria-disabled="true" title="Mainnet is not enabled yet">Mainnet <span>Soon</span></button></div>
           <button type="button" className="btn-ghost wallet-refresh" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw size={15} className={loading ? 'wallet-spin' : ''} /> {loading ? 'Refreshing' : 'Refresh'}
           </button>
