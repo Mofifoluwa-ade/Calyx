@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { Briefcase, LayoutDashboard, Settings, Wallet } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import '@/app/dashboard.css';
 import {
   connectWallet,
   getWalletProvider,
   loadDashboardData,
+  requestTestTokensOnChain,
   formatToken,
   sessionStateLabel,
   type DashboardData,
@@ -53,6 +56,7 @@ function SessionRow({
   address,
   copied,
   onCopy,
+  explorerUrl,
 }: {
   session: OnChainSession;
   decimals: number;
@@ -60,11 +64,13 @@ function SessionRow({
   address: string;
   copied: boolean;
   onCopy: (id: string) => void;
+  explorerUrl?: string;
 }) {
   const requester = session.requester.toLowerCase() === address.toLowerCase();
   const workerAssigned = session.worker !== ZERO_ADDRESS;
   const expired = session.state === 1 && session.expiryTimestamp * 1000n < BigInt(Date.now());
   const role = requester ? 'You opened this' : 'You are the worker';
+  const expiryLabel = new Date(Number(session.expiryTimestamp) * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <article className="dash-session-row">
@@ -86,6 +92,11 @@ function SessionRow({
           <span className="dash-party-separator" aria-hidden="true">·</span>
           <span><span className="dash-party-label">To</span> {workerAssigned ? shortAddress(session.worker) : 'Open to a worker'}</span>
         </div>
+        <div className="dash-session-meta">
+          <span>Protocol fee {(session.feeBps / 100).toFixed(2)}%</span>
+          <span>{expired ? 'Expired' : 'Expires'} {expiryLabel}</span>
+          {session.transactionHash && explorerUrl && <a href={`${explorerUrl}/tx/${session.transactionHash}`} target="_blank" rel="noreferrer">View transaction <Icon name="external" /></a>}
+        </div>
       </div>
       <div className="dash-session-amount">
         <strong>{formatToken(session.maxDeposit, decimals, symbol)}</strong>
@@ -97,12 +108,15 @@ function SessionRow({
 }
 
 export function DashboardView() {
+  const pathname = usePathname();
   const [chainId, setChainId] = useState(DEFAULT_CHAIN.id);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [faucetLoading, setFaucetLoading] = useState(false);
   const [filter, setFilter] = useState<SessionFilter>('all');
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -182,6 +196,7 @@ export function DashboardView() {
   const openSessions = sessions.filter((session) => session.state === 1);
   const released = sessions.reduce((total, session) => total + session.claimedAmount, 0n);
   const locked = openSessions.reduce((total, session) => total + (session.maxDeposit - session.claimedAmount), 0n);
+  const summaryReady = Boolean(activeData && activeData.address && !loading && !activeData.error);
 
   const visibleSessions = useMemo(() => {
       const normalizedQuery = query.trim().toLowerCase();
@@ -203,6 +218,21 @@ export function DashboardView() {
       setActionError(walletErrorMessage(error));
     } finally {
       setConnecting(false);
+    }
+  };
+
+  const handleGetTestTokens = async () => {
+    setActionError(null);
+    setActionNotice(null);
+    setFaucetLoading(true);
+    try {
+      await requestTestTokensOnChain({ chainId });
+      await refresh(address);
+      setActionNotice(`1,000 ${activeData?.tokenSymbol ?? 'test tokens'} added to your wallet.`);
+    } catch (error) {
+      setActionError(walletErrorMessage(error));
+    } finally {
+      setFaucetLoading(false);
     }
   };
 
@@ -251,25 +281,30 @@ export function DashboardView() {
   return (
     <main className="page dash">
       <div className="dash-layout">
-      <aside className="dash-sidebar" aria-label="Dashboard navigation and network settings">
-        <div className="dash-sidebar-brand"><span className="dash-sidebar-mark" aria-hidden="true">⌁</span><div><strong>Workspace</strong><span>ACCOUNT OVERVIEW</span></div></div>
-        <nav className="dash-side-nav" aria-label="Dashboard sections">
-          <a className="active" href="#dashboard-top"><span aria-hidden="true">◫</span> Overview</a>
-          <a href="#dash-activity-title"><span aria-hidden="true">↗</span> Sessions</a>
-        </nav>
+      <aside className="dash-sidebar" aria-label="Workspace navigation and network settings">
+        <div className="dash-sidebar-brand"><span className="dash-sidebar-mark" aria-hidden="true">⌁</span><div><strong>Calyx</strong><span>WORKSPACE</span></div></div>
+
         <section className="dash-sidebar-network" aria-label="Network selection">
           <div className="dash-sidebar-section-title"><span>Network</span><span className="dash-sidebar-chain-id">{chainId}</span></div>
-          <div className="dash-environment-switch single" role="group" aria-label="Network environment">
+          <div className="dash-environment-switch" role="group" aria-label="Network environment">
             <button type="button" aria-pressed="true" className="active">Testnet</button>
+            <button type="button" disabled aria-disabled="true" title="Mainnet is not enabled yet">Mainnet <span className="dash-coming-soon">Soon</span></button>
           </div>
-          <label className="dash-sidebar-select-label" htmlFor="dash-network-select">Chain</label>
+          <label className="dash-sidebar-select-label" htmlFor="dash-network-select">Select chain</label>
           <select id="dash-network-select" className="dash-sidebar-select" value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>
             {modeChains.map((supportedChain) => <option key={supportedChain.id} value={supportedChain.id}>{supportedChain.name}</option>)}
           </select>
           <div className="dash-sidebar-network-state"><i className={activeData?.contractsReady ? 'is-ready' : ''} /><span>{activeData?.contractsReady ? 'Contract addresses set' : 'Deployment unavailable'}</span></div>
           {explorerUrl && <a className="dash-sidebar-explorer" href={explorerUrl} target="_blank" rel="noreferrer">Open explorer <Icon name="external" /></a>}
-          <p className="dash-sidebar-note">Choose a network to view its wallet activity.</p>
         </section>
+
+        <nav className="dash-side-nav" aria-label="Main navigation">
+          <Link href="/dashboard" aria-current={pathname === '/dashboard' ? 'page' : undefined} className={pathname === '/dashboard' ? 'active' : ''}><LayoutDashboard size={16} strokeWidth={1.8} aria-hidden="true" /> Dashboard</Link>
+          <Link href="/jobs" aria-current={pathname.startsWith('/jobs') ? 'page' : undefined} className={pathname.startsWith('/jobs') ? 'active' : ''}><Briefcase size={16} strokeWidth={1.8} aria-hidden="true" /> Jobs</Link>
+          <Link href="/wallet" aria-current={pathname.startsWith('/wallet') ? 'page' : undefined} className={pathname.startsWith('/wallet') ? 'active' : ''}><Wallet size={16} strokeWidth={1.8} aria-hidden="true" /> Wallet</Link>
+          <Link href="/settings" aria-current={pathname.startsWith('/settings') ? 'page' : undefined} className={pathname.startsWith('/settings') ? 'active' : ''}><Settings size={16} strokeWidth={1.8} aria-hidden="true" /> Settings</Link>
+        </nav>
+        <a className="dash-sidebar-page-link" href="#dash-activity-title"><span aria-hidden="true">↗</span> Jump to sessions</a>
         <div className="dash-sidebar-footer"><span className="dash-sidebar-footer-mark">✳</span><span>Balances update from the selected network.</span></div>
       </aside>
 
@@ -297,43 +332,48 @@ export function DashboardView() {
               <span className="dash-wallet-caption">{address ? `Reading ${activeData?.chainName ?? chain?.name ?? 'network'} activity` : 'Your onchain sessions are private to your wallet.'}</span>
             </div>
             <div className="dash-wallet-actions">
-              {address ? <button type="button" className="dash-outline-button" onClick={() => void refresh(address)} disabled={loading}><Icon name="refresh" /> {loading ? 'Updating' : 'Refresh'}</button> : <button type="button" className="dash-light-button" onClick={() => void handleConnect()} disabled={connecting}>{connecting ? 'Connecting…' : 'Connect wallet'} <Icon name="arrow" /></button>}
+              {address ? <>
+                <button type="button" className="dash-outline-button" onClick={() => void refresh(address)} disabled={loading}><Icon name="refresh" /> {loading ? 'Updating' : 'Refresh'}</button>
+                {activeData?.contractsReady && <button type="button" className="dash-outline-button" onClick={() => void handleGetTestTokens()} disabled={faucetLoading || needsNetworkSwitch}>{faucetLoading ? 'Requesting…' : `Get 1,000 ${activeData.tokenSymbol}`}</button>}
+              </> : <button type="button" className="dash-light-button" onClick={() => void handleConnect()} disabled={connecting}>{connecting ? 'Connecting…' : 'Connect wallet'} <Icon name="arrow" /></button>}
             </div>
           </div>
           {needsNetworkSwitch && <div className="dash-network-mismatch"><span>Your wallet is on another network.</span><button type="button" onClick={() => void handleSwitchNetwork()} disabled={switching}>{switching ? 'Switching…' : `Switch to ${chain?.name}`} <Icon name="arrow" /></button></div>}
         </div>
       </section>
 
+      {actionNotice && <div className="dash-success" role="status"><span>✓</span><p>{actionNotice}</p><button type="button" onClick={() => setActionNotice(null)}>Dismiss</button></div>}
+
       {actionError && <div className="dash-alert" role="alert"><span className="dash-alert-icon">!</span><div><strong>Wallet action didn’t complete</strong><p>{actionError}</p></div><button type="button" onClick={() => setActionError(null)}>Dismiss</button></div>}
 
-      {activeData?.error && activeData.contractsReady && <div className="dash-alert" role="alert"><span className="dash-alert-icon">!</span><div><strong>Couldn’t load all account data</strong><p>{activeData.error}</p></div><button type="button" onClick={() => void refresh(address)} disabled={loading}>Try again</button></div>}
+      {activeData?.error && <div className="dash-alert" role="alert"><span className="dash-alert-icon">!</span><div><strong>{activeData.contractsReady ? 'Couldn’t load account data' : 'Contracts are not configured on this testnet'}</strong><p>{activeData.error}</p></div><button type="button" onClick={() => void refresh(address)} disabled={loading || !activeData.contractsReady}>Try again</button></div>}
 
       <section className="dash-metrics" aria-label="Account summary">
         <article className="dash-metric dash-metric-balance">
           <div className="dash-metric-head"><span>Token balance</span><span className="dash-metric-icon">◈</span></div>
-          <strong>{activeData?.tokenBalance != null ? formatToken(activeData.tokenBalance, activeData.decimals, activeData.tokenSymbol) : '—'}</strong>
+          <strong>{summaryReady && activeData?.tokenBalance != null ? formatToken(activeData.tokenBalance, activeData.decimals, activeData.tokenSymbol) : '—'}</strong>
           <span>{address ? activeData?.tokenSymbol ?? 'Network token' : 'Connect your wallet'}</span>
         </article>
         <article className="dash-metric">
           <div className="dash-metric-head"><span>Open sessions</span><span className="dash-metric-icon">↗</span></div>
-          <strong>{address ? openSessions.length : '—'}</strong>
+          <strong>{summaryReady ? openSessions.length : '—'}</strong>
           <span>Work still in progress</span>
         </article>
         <article className="dash-metric">
           <div className="dash-metric-head"><span>Remaining escrow</span><span className="dash-metric-icon">⌑</span></div>
-          <strong>{address && activeData ? formatToken(locked, activeData.decimals) : '—'}</strong>
+          <strong>{summaryReady && activeData ? formatToken(locked, activeData.decimals, activeData.tokenSymbol) : '—'}</strong>
           <span>{address ? `Locked in ${openSessions.length} open ${openSessions.length === 1 ? 'session' : 'sessions'}` : 'Funds secured onchain'}</span>
         </article>
         <article className="dash-metric">
           <div className="dash-metric-head"><span>Released</span><span className="dash-metric-icon">↙</span></div>
-          <strong>{address && activeData ? formatToken(released, activeData.decimals) : '—'}</strong>
+          <strong>{summaryReady && activeData ? formatToken(released, activeData.decimals, activeData.tokenSymbol) : '—'}</strong>
           <span>Verified work paid out</span>
         </article>
       </section>
 
       <section className="dash-activity" aria-labelledby="dash-activity-title">
         <div className="dash-activity-heading">
-          <div><div className="eyebrow">Account activity</div><h2 id="dash-activity-title">Your sessions <span>{address ? sessions.length : '—'}</span></h2></div>
+          <div><div className="eyebrow">Account activity</div><h2 id="dash-activity-title">Your sessions <span>{summaryReady ? sessions.length : '—'}</span></h2></div>
           <button type="button" className="dash-refresh-button" onClick={() => void refresh(address)} disabled={loading}><Icon name="refresh" />{loading ? 'Updating' : 'Refresh data'}</button>
         </div>
         <div className="dash-toolbar">
@@ -351,15 +391,17 @@ export function DashboardView() {
           <div className="dash-loading" aria-label="Loading sessions"><i /><i /><i /></div>
         ) : !activeData ? (
           <div className="dash-empty-state"><h3>Network data is unavailable</h3><p>Reconnect to this network and refresh the dashboard.</p><button type="button" className="btn-primary" onClick={() => void refresh(address)}>Try again <Icon name="arrow" /></button></div>
+        ) : activeData.error ? (
+          <div className="dash-empty-state dash-empty-compact"><h3>Session activity couldn’t be loaded</h3><p>Try refreshing once the selected testnet RPC is available.</p><button type="button" className="btn-primary" onClick={() => void refresh(address)} disabled={loading}>Try again <Icon name="arrow" /></button></div>
         ) : visibleSessions.length > 0 ? (
-          <div className="dash-session-list">{visibleSessions.map((session) => <SessionRow key={session.sessionId} session={session} decimals={activeData.decimals} symbol={activeData.tokenSymbol} address={address} copied={copiedId === session.sessionId} onCopy={(id) => void copyToClipboard(id)} />)}</div>
+          <div className="dash-session-list">{visibleSessions.map((session) => <SessionRow key={session.sessionId} session={session} decimals={activeData.decimals} symbol={activeData.tokenSymbol} address={address} copied={copiedId === session.sessionId} onCopy={(id) => void copyToClipboard(id)} explorerUrl={explorerUrl} />)}</div>
         ) : sessions.length === 0 ? (
           <div className="dash-empty-state dash-empty-compact"><div className="dash-empty-art">✳</div><h3>No sessions yet</h3><p>When you post work or join a session, its escrow activity will appear here.</p><Link href="/jobs/new" className="btn-primary">Post your first job <Icon name="arrow" /></Link></div>
         ) : (
           <div className="dash-no-results"><strong>No sessions match this view.</strong><span>Try another status or search term.</span><button type="button" onClick={() => { setFilter('all'); setQuery(''); }}>Clear filters</button></div>
         )}
 
-        {address && activeData?.contractsReady && activeData.sessionsTruncated && <p className="dash-list-note">Showing activity from the latest 40 sessions on this network.</p>}
+
       </section>
 
       <footer className="dash-footer"><span>Balances and sessions are read directly from {chain?.name ?? 'the selected network'}.</span><Link href="/jobs/new">Create a job <Icon name="arrow" /></Link></footer>

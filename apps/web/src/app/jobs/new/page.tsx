@@ -12,16 +12,13 @@ export default function NewJobPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [budget, setBudget] = useState('100');
-  const [category, setCategory] = useState('code');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [chainId, setChainId] = useState<number>(DEFAULT_CHAIN.id);
   const [txHash, setTxHash] = useState<string | null>(null);
 
-  useEffect(() => {
-    getConnectedAddress().then((a) => setAddress(a));
-  }, []);
+  useEffect(() => { void getConnectedAddress().then(setAddress); }, []);
 
   const contracts = getContracts(chainId);
   const chain = getChain(chainId);
@@ -29,186 +26,45 @@ export default function NewJobPage() {
 
   const handleConnect = async () => {
     setError(null);
-    try {
-      const a = await connectWallet();
-      setAddress(a);
-    } catch (e: any) {
-      setError(e?.message ?? 'Failed to connect wallet');
-    }
+    try { setAddress(await connectWallet()); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Wallet connection failed.'); }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setError(null);
     setSubmitting(true);
     setTxHash(null);
-
     try {
-      if (!address) throw new Error('Connect your wallet before posting a testnet job.');
-      if (!contracts?.escrow || !contracts?.token) {
-        throw new Error(`Calyx contracts are not deployed on ${chain?.name ?? 'this testnet'} yet. Choose a configured testnet or wait for deployment.`);
-      }
+      if (!address) throw new Error('Connect your wallet before opening a testnet escrow session.');
+      if (!contracts?.escrow || !contracts?.token) throw new Error(`Calyx contracts are not deployed on ${chain?.name ?? 'this network'} yet.`);
       const amount = Number(budget);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid budget greater than zero.');
-
-      const result = await openSessionOnChain(
-        { title, description, budgetUsd: amount },
-        { chainId }
-      );
+      const result = await openSessionOnChain({ title: title.trim(), description: description.trim(), budgetUsd: amount }, { chainId });
       setTxHash(result.txHash);
-      setTimeout(() => router.push('/jobs'), 1200);
-    } catch (err: any) {
-      setError(err?.message ?? 'Failed to open session');
+      window.setTimeout(() => router.push('/dashboard'), 1400);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not open the escrow session.');
       setSubmitting(false);
     }
   };
 
   return (
     <main className="page narrow">
-      <header className="page-header">
-        <div>
-          <div className="eyebrow">New job</div>
-          <h1>Post work</h1>
-          <p className="page-sub">
-            Describe what you need. Set a budget. Funds stay locked until the work is verified.
-          </p>
-        </div>
-      </header>
-
+      <header className="page-header"><div><div className="eyebrow">New session · Testnet</div><h1>Reserve a work budget</h1><p className="page-sub">This creates an on-chain escrow session. It does not publish a discoverable marketplace listing yet.</p></div></header>
+      <div className="jobs-sample-note" role="note"><strong>Testnet only</strong><span>Only configured testnet contracts can receive funds. Mainnet is not available.</span></div>
       <form className="form-card" onSubmit={handleSubmit}>
-        {/* Wallet + chain */}
-        <div className="field" style={{ marginBottom: '1rem' }}>
-          <span>Wallet & network</span>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', marginTop: '0.35rem' }}>
-            {address ? (
-              <span className="font-mono text-sm" style={{ opacity: 0.85 }}>
-                {address.slice(0, 6)}…{address.slice(-4)}
-              </span>
-            ) : (
-              <button type="button" className="btn-ghost" onClick={handleConnect}>
-                Connect wallet
-              </button>
-            )}
-            <select
-              value={chainId}
-              onChange={(e) => setChainId(Number(e.target.value))}
-              style={{ padding: '0.35rem 0.5rem', borderRadius: 8 }}
-            >
-              {SUPPORTED_CHAINS.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.id})
-                </option>
-              ))}
-            </select>
-          </div>
-          {!canDeposit && (
-            <p className="form-note" style={{ marginTop: '0.5rem' }}>
-              {address
-                ? `Contracts are not deployed on ${chain?.name ?? 'this testnet'} yet. Testnet posting is unavailable until deployment.`
-                : 'Connect a wallet and choose a deployed testnet to open a real escrow session.'}
-            </p>
-          )}
-          {canDeposit && (
-            <p className="form-note" style={{ marginTop: '0.5rem' }}>
-              Will open a testnet escrow session on {chain?.name} and lock {budget} {contracts?.tokenSymbol}.
-            </p>
-          )}
+        <div className="field"><span>Wallet & network</span><div className="field-row"><div>{address ? <span className="mono">{address.slice(0, 6)}…{address.slice(-4)}</span> : <button type="button" className="btn-ghost" onClick={() => void handleConnect()}>Connect wallet</button>}</div><label className="field"><span className="sr-only">Testnet</span><select value={chainId} onChange={(event) => setChainId(Number(event.target.value))}>{SUPPORTED_CHAINS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
+          {!canDeposit && <p className="form-note">{address ? `Contracts are not configured on ${chain?.name}. You cannot submit until deployment is available.` : 'Connect a wallet and choose a configured testnet to continue.'}</p>}
+          {canDeposit && <p className="form-note">This will reserve {budget} {contracts?.tokenSymbol} on {chain?.name}.</p>}
         </div>
-
-        <label className="field">
-          <span>Title</span>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Fix staking fee edge case"
-            required
-          />
-        </label>
-
-        <label className="field">
-          <span>Description</span>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="What should the agent do? Include acceptance criteria if you have them."
-            rows={5}
-            required
-          />
-        </label>
-
-        <div className="field-row">
-          <label className="field">
-            <span>Category</span>
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="code">Code fix</option>
-              <option value="security">Security</option>
-              <option value="schema">Schema / validation</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
-
-          <label className="field">
-            <span>Max budget (USDC)</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={budget}
-              onChange={(e) => setBudget(e.target.value)}
-              required
-            />
-          </label>
-        </div>
-
-        <div className="form-note">
-          The full budget is reserved when you post. Unused amount returns to you after the job is closed.
-        </div>
-
-        {error && (
-          <div
-            style={{
-              padding: '0.75rem 1rem',
-              borderRadius: 10,
-              background: 'rgba(220, 38, 38, 0.08)',
-              color: '#b91c1c',
-              fontSize: '0.875rem',
-              marginBottom: '0.75rem',
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        {txHash && (
-          <div
-            style={{
-              padding: '0.75rem 1rem',
-              borderRadius: 10,
-              background: 'rgba(5, 150, 105, 0.08)',
-              color: '#047857',
-              fontSize: '0.875rem',
-              marginBottom: '0.75rem',
-              fontFamily: 'ui-monospace, monospace',
-            }}
-          >
-            Session opened · tx {txHash.slice(0, 10)}…{txHash.slice(-8)}
-          </div>
-        )}
-
-        <div className="form-actions">
-          <Link href="/jobs" className="btn-ghost">
-            Cancel
-          </Link>
-          <button type="submit" className="btn-primary" disabled={submitting}>
-            {submitting
-              ? canDeposit
-                ? 'Locking budget…'
-                : 'Posting…'
-              : canDeposit
-                ? 'Post job & lock budget'
-                : 'Post job (demo)'}
-          </button>
-        </div>
+        <label className="field"><span>Session title</span><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Review a contract change" minLength={3} maxLength={100} required /></label>
+        <label className="field"><span>Work description</span><textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Describe the work and how you will judge whether it is complete." rows={5} minLength={10} maxLength={4000} required /></label>
+        <label className="field"><span>Maximum budget ({contracts?.tokenSymbol ?? 'test token'})</span><input type="number" min="0.000001" step="any" inputMode="decimal" value={budget} onChange={(event) => setBudget(event.target.value)} required /></label>
+        <div className="form-note">The selected test token is reserved when the session opens. Unused funds can be refunded after expiry. This session is not yet listed in public job discovery. Need test tokens? <Link href="/dashboard">Request them from your dashboard</Link>.</div>
+        {error && <div className="settings-error" role="alert">{error}</div>}
+        {txHash && <div className="settings-note" role="status">Session opened. Transaction: <span className="mono">{txHash.slice(0, 12)}…{txHash.slice(-8)}</span></div>}
+        <div className="form-actions"><Link href="/jobs" className="btn-ghost">Cancel</Link><button type="submit" className="btn-primary" disabled={submitting || !canDeposit}>{submitting ? 'Opening escrow…' : 'Open testnet escrow'}</button></div>
       </form>
     </main>
   );

@@ -40,6 +40,7 @@ export type OnChainSession = {
   state: number; // 0 NONE, 1 OPEN, 2 SETTLED, 3 REFUNDED
   taskHash: Hex;
   feeBps: number;
+  transactionHash?: Hex;
 };
 
 export type DashboardData = {
@@ -180,26 +181,28 @@ export async function loadDashboardData(opts?: {
       });
       base.tokenBalance = bal as bigint;
 
-    // Use indexed protocol events so older account activity is not hidden by a global session cap.
+    // Read historical activity in bounded ranges to avoid a single oversized RPC log query.
+    const latestBlock = await publicClient.getBlockNumber();
+    const readLogsInChunks = async <T,>(read: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>) => {
+      const collected: T[] = [];
+      const chunkSize = 20_000n;
+      for (let fromBlock = 0n; fromBlock <= latestBlock; fromBlock += chunkSize) {
+        const toBlock = fromBlock + chunkSize - 1n > latestBlock ? latestBlock : fromBlock + chunkSize - 1n;
+        const page = await read(fromBlock, toBlock);
+        collected.push(...page);
+      }
+      return collected;
+    };
     const [openedByRequester, openedByWorker, workerAssignments] = await Promise.all([
-      publicClient.getLogs({
-        address: escrowAddress,
-        event: sessionOpenedEvent,
-        args: { requester: address },
-        fromBlock: 0n,
-      }),
-      publicClient.getLogs({
-        address: escrowAddress,
-        event: sessionOpenedEvent,
-        args: { worker: address },
-        fromBlock: 0n,
-      }),
-      publicClient.getLogs({
-        address: escrowAddress,
-        event: sessionWorkerAssignedEvent,
-        args: { worker: address },
-        fromBlock: 0n,
-      }),
+      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
+        address: escrowAddress, event: sessionOpenedEvent, args: { requester: address }, fromBlock, toBlock,
+      })),
+      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
+        address: escrowAddress, event: sessionOpenedEvent, args: { worker: address }, fromBlock, toBlock,
+      })),
+      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
+        address: escrowAddress, event: sessionWorkerAssignedEvent, args: { worker: address }, fromBlock, toBlock,
+      })),
     ]);
 
     const accountLogs = [...openedByRequester, ...openedByWorker, ...workerAssignments]
@@ -207,30 +210,44 @@ export async function loadDashboardData(opts?: {
         const blockOrder = (b.blockNumber ?? 0n) - (a.blockNumber ?? 0n);
         if (blockOrder !== 0n) return blockOrder > 0n ? 1 : -1;
         return Number((b.logIndex ?? 0) - (a.logIndex ?? 0));
-      }) as Array<{ args: { sessionId?: Hex } }>;
+      }) as unknown as Array<{ args: { sessionId?: Hex }; transactionHash?: Hex }>;
+    const transactionBySession = new Map<Hex, Hex>();
+    for (const log of accountLogs) {
+      const sessionId = log.args.sessionId;
+      if (sessionId && log.transactionHash && !transactionBySession.has(sessionId)) {
+        transactionBySession.set(sessionId, log.transactionHash);
+      }
+    }
     const sessionIds = [...new Set(accountLogs.map((log) => log.args.sessionId).filter((id): id is Hex => Boolean(id)))];
 
-    const sessions = await Promise.all(sessionIds.map(async (sessionId) => {
-      const raw = (await publicClient.readContract({
-        address: escrowAddress,
-        abi: calyxEscrowAbi,
-        functionName: 'sessions',
-        args: [sessionId],
-      })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
+    const sessions: OnChainSession[] = [];
+    // Bound concurrent contract reads so large wallets do not overwhelm public RPC endpoints.
+    for (let offset = 0; offset < sessionIds.length; offset += 20) {
+      const batch = sessionIds.slice(offset, offset + 20);
+      const page = await Promise.all(batch.map(async (sessionId) => {
+        const raw = (await publicClient.readContract({
+          address: escrowAddress,
+          abi: calyxEscrowAbi,
+          functionName: 'sessions',
+          args: [sessionId],
+        })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
 
-      return {
-        sessionId: raw[0],
-        requester: raw[1],
-        worker: raw[2],
-        token: raw[3],
-        maxDeposit: raw[4],
-        claimedAmount: raw[5],
-        expiryTimestamp: raw[6],
-        state: Number(raw[7]),
-        taskHash: raw[8],
-        feeBps: Number(raw[9]),
-      } satisfies OnChainSession;
-    }));
+        return {
+          sessionId: raw[0],
+          requester: raw[1],
+          worker: raw[2],
+          token: raw[3],
+          maxDeposit: raw[4],
+          claimedAmount: raw[5],
+          expiryTimestamp: raw[6],
+          state: Number(raw[7]),
+          taskHash: raw[8],
+          feeBps: Number(raw[9]),
+          transactionHash: transactionBySession.get(sessionId),
+        } satisfies OnChainSession;
+      }));
+      sessions.push(...page);
+    }
     base.sessions = sessions;
 
   } catch (e: any) {
@@ -366,6 +383,64 @@ export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: num
     abi: calyxEscrowAbi,
     functionName: 'claimSession',
     args: [sessionId],
+    account,
+    chain,
+  });
+  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+
+/** Mint faucet tokens from the test-only MockTIP20 deployed by the Calyx testnet script. */
+export async function requestTestTokensOnChain(opts?: { chainId?: number }): Promise<Hex> {
+  const ethereum = getWalletProvider();
+  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
+
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const chain = getChain(chainId);
+  if (!chain?.testnet) throw new Error('Calyx test-token faucet is testnet-only.');
+  const contracts = getContracts(chainId);
+  if (!contracts?.token) throw new Error(`Test token is not configured on ${chain.name} yet.`);
+  const tokenAddress = contracts.token;
+
+  const currentHex = await ethereum.request({ method: 'eth_chainId' });
+  if (Number.parseInt(String(currentHex), 16) !== chainId) {
+    const params = [{ chainId: `0x${chainId.toString(16)}` }];
+    try {
+      await ethereum.request({ method: 'wallet_switchEthereumChain', params });
+    } catch (cause) {
+      if ((cause as { code?: number })?.code !== 4902) throw cause;
+      await ethereum.request({
+        method: 'wallet_addEthereumChain',
+        params: [{
+          chainId: `0x${chainId.toString(16)}`,
+          chainName: chain.name,
+          nativeCurrency: chain.nativeCurrency,
+          rpcUrls: chain.rpcUrls.default.http,
+          blockExplorerUrls: chain.blockExplorers ? [chain.blockExplorers.default.url] : undefined,
+        }],
+      });
+      await ethereum.request({ method: 'wallet_switchEthereumChain', params });
+    }
+  }
+
+  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
+  const [account] = await walletClient.requestAddresses();
+  if (!account) throw new Error('Wallet returned no account.');
+  const faucetAbi = [{
+    type: 'function',
+    name: '_mint',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }],
+    outputs: [],
+  }] as const;
+  const amount = parseUnits('1000', contracts.decimals);
+  const hash = await walletClient.writeContract({
+    address: tokenAddress,
+    abi: faucetAbi,
+    functionName: '_mint',
+    args: [account, amount],
     account,
     chain,
   });

@@ -26,6 +26,7 @@ contract DeployCalyx is Script {
         vm.startBroadcast(deployerPrivateKey);
         MockTIP20 token = new MockTIP20();
         CalyxEscrow escrow = new CalyxEscrow(feeRecipient);
+        escrow.setSupportedToken(address(token), true);
         VerifierRegistry registry = new VerifierRegistry();
         registry.registerVerifier("capability:code-fix-runner/v1", "https://verifier.calyx.xyz");
         vm.stopBroadcast();
