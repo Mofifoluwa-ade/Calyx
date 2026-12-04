@@ -228,7 +228,8 @@ export function LandingView() {
             </div>
             <p className="desk-tally">Illustrative sample data · no live job discovery yet</p>
           </div>
-          <div className="jobs-sample-note" role="note"><strong>Illustrative data</strong><span>The cards below are sample content. They are not live offers and their amounts are not on-chain balances.</span></div>\n          <div className="desk-list">
+          <div className="jobs-sample-note" role="note"><strong>Illustrative data</strong><span>The cards below are sample content. They are not live offers and their amounts are not on-chain balances.</span></div>
+          <div className="desk-list">
             {desk.map((job) => {
               const pct = job.budgetUsd === 0 ? 0 : Math.round((job.paidUsd / job.budgetUsd) * 100);
               return (
