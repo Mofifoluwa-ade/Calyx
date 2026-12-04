@@ -1,32 +1,31 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useAccount } from 'wagmi';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { connectWallet, getConnectedAddress, openSessionOnChain } from '../../../lib/session';
+import { connectWallet, openSessionOnChain } from '../../../lib/session';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '../../../lib/chains';
 import { getContracts } from '../../../lib/contracts';
 
 export default function NewJobPage() {
   const router = useRouter();
+  const { address, isConnected } = useAccount();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [budget, setBudget] = useState('100');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [address, setAddress] = useState<string | null>(null);
   const [chainId, setChainId] = useState<number>(DEFAULT_CHAIN.id);
   const [txHash, setTxHash] = useState<string | null>(null);
 
-  useEffect(() => { void getConnectedAddress().then(setAddress); }, []);
-
   const contracts = getContracts(chainId);
   const chain = getChain(chainId);
-  const canDeposit = Boolean(contracts?.escrow && contracts?.token && address);
+  const canDeposit = Boolean(contracts?.escrow && contracts?.token && isConnected && address);
 
   const handleConnect = async () => {
     setError(null);
-    try { setAddress(await connectWallet()); }
+    try { await connectWallet(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Wallet connection failed.'); }
   };
 
