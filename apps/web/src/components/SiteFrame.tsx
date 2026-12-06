@@ -10,10 +10,6 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     return <div className="landing-frame">{children}</div>;
   }
 
-  if (pathname === '/dashboard') {
-    return <div className="shell dashboard-shell">{children}</div>;
-  }
-
   return (
     <div className="shell">
       <AppNav />

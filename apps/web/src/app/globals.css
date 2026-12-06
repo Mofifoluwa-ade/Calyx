@@ -1567,14 +1567,6 @@ button {
 }
 
 
-@media (min-width: 1200px) {
-  .shell:has(.dash) {
-    max-width: 1520px;
-    padding-left: clamp(28px, 3vw, 48px);
-    padding-right: clamp(28px, 3vw, 48px);
-  }
-}
-
 @media (max-width: 760px) {
   .shell { padding: 0 16px calc(112px + env(safe-area-inset-bottom)); }
   .app-nav { height: 62px; }
