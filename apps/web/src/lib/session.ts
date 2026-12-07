@@ -14,6 +14,9 @@ import {
 } from 'viem';
 import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWorkerAssignedEvent } from './contracts';
 import { getChain, DEFAULT_CHAIN } from './chains';
+import { getWalletProvider, setActiveProvider } from './wallets';
+
+export { connectInstalledWallet, getWalletProvider, subscribeActiveWallet } from './wallets';
 
 export type OpenSessionParams = {
   title: string;
@@ -97,17 +100,10 @@ export type InjectedWalletProvider = {
   isMetaMask?: boolean;
 };
 
-export function getWalletProvider(): InjectedWalletProvider | null {
-  if (typeof window === 'undefined') return null;
-  const injected = (window as Window & { ethereum?: InjectedWalletProvider & { providers?: InjectedWalletProvider[] } }).ethereum;
-  if (!injected) return null;
-  const providers = Array.isArray(injected.providers) ? injected.providers : [];
-  return providers.find((provider) => provider.isMetaMask) ?? providers[0] ?? injected;
-}
-
 export async function connectWallet(provider = getWalletProvider()): Promise<Address> {
   const ethereum = provider;
   if (!ethereum) throw new Error('No injected wallet found');
+  setActiveProvider(ethereum);
   const accounts: string[] = await ethereum.request({ method: 'eth_requestAccounts' });
   if (!accounts[0]) throw new Error('No account');
   return accounts[0] as Address;

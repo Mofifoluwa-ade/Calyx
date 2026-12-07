@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import '@/app/dashboard.css';
 import {
-  connectWallet,
+  connectInstalledWallet,
   getWalletProvider,
+  subscribeActiveWallet,
   loadDashboardData,
   requestTestTokensOnChain,
   formatToken,
@@ -120,6 +121,9 @@ export function DashboardView() {
   const requestId = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
 
+  const [walletStamp, setWalletStamp] = useState(0);
+  useEffect(() => subscribeActiveWallet(() => setWalletStamp((value) => value + 1)), []);
+
   const refresh = useCallback(async (addr?: string | null) => {
     const currentRequest = ++requestId.current;
     setLoading(true);
@@ -145,7 +149,7 @@ export function DashboardView() {
     if (injectedChain) {
       setChainId(injectedChainId);
     }
-  }, []);
+  }, [walletStamp]);
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
@@ -177,7 +181,7 @@ export function DashboardView() {
       ethereum.removeListener?.('accountsChanged', onAccountsChanged);
       ethereum.removeListener?.('chainChanged', onChainChanged);
     };
-  }, [refresh]);
+  }, [refresh, walletStamp]);
 
   const chain = getChain(chainId);
   const modeChains = SUPPORTED_CHAINS;
@@ -208,7 +212,7 @@ export function DashboardView() {
     setActionError(null);
     setConnecting(true);
     try {
-      const account = await connectWallet();
+      const account = await connectInstalledWallet();
       setActionError(null);
       await refresh(account);
     } catch (error) {

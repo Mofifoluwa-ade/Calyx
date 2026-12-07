@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
-import { connectWallet, getConnectedAddress, getWalletProvider, loadDashboardData, requestTestTokensOnChain, formatToken, type DashboardData } from '@/lib/session';
+import { connectInstalledWallet, getConnectedAddress, getWalletProvider, loadDashboardData, requestTestTokensOnChain, formatToken, subscribeActiveWallet, type DashboardData } from '@/lib/session';
 
 function shortAddress(value: string) {
   return `${value.slice(0, 6)}…${value.slice(-4)}`;
@@ -17,6 +17,7 @@ export default function WalletPage() {
   const [faucetLoading, setFaucetLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [walletStamp, setWalletStamp] = useState(0);
 
   const refresh = useCallback(async (account?: string | null) => {
     setLoading(true);
@@ -32,6 +33,8 @@ export default function WalletPage() {
       setLoading(false);
     }
   }, [chainId]);
+
+  useEffect(() => subscribeActiveWallet(() => setWalletStamp((value) => value + 1)), []);
 
   useEffect(() => {
     let active = true;
@@ -55,7 +58,7 @@ export default function WalletPage() {
       provider.removeListener?.('accountsChanged', onAccounts);
       provider.removeListener?.('chainChanged', onChain);
     };
-  }, [refresh]);
+  }, [refresh, walletStamp]);
 
   const address = data?.address ?? null;
   const chain = getChain(chainId);
@@ -68,7 +71,7 @@ export default function WalletPage() {
     setConnecting(true);
     setError(null);
     try {
-      const account = await connectWallet();
+      const account = await connectInstalledWallet();
       await refresh(account);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Wallet connection failed.');
