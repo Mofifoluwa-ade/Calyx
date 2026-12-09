@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ExternalLink, Network, Wallet } from 'lucide-react';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
-import { connectWallet, getConnectedAddress, getWalletProvider } from '@/lib/session';
+import { connectInstalledWallet, getConnectedAddress, getWalletProvider, subscribeActiveWallet } from '@/lib/session';
 import type { Address } from 'viem';
 
 function shortAddress(address: string) {
@@ -18,6 +18,9 @@ export function SettingsView() {
   const [connecting, setConnecting] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [walletStamp, setWalletStamp] = useState(0);
+
+  useEffect(() => subscribeActiveWallet(() => setWalletStamp((value) => value + 1)), []);
 
   useEffect(() => {
     const provider = getWalletProvider();
@@ -48,13 +51,13 @@ export function SettingsView() {
       provider.removeListener?.('accountsChanged', syncAccount);
       provider.removeListener?.('chainChanged', syncChain);
     };
-  }, []);
+  }, [walletStamp]);
 
   const handleConnect = async () => {
     setError(null);
     setConnecting(true);
     try {
-      const account = await connectWallet();
+      const account = await connectInstalledWallet();
       setAddress(account);
       const provider = getWalletProvider();
       const chainId = await provider?.request({ method: 'eth_chainId' });

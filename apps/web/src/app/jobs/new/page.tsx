@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { connectWallet, getConnectedAddress, openSessionOnChain } from '../../../lib/session';
+import { connectInstalledWallet, getConnectedAddress, openSessionOnChain, subscribeActiveWallet } from '../../../lib/session';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '../../../lib/chains';
 import { getContracts } from '../../../lib/contracts';
 
@@ -18,7 +18,16 @@ export default function NewJobPage() {
   const [chainId, setChainId] = useState<number>(DEFAULT_CHAIN.id);
   const [txHash, setTxHash] = useState<string | null>(null);
 
-  useEffect(() => { void getConnectedAddress().then(setAddress); }, []);
+  useEffect(() => {
+    let active = true;
+    const read = () => { void getConnectedAddress().then((account) => { if (active) setAddress(account); }); };
+    read();
+    const unsubscribe = subscribeActiveWallet(read);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
 
   const contracts = getContracts(chainId);
   const chain = getChain(chainId);
@@ -26,7 +35,7 @@ export default function NewJobPage() {
 
   const handleConnect = async () => {
     setError(null);
-    try { setAddress(await connectWallet()); }
+    try { setAddress(await connectInstalledWallet()); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Wallet connection failed.'); }
   };
 
