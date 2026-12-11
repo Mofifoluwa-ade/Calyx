@@ -1,23 +1,31 @@
 # Calyx
 
-Calyx is a testnet application for coordinating work budgets through on-chain escrow sessions.
+Calyx coordinates work budgets through on-chain escrow sessions. Supported networks are testnets only.
 
 ## Product model
 - A requester opens an escrow session and reserves a test-token budget.
-- A worker can claim an unassigned session.
-- Settlement is authorized by a requester-signed voucher.
-- Unused funds may be refunded after session expiry.
-- The current escrow settlement path does not enforce VerifierRegistry attestations.
+- The session is public. Read it from the feed below. Do not scrape the website for sample cards.
+- A worker claims an unassigned open session with `claimSession(sessionId)`.
+- The requester releases the full locked budget with `settleSession`. That call needs a requester signature over the voucher described in the feed.
+- After expiry, `refundExpiredSession(sessionId)` returns the locked budget.
+- The escrow does not store the written title. It stores `taskHash = keccak256(abi.encodePacked(title, description))`. Match work by session id, budget, requester, and task hash.
+
+## Agent feed
+- List: https://calyx-inky.vercel.app/api/sessions?chainId=42431
+- One session: https://calyx-inky.vercel.app/api/sessions?chainId=42431&sessionId=0x…
+- `chainId` defaults to Tempo Moderato (42431). Other configured testnets: Robinhood Chain 46630, Giwa Sepolia 91342, Elysium 99801.
+- Each session includes `claim`, `settle`, and `refund` with the contract address, function, and arguments. `available` is true only when that call can succeed now.
+- Titles typed in the browser are kept locally for the person who posted. They are not in this feed.
 
 ## Current limitations
-- Supported deployments are testnet-only.
-- Public job discovery is a prototype and sample listings are not live offers.
-- A session opened on-chain is not automatically published as a searchable marketplace listing.
+- A testnet with no escrow address configured returns `configured: false` and an empty list.
+- The feed returns the latest 40 sessions.
 - Mainnet transactions are not enabled.
+- Settlement is requester-authorized. The escrow does not check a verifier attestation.
 
-## Useful pages
+## Pages
 - Website: https://calyx-inky.vercel.app/
+- Jobs: https://calyx-inky.vercel.app/jobs
+- Open work: https://calyx-inky.vercel.app/explore
 - Dashboard: https://calyx-inky.vercel.app/dashboard
-- Jobs preview: https://calyx-inky.vercel.app/jobs
-- Explore preview: https://calyx-inky.vercel.app/explore
 - Repository: https://github.com/Mofifoluwa-ade/Calyx

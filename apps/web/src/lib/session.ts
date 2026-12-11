@@ -387,6 +387,71 @@ export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: num
   return hash;
 }
 
+async function walletOnChain(chainId: number) {
+  const ethereum = getWalletProvider();
+  if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
+  const chain = getChain(chainId);
+  if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
+  const contracts = getContracts(chainId);
+  if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
+  const currentHex = await ethereum.request({ method: 'eth_chainId' });
+  if (Number.parseInt(String(currentHex), 16) !== chainId) {
+    await ethereum.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: `0x${chainId.toString(16)}` }],
+    });
+  }
+  const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
+  const [account] = await walletClient.requestAddresses();
+  if (!account) throw new Error('Wallet returned no account.');
+  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  return { chain, contracts, walletClient, account, publicClient };
+}
+
+/** Requester signs a voucher for the full locked budget and settles the session. */
+export async function releaseSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const { chain, contracts, walletClient, account, publicClient } = await walletOnChain(chainId);
+  const raw = (await publicClient.readContract({
+    address: contracts.escrow!,
+    abi: calyxEscrowAbi,
+    functionName: 'sessions',
+    args: [sessionId],
+  })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
+  const amount = raw[4];
+  const memo = toHex('CALYX_RELEASE');
+  const inner = keccak256(encodePacked(
+    ['bytes32', 'uint256', 'bytes32', 'address', 'uint256'],
+    [sessionId, amount, keccak256(memo), contracts.escrow!, BigInt(chainId)],
+  ));
+  const signature = await walletClient.signMessage({ account, message: { raw: inner } });
+  const hash = await walletClient.writeContract({
+    address: contracts.escrow!,
+    abi: calyxEscrowAbi,
+    functionName: 'settleSession',
+    args: [sessionId, amount, signature, memo],
+    account,
+    chain,
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+export async function refundSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const { chain, contracts, walletClient, account, publicClient } = await walletOnChain(chainId);
+  const hash = await walletClient.writeContract({
+    address: contracts.escrow!,
+    abi: calyxEscrowAbi,
+    functionName: 'refundExpiredSession',
+    args: [sessionId],
+    account,
+    chain,
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
 
 /** Mint faucet tokens from the test-only MockTIP20 deployed by the Calyx testnet script. */
 export async function requestTestTokensOnChain(opts?: { chainId?: number }): Promise<Hex> {
