@@ -56,6 +56,7 @@ function SessionRow({
   copied,
   onCopy,
   explorerUrl,
+  chainId,
 }: {
   session: OnChainSession;
   decimals: number;
@@ -64,6 +65,7 @@ function SessionRow({
   copied: boolean;
   onCopy: (id: string) => void;
   explorerUrl?: string;
+  chainId: number;
 }) {
   const requester = session.requester.toLowerCase() === address.toLowerCase();
   const workerAssigned = session.worker !== ZERO_ADDRESS;
@@ -80,7 +82,7 @@ function SessionRow({
           <span className="dash-session-role">{role}</span>
         </div>
         <div className="dash-session-idline">
-          <span className="dash-mono" title={session.sessionId}>{shortId(session.sessionId)}</span>
+          <Link className="dash-mono" href={`/jobs/${session.sessionId}?chain=${chainId}`} title={session.sessionId}>{shortId(session.sessionId)}</Link>
           <button type="button" className="dash-icon-button" onClick={() => onCopy(session.sessionId)} aria-label={copied ? 'Session ID copied' : 'Copy session ID'} title={copied ? 'Copied' : 'Copy session ID'}>
             <Icon name="copy" />
           </button>
@@ -444,7 +446,7 @@ export function DashboardView() {
         ) : visibleSessions.length > 0 ? (
           <div className="dash-session-list">
             {visibleSessions.map((session) => (
-              <SessionRow key={session.sessionId} session={session} decimals={activeData.decimals} symbol={activeData.tokenSymbol} address={address} copied={copiedId === session.sessionId} onCopy={(id) => void copyToClipboard(id)} explorerUrl={explorerUrl} />
+              <SessionRow key={session.sessionId} session={session} decimals={activeData.decimals} symbol={activeData.tokenSymbol} address={address} copied={copiedId === session.sessionId} onCopy={(id) => void copyToClipboard(id)} explorerUrl={explorerUrl} chainId={chainId} />
             ))}
           </div>
         ) : sessions.length === 0 ? (

@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { JOBS, formatUsd, statusLabel } from '@/lib/jobs';
 
 const slips = [
   {
@@ -29,8 +28,6 @@ const slips = [
 ];
 
 export function LandingView() {
-  const desk = JOBS.filter((job) => job.status !== 'cancelled').slice(0, 4);
-
   return (
     <main className="market">
       <header className="m-nav">
@@ -222,39 +219,11 @@ export function LandingView() {
           <div className="desk-head">
             <div>
               <p className="eyebrow">On the desk</p>
-              <h2>Example jobs · not live marketplace listings.</h2>
+              <h2>Open sessions are read from the escrow.</h2>
             </div>
-            <p className="desk-tally">Illustrative sample data · no live job discovery yet</p>
           </div>
-          <div className="jobs-sample-note" role="note"><strong>Illustrative data</strong><span>The cards below are sample content. They are not live offers and their amounts are not on-chain balances.</span></div>
-          <div className="desk-list">
-            {desk.map((job) => {
-              const pct = job.budgetUsd === 0 ? 0 : Math.round((job.paidUsd / job.budgetUsd) * 100);
-              return (
-                <Link key={job.id} href={`/jobs/${job.id}`} className="desk-row">
-                  <div>
-                    <div className="job-meta">
-                      <span className={`pill status-${job.status}`}>{statusLabel(job.status)}</span>
-                      {job.tags?.slice(0, 2).map((tag) => (
-                        <span key={tag} className="tag">{tag}</span>
-                      ))}
-                    </div>
-                    <h3>{job.title}</h3>
-                  </div>
-                  <div className="desk-meter">
-                    <span style={{ width: `${Math.max(pct, job.status === 'open' ? 6 : pct)}%` }} />
-                  </div>
-                  <div className="desk-money">
-                    <strong>{formatUsd(job.budgetUsd)}</strong>
-                    <span>{formatUsd(job.paidUsd)} out</span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-          <Link href="/explore" className="desk-more">
-            See every open job →
-          </Link>
+          <p className="desk-copy">The jobs board lists budgets locked on the testnet you pick. Post a job and it shows up there. Sample listings are gone.</p>
+          <Link href="/jobs" className="desk-more">See open sessions →</Link>
         </div>
       </section>
 
