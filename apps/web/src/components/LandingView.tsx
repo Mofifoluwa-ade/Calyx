@@ -38,11 +38,12 @@ export function LandingView() {
         <nav className="m-nav-links">
           <a href="#proof">How it pays</a>
           <a href="#desk">The desk</a>
+          <Link href="/app">Console</Link>
           <Link href="/explore">Explore</Link>
           <Link href="/wallet">Wallet</Link>
         </nav>
-        <Link href="/dashboard" className="btn-land small">
-          Open app
+        <Link href="/app" className="btn-land small">
+          Open console
         </Link>
       </header>
 

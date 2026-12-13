@@ -195,3 +195,11 @@ export async function connectInstalledWallet(): Promise<Address> {
 export function activeWalletRdns() {
   return activeRdns;
 }
+
+/** Forget the in-memory wallet choice. The user can reconnect at any time. */
+export function disconnectWallet() {
+  active = null;
+  activeRdns = null;
+  remember(null);
+  notify();
+}

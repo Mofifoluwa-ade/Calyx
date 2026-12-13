@@ -1,0 +1,240 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import {
+  ArrowUpRight,
+  Coins,
+  ExternalLink,
+  FileText,
+  Github,
+  Globe,
+  Network,
+  ShieldCheck,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import { SUPPORTED_CHAINS, getChain } from '@/lib/chains';
+import { clearSessionNotes } from '@/lib/sessionNotes';
+import { useCalyx } from './CalyxProvider';
+import { shortAddress, shortId } from './utils';
+
+export function SettingsView() {
+  const {
+    address,
+    chain,
+    chainId,
+    setChainId,
+    walletChainId,
+    contracts,
+    connect,
+    connecting,
+    disconnect,
+    requestFaucet,
+    faucetLoading,
+    needsNetworkSwitch,
+    switchNetwork,
+    switching,
+    notes,
+    reloadNotes,
+  } = useCalyx();
+
+  const [confirmClear, setConfirmClear] = useState(false);
+  const noteList = Object.values(notes);
+  const walletNetwork = walletChainId ? getChain(walletChainId) : null;
+  const symbol = contracts?.tokenSymbol ?? 'tUSD';
+
+  const clearNotes = () => {
+    clearSessionNotes();
+    reloadNotes();
+    setConfirmClear(false);
+  };
+
+  return (
+    <main className="cx-page">
+      <header className="cx-page-head">
+        <div className="cx-page-head-copy">
+          <p className="cx-eyebrow">Settings · Testnet</p>
+          <h1 className="cx-title">How this console <em>connects.</em></h1>
+          <p className="cx-lead">
+            Wallet, network, local briefs and the boundaries of the current testnet build.
+          </p>
+        </div>
+      </header>
+
+      <div className="cx-settings">
+        <section className="cx-card cx-setting">
+          <div className="cx-setting-copy">
+            <span className="cx-setting-icon"><Wallet size={17} /></span>
+            <div>
+              <h2>Wallet connection</h2>
+              <p>
+                {address
+                  ? `Connected as ${shortAddress(address)}. Calyx reads balances and sessions from this wallet.`
+                  : 'Connect an EVM wallet to open, claim, and settle testnet sessions.'}
+              </p>
+            </div>
+          </div>
+          <div className="cx-setting-action">
+            {address ? (
+              <>
+                <span className="cx-tag cx-mono" style={{ padding: '8px 10px' }}>{shortAddress(address)}</span>
+                <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={disconnect}>
+                  Disconnect
+                </button>
+              </>
+            ) : (
+              <button type="button" className="cx-btn cx-btn-primary" onClick={() => void connect()} disabled={connecting}>
+                {connecting ? 'Connecting…' : 'Connect wallet'}
+              </button>
+            )}
+          </div>
+        </section>
+
+        <section className="cx-card cx-setting">
+          <div className="cx-setting-copy">
+            <span className="cx-setting-icon"><Network size={17} /></span>
+            <div>
+              <h2>Testnet network</h2>
+              <p>
+                Console reads from <strong>{chain?.name ?? 'an unsupported network'}</strong>
+                {walletNetwork ? `; the wallet is on ${walletNetwork.name}.` : walletChainId ? '; the wallet is on an unsupported network.' : '; connect a wallet to see its network.'}
+              </p>
+            </div>
+          </div>
+          <div className="cx-setting-action">
+            <select
+              className="cx-select"
+              aria-label="Console testnet"
+              value={chainId}
+              onChange={(event) => setChainId(Number(event.target.value))}
+            >
+              {SUPPORTED_CHAINS.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="cx-btn cx-btn-primary"
+              onClick={() => void switchNetwork(chainId)}
+              disabled={!address || switching || !needsNetworkSwitch}
+            >
+              {switching ? 'Switching…' : needsNetworkSwitch ? 'Switch wallet' : 'Wallet matches'}
+            </button>
+          </div>
+        </section>
+
+        <section className="cx-card cx-setting">
+          <div className="cx-setting-copy">
+            <span className="cx-setting-icon"><Coins size={17} /></span>
+            <div>
+              <h2>Test token faucet</h2>
+              <p>
+                Request 1,000 {symbol} from the test-only mint on {chain?.name ?? 'this network'}.
+                The faucet is unavailable when no token contract is configured.
+              </p>
+            </div>
+          </div>
+          <div className="cx-setting-action">
+            <button
+              type="button"
+              className="cx-btn cx-btn-ghost"
+              onClick={() => void requestFaucet()}
+              disabled={!address || !contracts?.token || faucetLoading || needsNetworkSwitch}
+            >
+              {faucetLoading ? 'Requesting…' : `Get 1,000 ${symbol}`}
+            </button>
+          </div>
+        </section>
+
+        <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
+          <div className="cx-setting-copy">
+            <span className="cx-setting-icon" style={{ background: '#eef1fb', color: '#4f5f9e' }}>
+              <FileText size={17} />
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h2>Local briefs</h2>
+              <p style={{ marginBottom: 10 }}>
+                {noteList.length === 0
+                  ? 'No written briefs are stored in this browser. The chain only holds task hashes.'
+                  : `${noteList.length} written ${noteList.length === 1 ? 'brief is' : 'briefs are'} stored in this browser only. Clearing them does not touch any escrow session.`}
+              </p>
+              {noteList.length > 0 && (
+                <div style={{ marginTop: 6 }}>
+                  {noteList.slice(0, 5).map((note) => (
+                    <div className="cx-note-item" key={note.sessionId}>
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{note.title}</strong>
+                        <span>{shortId(note.sessionId)} · chain {note.chainId}</span>
+                      </div>
+                      <Link href={`/app/work/${note.sessionId}?chain=${note.chainId}`} className="cx-btn cx-btn-quiet cx-btn-sm">
+                        Open <ArrowUpRight size={12} />
+                      </Link>
+                    </div>
+                  ))}
+                  {noteList.length > 5 && (
+                    <p style={{ margin: '10px 0 0', color: 'var(--cx-faint)', fontSize: 10 }}>
+                      Showing 5 of {noteList.length}. Newer briefs replace older ones after 80 sessions.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="cx-setting-action">
+            {confirmClear ? (
+              <>
+                <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={() => setConfirmClear(false)}>
+                  Keep them
+                </button>
+                <button type="button" className="cx-btn cx-danger-btn cx-btn-sm" onClick={clearNotes}>
+                  <Trash2 size={13} /> Clear all
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="cx-btn cx-btn-ghost cx-btn-sm"
+                onClick={() => setConfirmClear(true)}
+                disabled={noteList.length === 0}
+              >
+                <Trash2 size={13} /> Clear local briefs
+              </button>
+            )}
+          </div>
+        </section>
+
+        <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
+          <div className="cx-setting-copy">
+            <span className="cx-setting-icon"><ShieldCheck size={17} /></span>
+            <div>
+              <h2>Testnet boundaries</h2>
+              <p>
+                Calyx only supports configured testnets. Settlement is requester-authorized; the escrow
+                does not check a verifier attestation. Mainnet transactions are intentionally unavailable.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 10 }}>
+                <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
+                  <Github size={13} /> Repository
+                </a>
+                <a href="https://calyx-inky.vercel.app/llms.txt" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
+                  <Globe size={13} /> Agent feed docs
+                </a>
+                <a href="https://calyx-inky.vercel.app/" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
+                  <ExternalLink size={13} /> Public site
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="cx-note" style={{ marginTop: 2 }}>
+          <span className="cx-note-mark">i</span>
+          <span>
+            <strong>What this console keeps.</strong> The selected network, connected wallet and written briefs live in this browser. Escrow state, balances and sessions come from the chain. Nothing here is a mock.
+          </span>
+        </section>
+      </div>
+    </main>
+  );
+}

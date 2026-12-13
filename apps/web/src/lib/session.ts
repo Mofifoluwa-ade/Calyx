@@ -16,7 +16,7 @@ import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWork
 import { getChain, DEFAULT_CHAIN } from './chains';
 import { getWalletProvider, setActiveProvider } from './wallets';
 
-export { connectInstalledWallet, getWalletProvider, subscribeActiveWallet } from './wallets';
+export { connectInstalledWallet, disconnectWallet, getWalletProvider, subscribeActiveWallet } from './wallets';
 
 export type OpenSessionParams = {
   title: string;

@@ -16,6 +16,16 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // The /app console owns its own rail, top bar and design system.
+  if (pathname === '/app' || pathname.startsWith('/app/')) {
+    return (
+      <>
+        {children}
+        <WalletPickerHost />
+      </>
+    );
+  }
+
   return (
     <>
       <div className="shell">
