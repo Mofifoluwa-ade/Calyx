@@ -9,6 +9,37 @@ Calyx is configured for testnets only. The supported chain IDs are:
 | Giwa Sepolia | 91342 | `giwa_sepolia` |
 | Elysium Testnet | 99801 | `elysium_testnet` |
 
+## Live deployment
+
+Tempo Moderato (chain ID 42431) is deployed and verified:
+
+| Contract | Address |
+| --- | --- |
+| `CalyxEscrow` | `0x47531A54aE6E1B94DdEA9140Ac8fa022b89d8561` |
+| Mock `tUSD` token | `0x929f3995554f7165C3F7ef257B94Ba716a98937A` |
+| `VerifierRegistry` | `0x1848fc7Aae16436e84C079dB6E2AC45cDd858A61` |
+
+- Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
+- The mock token is allowlisted, has 6 decimals and an unrestricted test mint.
+- Protocol fee: 150 bps (1.5%).
+- Verified with the full mint → approve → open → settle flow. See [the explorer](https://explore.testnet.tempo.xyz/address/0x47531A54aE6E1B94DdEA9140Ac8fa022b89d8561).
+
+The web app uses these as verified defaults in `apps/web/src/lib/deployments.ts`. A matching `NEXT_PUBLIC_CALYX_*` variable still takes precedence, so a different deployment can override them without a code change.
+
+### Tempo deployment gas
+
+Tempo Moderato charges substantially more for contract code deposit than a standard EVM estimate assumes. A normal `forge script --broadcast` run fails with `out of gas` during creation. Deploy with a raised estimate:
+
+```sh
+forge script script/DeployCalyx.s.sol:DeployCalyx \
+  --rpc-url tempo_testnet \
+  --broadcast \
+  --gas-estimate-multiplier 1500 \
+  --slow
+```
+
+The node caps a single transaction at 30,000,000 gas. A 1500% multiplier stays under that cap and completes the three-contract deployment.
+
 The deploy script rejects every other chain ID, including local Anvil and mainnets. It requires `PRIVATE_KEY` and `CALYX_FEE_RECIPIENT`; it has no development-key fallback.
 
 ## Build and test

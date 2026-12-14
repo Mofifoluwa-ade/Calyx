@@ -1,0 +1,133 @@
+import type { MarketSessionJson, MarketStatus } from '@/lib/market';
+
+export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+export const STATUS_LABEL: Record<MarketStatus, string> = {
+  open: 'Open',
+  claimed: 'Claimed',
+  expired: 'Expired',
+  settled: 'Settled',
+  refunded: 'Refunded',
+};
+
+export const STATUS_TONE: Record<MarketStatus, string> = {
+  open: 'cx-tone-open',
+  claimed: 'cx-tone-claimed',
+  expired: 'cx-tone-expired',
+  settled: 'cx-tone-settled',
+  refunded: 'cx-tone-refunded',
+};
+
+export function shortAddress(value?: string | null) {
+  if (!value) return '—';
+  return `${value.slice(0, 6)}…${value.slice(-4)}`;
+}
+
+export function shortId(value?: string | null) {
+  if (!value) return '—';
+  return `${value.slice(0, 10)}…${value.slice(-6)}`;
+}
+
+export function walletErrorMessage(error: unknown) {
+  const walletError = error as { code?: number; message?: string; shortMessage?: string };
+  if (walletError.code === 4001) return 'The request was cancelled in your wallet. Try again when you are ready.';
+  if (walletError.code === -32002) return 'A wallet request is already open. Finish it in your wallet, then retry.';
+  if (walletError.code === 4902) return 'This testnet is not in your wallet yet. Calyx can add it when you switch networks.';
+  return walletError.shortMessage || walletError.message || 'The wallet could not complete this request.';
+}
+
+export function isExpired(session: Pick<MarketSessionJson, 'expiryTimestamp'>) {
+  return BigInt(session.expiryTimestamp) * 1000n <= BigInt(Date.now());
+}
+
+export function expiryLabel(session: Pick<MarketSessionJson, 'expiry' | 'expiryTimestamp'>) {
+  const date = new Date(Number(session.expiryTimestamp) * 1000);
+  if (Number.isNaN(date.getTime())) return 'Unknown';
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function relativeExpiry(session: Pick<MarketSessionJson, 'expiryTimestamp'>) {
+  const target = Number(session.expiryTimestamp) * 1000;
+  const delta = target - Date.now();
+  if (!Number.isFinite(delta)) return '—';
+  if (delta <= 0) return 'Expired';
+  const minutes = Math.floor(delta / 60_000);
+  if (minutes < 60) return `${minutes}m left`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours}h left`;
+  const days = Math.floor(hours / 24);
+  return `${days}d left`;
+}
+
+export function isRequester(session: MarketSessionJson, address?: string | null) {
+  return Boolean(address && session.requester.toLowerCase() === address.toLowerCase());
+}
+
+export function isWorker(session: MarketSessionJson, address?: string | null) {
+  return Boolean(address && session.worker && session.worker.toLowerCase() === address.toLowerCase());
+}
+
+export function roleFor(session: MarketSessionJson, address?: string | null): 'requester' | 'worker' | 'observer' {
+  if (isRequester(session, address)) return 'requester';
+  if (isWorker(session, address)) return 'worker';
+  return 'observer';
+}
+
+export function sessionAction(
+  session: MarketSessionJson,
+  address?: string | null,
+): { kind: 'claim' | 'release' | 'refund'; label: string; note: string } | null {
+  if (!address) return null;
+  const requester = isRequester(session, address);
+  const worker = isWorker(session, address);
+
+  if (session.state === 'open' && !requester) {
+    return {
+      kind: 'claim',
+      label: 'Claim this session',
+      note: 'Claiming assigns you as the worker. The budget stays locked until the requester settles.',
+    };
+  }
+  if (session.state === 'claimed' && requester) {
+    return {
+      kind: 'release',
+      label: 'Settle and release',
+      note: 'Signs a voucher for the full locked budget and settles the session on-chain.',
+    };
+  }
+  if (session.state === 'expired') {
+    return {
+      kind: 'refund',
+      label: 'Refund the budget',
+      note: 'The session expired before settlement. This returns the locked budget to the requester.',
+    };
+  }
+  if (session.state === 'claimed' && worker) {
+    return null;
+  }
+  return null;
+}
+
+export function actionHint(session: MarketSessionJson, address?: string | null) {
+  if (!address) return 'Connect a wallet to claim, settle, or refund this session.';
+  const role = roleFor(session, address);
+  if (session.state === 'open') {
+    return role === 'requester'
+      ? 'A worker must claim this session before you can settle the budget.'
+      : 'This session is open. Claim it to become the worker.';
+  }
+  if (session.state === 'claimed') {
+    if (role === 'requester') return 'You opened this session. Settle to release the locked budget.';
+    if (role === 'worker') return 'You are the worker. The requester settles the budget.';
+    return 'A worker has claimed this session.';
+  }
+  if (session.state === 'expired') return 'Expired sessions can be refunded to the requester.';
+  if (session.state === 'settled') return 'The budget was settled to the worker.';
+  if (session.state === 'refunded') return 'The locked budget was returned to the requester.';
+  return 'This session is not open.';
+}
+
+export function explorerTxUrl(explorer?: string, hash?: string | null) {
+  if (!explorer || !hash) return null;
+  return `${explorer.replace(/\/$/, '')}/tx/${hash}`;
+}

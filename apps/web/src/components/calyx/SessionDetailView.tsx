@@ -1,0 +1,423 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
+import {
+  ArrowLeft,
+  Check,
+  Clock3,
+  ExternalLink,
+  FileText,
+  Info,
+  Lock,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Unlock,
+  Wallet,
+} from 'lucide-react';
+import type { Hex } from 'viem';
+import { getChain } from '@/lib/chains';
+import type { MarketSessionJson } from '@/lib/market';
+import {
+  claimSessionOnChain,
+  refundSessionOnChain,
+  releaseSessionOnChain,
+} from '@/lib/session';
+import { useCalyx } from './CalyxProvider';
+import { CopyButton, HashLink, StatusPill } from './CalyxBits';
+import {
+  STATUS_LABEL,
+  STATUS_TONE,
+  actionHint,
+  expiryLabel,
+  isRequester,
+  isWorker,
+  relativeExpiry,
+  roleFor,
+  sessionAction,
+  shortAddress,
+  shortId,
+  walletErrorMessage,
+} from './utils';
+
+function stepState(index: number, session: MarketSessionJson, expired: boolean) {
+  if (index === 0) return 'done';
+  if (index === 1) {
+    if (session.state === 'open') return expired ? 'done' : 'current';
+    return 'done';
+  }
+  if (session.state === 'settled' || session.state === 'refunded') return 'done';
+  if (session.state === 'expired') return 'current';
+  return 'pending';
+}
+
+export function SessionDetailView() {
+  const params = useParams();
+  const search = useSearchParams();
+  const {
+    chainId: appChainId,
+    feed,
+    notes,
+    address,
+    connect,
+    connecting,
+    refreshAll,
+    setActionError,
+    setNotice,
+    needsNetworkSwitch,
+    switchNetwork,
+    switching,
+    walletChainId,
+  } = useCalyx();
+
+  const id = typeof params.id === 'string' ? params.id : '';
+  const queryChainId = Number(search.get('chain'));
+  const chainId = getChain(queryChainId) ? queryChainId : appChainId;
+  const chain = getChain(chainId);
+
+  const [session, setSession] = useState<MarketSessionJson | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [missing, setMissing] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!/^0x[0-9a-fA-F]{64}$/.test(id)) {
+      setMissing(true);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setReadError(null);
+    try {
+      const response = await fetch(`/api/sessions?chainId=${chainId}&sessionId=${id}`);
+      const body = (await response.json()) as { session?: MarketSessionJson | null; error?: string };
+      setSession(body.session ?? null);
+      setMissing(!body.session);
+      if (body.error) setReadError(body.error);
+    } catch {
+      setReadError('Could not read this session from the testnet.');
+    } finally {
+      setLoading(false);
+    }
+  }, [id, chainId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const feedSession = feed?.sessions.find((item) => item.sessionId.toLowerCase() === id.toLowerCase());
+  const active = session ?? feedSession ?? null;
+  const note = notes[id.toLowerCase()];
+  const expired = active ? active.state === 'expired' || new Date(active.expiry).getTime() <= Date.now() : false;
+
+  const explorer = active ? getChain(chainId)?.blockExplorers?.default.url : undefined;
+
+  const steps = useMemo(() => {
+    if (!active) return [];
+    return [
+      {
+        title: 'Budget locked',
+        detail: 'The requester opened the session and reserved the budget.',
+        time: null,
+      },
+      {
+        title: active.worker ? 'Worker claimed' : expired ? 'Expired without a release' : 'Waiting for a worker',
+        detail: active.worker
+          ? `${shortAddress(active.worker)} is assigned. The budget stays locked.`
+          : expired
+            ? 'The window closed before settlement. The requester can refund.'
+            : 'An unassigned session can be claimed by any wallet.',
+        time: null,
+      },
+      {
+        title: active.state === 'settled'
+          ? 'Budget released'
+          : active.state === 'refunded'
+            ? 'Budget refunded'
+            : active.state === 'expired'
+              ? 'Refund available'
+              : 'Waiting for settlement',
+        detail: active.state === 'settled'
+          ? `${active.released} ${active.tokenSymbol} was settled to the worker.`
+          : active.state === 'refunded'
+            ? 'The locked budget returned to the requester.'
+            : active.state === 'expired'
+              ? 'The requester can call refundExpiredSession to recover the budget.'
+              : 'The requester signs a voucher to release the budget.',
+        time: null,
+      },
+    ];
+  }, [active, expired]);
+
+  const act = async (kind: 'claim' | 'release' | 'refund') => {
+    if (!active) return;
+    setPending(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      if (kind === 'claim') await claimSessionOnChain(active.sessionId as Hex, { chainId });
+      if (kind === 'release') await releaseSessionOnChain(active.sessionId as Hex, { chainId });
+      if (kind === 'refund') await refundSessionOnChain(active.sessionId as Hex, { chainId });
+      setNotice(
+        kind === 'claim'
+          ? 'Session claimed. You are now the worker on this session.'
+          : kind === 'release'
+            ? 'Budget released to the worker.'
+            : 'Budget refunded to the requester.',
+      );
+      await Promise.all([load(), refreshAll()]);
+    } catch (error) {
+      setActionError(walletErrorMessage(error));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (missing && !loading) {
+    return (
+      <main className="cx-page">
+        <div className="cx-empty">
+          <span className="cx-empty-mark"><FileText size={19} /></span>
+          <h3>No session here</h3>
+          <p>This id is not an escrow session on {chain?.name ?? 'the selected testnet'}.</p>
+          <Link href="/app/work" className="cx-btn cx-btn-primary">Back to work</Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (!active) {
+    return (
+      <main className="cx-page">
+        <div className="cx-skeleton" aria-label="Loading session"><i /><i /><i /></div>
+        {readError && <div className="cx-alert" style={{ marginTop: 14 }}><p>{readError}</p></div>}
+      </main>
+    );
+  }
+
+  const role = roleFor(active, address);
+  const action = sessionAction(active, address);
+  const roleLabel = isRequester(active, address)
+    ? 'You opened this'
+    : isWorker(active, address)
+      ? 'You are the worker'
+      : 'Observer';
+
+  return (
+    <main className="cx-page">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+        <Link href="/app/work" className="cx-btn cx-btn-quiet cx-btn-sm" style={{ paddingLeft: 0 }}>
+          <ArrowLeft size={14} /> Work board
+        </Link>
+        <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={() => void load()} disabled={loading}>
+          <RefreshCw size={13} className={loading ? 'cx-spin' : ''} /> Refresh
+        </button>
+      </div>
+
+      <div className="cx-detail-grid">
+        <div className="cx-detail-main">
+          <section className="cx-sheet">
+            <div className="cx-sheet-head">
+              <div className="cx-sheet-kicker">
+                <StatusPill status={active.state} />
+                <span className="cx-tag">{active.tokenSymbol}</span>
+                {address && <span className="cx-role-badge" style={{ marginBottom: 0 }}>{roleLabel}</span>}
+              </div>
+              <h1 className="cx-sheet-title">
+                {note?.title || `Session ${shortId(active.sessionId)}`}
+              </h1>
+              <p className="cx-sheet-brief">
+                {note?.description
+                  || 'The written brief is not stored on-chain. This page shows the escrow session and its task hash.'}
+              </p>
+              <div className="cx-sheet-amountline">
+                <div className="cx-sheet-amount">
+                  {active.budget}
+                  <small>{active.tokenSymbol} locked</small>
+                </div>
+                <div className="cx-sheet-expiry">
+                  {active.state === 'settled' || active.state === 'refunded' ? 'Closed' : relativeExpiry(active)}
+                  <strong>{expiryLabel(active)}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="cx-sheet-body">
+              <div className="cx-kv">
+                <span className="cx-kv-label">Requester</span>
+                <span className="cx-kv-value cx-mono">
+                  {shortAddress(active.requester)}
+                  <CopyButton value={active.requester} label="Copy requester address" />
+                </span>
+              </div>
+              <div className="cx-kv">
+                <span className="cx-kv-label">Worker</span>
+                <span className="cx-kv-value cx-mono">
+                  {active.worker ? shortAddress(active.worker) : 'Unassigned'}
+                  {active.worker && <CopyButton value={active.worker} label="Copy worker address" />}
+                </span>
+              </div>
+              <div className="cx-kv">
+                <span className="cx-kv-label">Session id</span>
+                <span className="cx-kv-value"><HashLink value={active.sessionId} display={shortId(active.sessionId)} label="Copy session id" /></span>
+              </div>
+              <div className="cx-kv">
+                <span className="cx-kv-label">Task hash</span>
+                <span className="cx-kv-value"><HashLink value={active.taskHash} label="Copy task hash" /></span>
+              </div>
+              <div className="cx-kv">
+                <span className="cx-kv-label">Released</span>
+                <span className="cx-kv-value cx-mono">
+                  {active.released} {active.tokenSymbol}
+                </span>
+              </div>
+              <div className="cx-kv">
+                <span className="cx-kv-label">Token contract</span>
+                <span className="cx-kv-value cx-mono">
+                  {shortAddress(active.token)}
+                  <CopyButton value={active.token} label="Copy token address" />
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <section className="cx-card cx-lifecycle">
+            <h2>Lifecycle</h2>
+            <div className="cx-steps">
+              {steps.map((step, index) => {
+                const state = stepState(index, active, expired);
+                return (
+                  <div key={step.title} className={`cx-step ${state}`}>
+                    <span className="cx-step-dot" aria-hidden="true">
+                      {state === 'done' ? <Check size={11} /> : String(index + 1).padStart(2, '0')}
+                    </span>
+                    <div className="cx-step-copy">
+                      <strong>{step.title}</strong>
+                      <span>{step.detail}</span>
+                      {step.time && <time>{step.time}</time>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {note && (
+            <section className="cx-note">
+              <span className="cx-note-mark">i</span>
+              <span>
+                <strong>Your local brief.</strong> The title and description above are stored in this browser only. The chain holds the task hash, so another device will show the session id until the brief is shared.
+              </span>
+            </section>
+          )}
+        </div>
+
+        <aside className="cx-detail-side">
+          <section className="cx-card cx-action-card">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+              <span className={`cx-pill ${STATUS_TONE[active.state]}`}>{STATUS_LABEL[active.state]}</span>
+              <span className="cx-tag">{shortId(active.sessionId)}</span>
+            </div>
+
+            <div className="cx-action-amount">
+              <span>{active.state === 'settled' ? 'Released' : 'Locked budget'}</span>
+              <strong>{active.state === 'settled' ? active.released : active.budget} {active.tokenSymbol}</strong>
+            </div>
+
+            {!address ? (
+              <button type="button" className="cx-btn cx-btn-primary cx-btn-block" onClick={() => void connect()} disabled={connecting}>
+                <Wallet size={14} /> {connecting ? 'Connecting…' : 'Connect wallet'}
+              </button>
+            ) : (
+              <>
+                {action ? (
+                  <button
+                    type="button"
+                    className="cx-btn cx-btn-primary cx-btn-block"
+                    onClick={() => void act(action.kind)}
+                    disabled={pending}
+                  >
+                    {action.kind === 'claim' && <Unlock size={14} />}
+                    {action.kind === 'release' && <Send size={14} />}
+                    {action.kind === 'refund' && <Lock size={14} />}
+                    {pending ? 'Waiting for the wallet…' : action.label}
+                  </button>
+                ) : (
+                  <button type="button" className="cx-btn cx-btn-ghost cx-btn-block" disabled>
+                    <ShieldCheck size={14} /> {role === 'worker' && active.state === 'claimed' ? 'Waiting on the requester' : 'No action for this wallet'}
+                  </button>
+                )}
+
+                {needsNetworkSwitch && (
+                  <button
+                    type="button"
+                    className="cx-btn cx-btn-ghost cx-btn-block"
+                    style={{ marginTop: 8 }}
+                    onClick={() => void switchNetwork(chainId)}
+                    disabled={switching}
+                  >
+                    {switching ? 'Switching…' : `Switch wallet to ${chain?.name ?? 'testnet'}`}
+                  </button>
+                )}
+              </>
+            )}
+
+            <p className="cx-action-note" style={{ marginTop: 12, marginBottom: 0 }}>
+              {action?.note ?? actionHint(active, address)}
+            </p>
+          </section>
+
+          <section className="cx-card cx-panel" style={{ padding: 20 }}>
+            <p className="cx-eyebrow">Settlement</p>
+            <h2 style={{ margin: '0 0 6px', fontSize: 14, letterSpacing: '-0.03em' }}>
+              Requester-authorized
+            </h2>
+            <p style={{ margin: '0 0 12px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
+              Settling signs a voucher for the full locked budget with the memo <span className="cx-mono">CALYX_RELEASE</span>. The escrow does not check a verifier attestation.
+            </p>
+            <div className="cx-stack">
+              <div className="cx-kv">
+                <span className="cx-kv-label">Network</span>
+                <span className="cx-kv-value">{chain?.name ?? `Chain ${chainId}`} · {chainId}</span>
+              </div>
+              <div className="cx-kv">
+                <span className="cx-kv-label">Wallet</span>
+                <span className="cx-kv-value cx-mono">
+                  {address ? shortAddress(address) : 'Not connected'}
+                  {walletChainId && walletChainId !== chainId ? ' · different network' : ''}
+                </span>
+              </div>
+            </div>
+            {explorer && (
+              <a
+                className="cx-btn cx-btn-ghost cx-btn-block"
+                style={{ marginTop: 12 }}
+                href={explorer}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open explorer <ExternalLink size={13} />
+              </a>
+            )}
+          </section>
+
+          <section className="cx-note">
+            <span className="cx-note-mark"><Info size={11} /></span>
+            <span>
+              Claiming only assigns a worker. It does not move funds. The budget is released only when the requester settles, and can be refunded after expiry.
+            </span>
+          </section>
+
+          <div className="cx-card cx-panel" style={{ padding: 18 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--cx-muted)', fontSize: 10, fontWeight: 700 }}>
+              <Clock3 size={13} /> Session reads are live from {chain?.name ?? 'the testnet'}.
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  );
+}

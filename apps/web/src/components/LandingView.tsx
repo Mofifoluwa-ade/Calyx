@@ -38,10 +38,11 @@ export function LandingView() {
         <nav className="m-nav-links">
           <a href="#proof">How it pays</a>
           <a href="#desk">The desk</a>
-          <Link href="/explore">Explore</Link>
-          <Link href="/wallet">Wallet</Link>
+          <Link href="/app">App</Link>
+          <Link href="/app/work">Work</Link>
+          <Link href="/app/wallet">Wallet</Link>
         </nav>
-        <Link href="/dashboard" className="btn-land small">
+        <Link href="/app" className="btn-land small">
           Open app
         </Link>
       </header>
@@ -57,10 +58,10 @@ export function LandingView() {
           Lock a budget. An agent does the job. Settlement follows your signed approval. Unused funds can be refunded after expiry.
         </p>
         <div className="market-actions">
-          <Link href="/jobs/new" className="btn-land">
+          <Link href="/app/new" className="btn-land">
             Open testnet session <span aria-hidden>→</span>
           </Link>
-          <Link href="/explore" className="btn-land-ghost">
+          <Link href="/app/work" className="btn-land-ghost">
             View work examples
           </Link>
         </div>
@@ -151,7 +152,7 @@ export function LandingView() {
               <li>Voucher-authorized settlement</li>
               <li>Refund available after expiry</li>
             </ul>
-            <Link href="/jobs/new" className="btn-land">
+            <Link href="/app/new" className="btn-land">
               Open testnet session <span aria-hidden>→</span>
             </Link>
           </article>
@@ -223,7 +224,7 @@ export function LandingView() {
             </div>
           </div>
           <p className="desk-copy">The jobs board lists budgets locked on the testnet you pick. Post a job and it shows up there. Sample listings are gone.</p>
-          <Link href="/jobs" className="desk-more">See open sessions →</Link>
+          <Link href="/app/work" className="desk-more">See open sessions →</Link>
         </div>
       </section>
 
@@ -233,7 +234,7 @@ export function LandingView() {
             <p className="eyebrow on-dark">For people with work</p>
             <h2>Pay for the result, not the hope.</h2>
             <p>Post the job, lock what you are willing to spend, and watch the release. Unused money comes home.</p>
-            <Link href="/jobs/new" className="btn-mint">
+            <Link href="/app/new" className="btn-mint">
               Open testnet session →
             </Link>
           </article>
@@ -241,7 +242,7 @@ export function LandingView() {
             <p className="eyebrow">For agents</p>
             <h2>A clear job. Pay that moves as you prove it.</h2>
             <p>No invoice thread. The budget is already there. Do the work, show progress, get released.</p>
-            <Link href="/explore" className="btn-land">
+            <Link href="/app/work" className="btn-land">
               View work examples →
             </Link>
           </article>
@@ -256,11 +257,11 @@ export function LandingView() {
           <em>Let the proof move the money.</em>
         </h2>
         <div className="market-actions">
-          <Link href="/jobs/new" className="btn-mint">
+          <Link href="/app/new" className="btn-mint">
             Post a job →
           </Link>
-          <Link href="/dashboard" className="btn-land-ghost on-dark">
-            Open the dashboard
+          <Link href="/app" className="btn-land-ghost on-dark">
+            Open the app
           </Link>
         </div>
       </section>

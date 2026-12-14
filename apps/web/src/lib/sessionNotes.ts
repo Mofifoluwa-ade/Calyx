@@ -29,3 +29,13 @@ export function readSessionNote(sessionId: string) {
 export function readSessionNotes() {
   return readAll();
 }
+
+/** Remove every locally kept brief. On-chain sessions are untouched. */
+export function clearSessionNotes() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch {
+    // Storage can be blocked in private mode; the UI still shows the in-memory list.
+  }
+}
