@@ -19,7 +19,7 @@ const filters: Array<'all' | MarketStatus> = [
 ];
 
 export function WorkBoard() {
-  const { feed, feedLoading, chain, chainId, setChainId, notes } = useCalyx();
+  const { feed, feedLoading, chain, chainId, selectNetwork, notes } = useCalyx();
   const [filter, setFilter] = useState<'all' | MarketStatus>('all');
   const [query, setQuery] = useState('');
 
@@ -100,7 +100,7 @@ export function WorkBoard() {
             className="cx-select"
             aria-label="Testnet network"
             value={chainId}
-            onChange={(event) => setChainId(Number(event.target.value))}
+            onChange={(event) => void selectNetwork(Number(event.target.value))}
           >
             {SUPPORTED_CHAINS.map((item) => (
               <option key={item.id} value={item.id}>{item.name}</option>

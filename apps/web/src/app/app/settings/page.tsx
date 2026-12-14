@@ -1,5 +1,5 @@
 import { SettingsView } from '@/components/calyx/SettingsView';
 
-export default function ConsoleSettingsPage() {
+export default function AppSettingsPage() {
   return <SettingsView />;
 }

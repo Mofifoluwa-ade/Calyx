@@ -5,3 +5,6 @@ node_modules/
 .next/
 dist/
 coverage/
+*.tsbuildinfo
+contracts/cache/DeployCalyx.s.sol/
+contracts/broadcast/DeployCalyx.s.sol/42431/

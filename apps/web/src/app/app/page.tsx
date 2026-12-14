@@ -1,5 +1,5 @@
 import { OverviewView } from '@/components/calyx/OverviewView';
 
-export default function ConsoleOverviewPage() {
+export default function AppOverviewPage() {
   return <OverviewView />;
 }

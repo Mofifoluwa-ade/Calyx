@@ -2,6 +2,7 @@ import {
   createPublicClient,
   createWalletClient,
   encodePacked,
+  hashMessage,
   http,
   keccak256,
   parseUnits,
@@ -79,10 +80,8 @@ async function main() {
     ['bytes32', 'uint256', 'bytes32', 'address', 'uint256'],
     [sessionId, cumulativeAmount, keccak256(memo), escrowAddress, BigInt(chainId)],
   ));
-  const voucherHash = keccak256(encodePacked(
-    ['string', 'bytes32'],
-    ['\\x19Ethereum Signed Message:\\n32', innerHash],
-  ));
+  // viem's hashMessage applies the same "\x19Ethereum Signed Message:\n32" prefix as the escrow.
+  const voucherHash = hashMessage({ raw: innerHash });
   const signature = await requester.sign({ hash: voucherHash });
 
   const settleHash = await walletClient.writeContract({

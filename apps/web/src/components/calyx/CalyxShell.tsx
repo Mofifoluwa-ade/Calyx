@@ -34,26 +34,26 @@ const pageNames: Record<string, string> = {
 
 function Brand() {
   return (
-    <Link href="/app" className="cx-rail-brand" aria-label="Calyx console home">
+    <Link href="/app" className="cx-rail-brand" aria-label="Calyx app home">
       <span className="cx-mark" aria-hidden="true">⌁</span>
       <span className="cx-brand-word">
         <strong>calyx</strong>
-        <span>console</span>
+        <span>app</span>
       </span>
     </Link>
   );
 }
 
 function NetworkPicker({ compact = false }: { compact?: boolean }) {
-  const { chainId, setChainId } = useCalyx();
+  const { chainId, selectNetwork } = useCalyx();
   const chain = getChain(chainId) ?? DEFAULT_CHAIN;
 
   return (
     <select
       className={compact ? 'cx-select' : 'cx-network-select'}
-      aria-label="Testnet network"
+      aria-label="Network the app reads"
       value={chainId}
-      onChange={(event) => setChainId(Number(event.target.value))}
+      onChange={(event) => void selectNetwork(Number(event.target.value))}
     >
       {SUPPORTED_CHAINS.map((item) => (
         <option key={item.id} value={item.id}>{item.name}</option>
@@ -112,7 +112,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
 
   const pageName = pathname.startsWith('/app/work/')
     ? 'Session'
-    : pageNames[pathname] ?? 'Console';
+    : pageNames[pathname] ?? 'App';
 
   return (
     <div className="cx-root">
@@ -125,7 +125,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
 
         <div>
           <p className="cx-rail-label">Workspace</p>
-          <nav className="cx-rail-nav" aria-label="Console navigation">
+          <nav className="cx-rail-nav" aria-label="App navigation">
             {links.map((link) => {
               const Icon = link.icon;
               return (
@@ -181,7 +181,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
         <div className="cx-main-inner">
           <header className="cx-topbar">
             <div className="cx-crumb">
-              <span>Console</span>
+              <span>App</span>
               <span className="cx-crumb-sep">/</span>
               <strong>{pageName}</strong>
               {address && chain && (
@@ -235,7 +235,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <nav className="cx-mobilenav" aria-label="Console navigation">
+      <nav className="cx-mobilenav" aria-label="App navigation">
         {links.map((link) => {
           const Icon = link.icon;
           return (

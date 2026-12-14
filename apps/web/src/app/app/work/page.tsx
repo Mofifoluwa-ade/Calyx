@@ -1,5 +1,5 @@
 import { WorkBoard } from '@/components/calyx/WorkBoard';
 
-export default function ConsoleWorkPage() {
+export default function AppWorkPage() {
   return <WorkBoard />;
 }

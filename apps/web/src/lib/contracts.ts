@@ -1,5 +1,6 @@
 import { type Address, type Abi } from 'viem';
 import type { SupportedChainId } from './chains';
+import { verifiedDeployment } from './deployments';
 
 /**
  * CalyxEscrow minimal ABI for deposit / session / dashboard reads.
@@ -189,28 +190,32 @@ function envAddress(value: string | undefined): Address | null {
   return value && /^0x[a-fA-F0-9]{40}$/.test(value) ? (value as Address) : null;
 }
 
+function deployed(chainId: SupportedChainId, key: 'escrow' | 'token'): Address | null {
+  return verifiedDeployment(chainId)?.[key] ?? null;
+}
+
 export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
   46630: {
-    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_ESCROW),
-    token: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_TOKEN),
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_ESCROW) ?? deployed(46630, 'escrow'),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_TOKEN) ?? deployed(46630, 'token'),
     tokenSymbol: 'tUSD',
     decimals: 6,
   },
   42431: {
-    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_ESCROW),
-    token: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_TOKEN),
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_ESCROW) ?? deployed(42431, 'escrow'),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_TOKEN) ?? deployed(42431, 'token'),
     tokenSymbol: 'tUSD',
     decimals: 6,
   },
   91342: {
-    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_ESCROW),
-    token: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_TOKEN),
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_ESCROW) ?? deployed(91342, 'escrow'),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_TOKEN) ?? deployed(91342, 'token'),
     tokenSymbol: 'tUSD',
     decimals: 6,
   },
   99801: {
-    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_ESCROW),
-    token: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_TOKEN),
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_ESCROW) ?? deployed(99801, 'escrow'),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_TOKEN) ?? deployed(99801, 'token'),
     tokenSymbol: 'tUSD',
     decimals: 6,
   },

@@ -50,6 +50,7 @@ type CalyxContextValue = {
   refreshAll: () => Promise<void>;
   connect: () => Promise<void>;
   disconnect: () => void;
+  selectNetwork: (chainId: number) => Promise<void>;
   switchNetwork: (targetChainId?: number) => Promise<void>;
   requestFaucet: () => Promise<void>;
   reloadNotes: () => void;
@@ -71,6 +72,7 @@ async function readWalletChainId(): Promise<number | null> {
 
 export function CalyxProvider({ children }: { children: ReactNode }) {
   const [chainId, setChainIdState] = useState<number>(DEFAULT_CHAIN.id);
+  const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [walletChainId, setWalletChainId] = useState<number | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
   const [feed, setFeed] = useState<MarketFeed | null>(null);
@@ -147,6 +149,16 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   }, [reloadNotes]);
 
   useEffect(() => {
+    let active = true;
+    void getConnectedAddress().then((account) => {
+      if (active) setWalletAddress(account);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     void refresh();
     void loadFeed();
   }, [refresh, loadFeed]);
@@ -174,6 +186,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     if (!provider?.on) return;
 
     const onAccountsChanged = (accounts: string[]) => {
+      setWalletAddress(accounts[0] ?? null);
       void refresh(accounts[0] ?? null);
       void loadFeed();
     };
@@ -197,6 +210,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     setConnecting(true);
     try {
       const account = await connectInstalledWallet();
+      setWalletAddress(account);
       const nextWalletChainId = await readWalletChainId();
       setWalletChainId(nextWalletChainId);
       if (nextWalletChainId && getChain(nextWalletChainId)) {
@@ -214,6 +228,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
 
   const disconnect = useCallback(() => {
     disconnectWallet();
+    setWalletAddress(null);
     setWalletChainId(null);
     setActionError(null);
     setNotice(null);
@@ -222,7 +237,8 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
       : previous);
   }, []);
 
-  const switchNetwork = useCallback(async (targetChainId?: number) => {    const targetId = targetChainId ?? chainId;
+  const switchNetwork = useCallback(async (targetChainId?: number) => {
+    const targetId = targetChainId ?? chainId;
     const target = getChain(targetId);
     const provider = getWalletProvider();
     if (!provider) {
@@ -267,6 +283,13 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     }
   }, [chainId, setChainId]);
 
+  /** Change the network the app reads, and take the wallet with it when connected. */
+  const selectNetwork = useCallback(async (nextChainId: number) => {
+    if (!getChain(nextChainId)) return;
+    setChainId(nextChainId);
+    if (walletAddress) await switchNetwork(nextChainId);
+  }, [setChainId, switchNetwork, walletAddress]);
+
   const requestFaucet = useCallback(async () => {
     setActionError(null);
     setNotice(null);
@@ -282,8 +305,8 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     }
   }, [chainId, contracts?.tokenSymbol, refreshAll]);
 
-  const address = data?.chainId === chainId ? data.address : null;
-  const needsNetworkSwitch = Boolean(address && walletChainId && walletChainId !== chainId);
+  const address = walletAddress;
+  const needsNetworkSwitch = Boolean(walletAddress && walletChainId && walletChainId !== chainId);
 
   const value = useMemo<CalyxContextValue>(() => ({
     chainId,
@@ -309,13 +332,14 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     refreshAll,
     connect,
     disconnect,
+    selectNetwork,
     switchNetwork,
     requestFaucet,
     reloadNotes,
   }), [
     chainId, chain, contracts, walletChainId, needsNetworkSwitch, data, address, feed,
     loading, feedLoading, connecting, switching, faucetLoading, actionError, notice, notes,
-    setChainId, refresh, refreshAll, connect, disconnect, switchNetwork, requestFaucet, reloadNotes,
+    setChainId, refresh, refreshAll, connect, disconnect, selectNetwork, switchNetwork, requestFaucet, reloadNotes,
   ]);
 
   return <CalyxContext.Provider value={value}>{children}</CalyxContext.Provider>;

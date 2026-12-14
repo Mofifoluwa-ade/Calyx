@@ -163,7 +163,7 @@ export function OverviewView() {
         <div className="cx-note" style={{ marginBottom: 16 }}>
           <span className="cx-note-mark">!</span>
           <span>
-            <strong>Wallet and console are on different networks.</strong>{' '}
+            <strong>Wallet and app are on different networks.</strong>{' '}
             Readings come from {chain?.name}.{' '}
             <button type="button" className="cx-btn cx-btn-quiet cx-btn-sm" onClick={() => void switchNetwork()} disabled={switching}>
               {switching ? 'Switching…' : `Switch wallet to ${chain?.name ?? 'this testnet'}`}

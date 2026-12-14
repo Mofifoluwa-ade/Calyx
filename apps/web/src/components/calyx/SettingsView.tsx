@@ -24,7 +24,7 @@ export function SettingsView() {
     address,
     chain,
     chainId,
-    setChainId,
+    selectNetwork,
     walletChainId,
     contracts,
     connect,
@@ -55,7 +55,7 @@ export function SettingsView() {
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
           <p className="cx-eyebrow">Settings · Testnet</p>
-          <h1 className="cx-title">How this console <em>connects.</em></h1>
+          <h1 className="cx-title">How this app <em>connects.</em></h1>
           <p className="cx-lead">
             Wallet, network, local briefs and the boundaries of the current testnet build.
           </p>
@@ -97,7 +97,7 @@ export function SettingsView() {
             <div>
               <h2>Testnet network</h2>
               <p>
-                Console reads from <strong>{chain?.name ?? 'an unsupported network'}</strong>
+                App reads from <strong>{chain?.name ?? 'an unsupported network'}</strong>
                 {walletNetwork ? `; the wallet is on ${walletNetwork.name}.` : walletChainId ? '; the wallet is on an unsupported network.' : '; connect a wallet to see its network.'}
               </p>
             </div>
@@ -105,9 +105,9 @@ export function SettingsView() {
           <div className="cx-setting-action">
             <select
               className="cx-select"
-              aria-label="Console testnet"
+              aria-label="App testnet"
               value={chainId}
-              onChange={(event) => setChainId(Number(event.target.value))}
+              onChange={(event) => void selectNetwork(Number(event.target.value))}
             >
               {SUPPORTED_CHAINS.map((item) => (
                 <option key={item.id} value={item.id}>{item.name}</option>
@@ -231,7 +231,7 @@ export function SettingsView() {
         <section className="cx-note" style={{ marginTop: 2 }}>
           <span className="cx-note-mark">i</span>
           <span>
-            <strong>What this console keeps.</strong> The selected network, connected wallet and written briefs live in this browser. Escrow state, balances and sessions come from the chain. Nothing here is a mock.
+            <strong>What this app keeps.</strong> The selected network, connected wallet and written briefs live in this browser. Escrow state, balances and sessions come from the chain. Nothing here is a mock.
           </span>
         </section>
       </div>

@@ -1,5 +1,5 @@
 import { WalletView } from '@/components/calyx/WalletView';
 
-export default function ConsoleWalletPage() {
+export default function AppWalletPage() {
   return <WalletView />;
 }

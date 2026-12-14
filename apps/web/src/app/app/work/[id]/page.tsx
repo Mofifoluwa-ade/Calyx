@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { SessionDetailView } from '@/components/calyx/SessionDetailView';
 
-export default function ConsoleSessionPage() {
+export default function AppSessionPage() {
   return (
     <Suspense
       fallback={

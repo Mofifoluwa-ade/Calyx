@@ -57,7 +57,7 @@ export function SessionDetailView() {
   const params = useParams();
   const search = useSearchParams();
   const {
-    chainId: consoleChainId,
+    chainId: appChainId,
     feed,
     notes,
     address,
@@ -74,7 +74,7 @@ export function SessionDetailView() {
 
   const id = typeof params.id === 'string' ? params.id : '';
   const queryChainId = Number(search.get('chain'));
-  const chainId = getChain(queryChainId) ? queryChainId : consoleChainId;
+  const chainId = getChain(queryChainId) ? queryChainId : appChainId;
   const chain = getChain(chainId);
 
   const [session, setSession] = useState<MarketSessionJson | null>(null);

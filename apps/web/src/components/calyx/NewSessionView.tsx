@@ -392,7 +392,7 @@ export function NewSessionView() {
             </div>
             <div className="cx-preview-fact">
               <FileText size={13} />
-              <span>Mainnet is not available. This console only opens testnet sessions.</span>
+              <span>Mainnet is not available. This app only opens testnet sessions.</span>
             </div>
           </div>
         </aside>

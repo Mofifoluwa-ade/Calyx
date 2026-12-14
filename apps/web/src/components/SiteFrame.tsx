@@ -1,7 +1,6 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { AppNav } from '@/components/AppNav';
 import { WalletPickerHost } from '@/components/WalletPicker';
 
 export function SiteFrame({ children }: { children: React.ReactNode }) {
@@ -16,7 +15,7 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // The /app console owns its own rail, top bar and design system.
+  // The /app section owns its own rail, top bar and design system.
   if (pathname === '/app' || pathname.startsWith('/app/')) {
     return (
       <>
@@ -28,10 +27,7 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className="shell">
-        <AppNav />
-        {children}
-      </div>
+      <div className="shell">{children}</div>
       <WalletPickerHost />
     </>
   );

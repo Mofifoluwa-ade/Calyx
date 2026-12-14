@@ -2,6 +2,18 @@
 const nextConfig = {
   reactStrictMode: true,
   transpilePackages: ["@calyx/sdk"],
+
+  async redirects() {
+    return [
+      { source: '/dashboard', destination: '/app', permanent: false },
+      { source: '/explore', destination: '/app/work', permanent: false },
+      { source: '/jobs/new', destination: '/app/new', permanent: false },
+      { source: '/jobs/:id', destination: '/app/work/:id', permanent: false },
+      { source: '/jobs', destination: '/app/work', permanent: false },
+      { source: '/wallet', destination: '/app/wallet', permanent: false },
+      { source: '/settings', destination: '/app/settings', permanent: false },
+    ];
+  },
 };
 
 module.exports = nextConfig;
