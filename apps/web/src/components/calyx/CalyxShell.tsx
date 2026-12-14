@@ -14,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
+import { CalyxMark } from '@/components/CalyxBrand';
 import { useCalyx } from './CalyxProvider';
 import { shortAddress } from './utils';
 
@@ -35,7 +36,7 @@ const pageNames: Record<string, string> = {
 function Brand() {
   return (
     <Link href="/app" className="cx-rail-brand" aria-label="Calyx app home">
-      <span className="cx-mark" aria-hidden="true">⌁</span>
+      <CalyxMark size={38} tone="mint" />
       <span className="cx-brand-word">
         <strong>calyx</strong>
         <span>app</span>

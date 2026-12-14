@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowUpRight, Check, Copy, Inbox } from 'lucide-react';
 import type { MarketSessionJson } from '@/lib/market';
+import { CalyxMark } from '@/components/CalyxBrand';
 import {
   STATUS_LABEL,
   STATUS_TONE,
@@ -82,7 +83,7 @@ export function SessionTicket({
   return (
     <Link href={`/app/work/${session.sessionId}?chain=${chainId}`} className="cx-ticket">
       <div className="cx-ticket-stub" aria-hidden="true">
-        <span className="cx-ticket-stub-mark">⌁</span>
+        <span className="cx-ticket-stub-mark"><CalyxMark size={20} /></span>
         <small>{String(index + 1).padStart(2, '0')}</small>
       </div>
 

@@ -11,7 +11,7 @@ Calyx is configured for testnets only. The supported chain IDs are:
 
 ## Live deployment
 
-Tempo Moderato (chain ID 42431) is deployed and verified:
+### Tempo Moderato (chain ID 42431)
 
 | Contract | Address |
 | --- | --- |
@@ -19,10 +19,27 @@ Tempo Moderato (chain ID 42431) is deployed and verified:
 | Mock `tUSD` token | `0x929f3995554f7165C3F7ef257B94Ba716a98937A` |
 | `VerifierRegistry` | `0x1848fc7Aae16436e84C079dB6E2AC45cDd858A61` |
 
+- Verified with the full mint → approve → open → settle flow. See [the explorer](https://explore.testnet.tempo.xyz/address/0x47531A54aE6E1B94DdEA9140Ac8fa022b89d8561).
+
+### Robinhood Chain Testnet (chain ID 46630) and Giwa Sepolia (chain ID 91342)
+
+Both chains used deployer nonce 0, so they share the same deterministic addresses:
+
+| Contract | Address |
+| --- | --- |
+| `CalyxEscrow` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` |
+| Mock `tUSD` token | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
+| `VerifierRegistry` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
+
+- Robinhood explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8).
+- Giwa explorer: [escrow](https://sepolia-explorer.giwa.io/address/0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8).
+
+### Common configuration
+
 - Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
 - The mock token is allowlisted, has 6 decimals and an unrestricted test mint.
 - Protocol fee: 150 bps (1.5%).
-- Verified with the full mint → approve → open → settle flow. See [the explorer](https://explore.testnet.tempo.xyz/address/0x47531A54aE6E1B94DdEA9140Ac8fa022b89d8561).
+- Elysium Testnet (99801) is not deployed yet; it needs test HYPE in the deployer wallet.
 
 The web app uses these as verified defaults in `apps/web/src/lib/deployments.ts`. A matching `NEXT_PUBLIC_CALYX_*` variable still takes precedence, so a different deployment can override them without a code change.
 

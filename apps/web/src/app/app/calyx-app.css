@@ -1156,6 +1156,8 @@
 .cx-ticket-stub::after { bottom: -7px; }
 
 .cx-ticket-stub-mark {
+  display: grid;
+  place-items: center;
   font-family: 'DM Mono', monospace;
   font-size: 15px;
   font-weight: 500;

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CalyxMark } from '@/components/CalyxBrand';
 
 const slips = [
   {
@@ -32,7 +33,7 @@ export function LandingView() {
     <main className="market">
       <header className="m-nav">
         <Link href="/" className="brand m-brand">
-          <div className="mark">⌁</div>
+          <CalyxMark size={34} />
           <span>calyx</span>
         </Link>
         <nav className="m-nav-links">
