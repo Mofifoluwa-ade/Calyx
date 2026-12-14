@@ -204,7 +204,7 @@ export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
   42431: {
     escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_ESCROW) ?? deployed(42431, 'escrow'),
     token: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_TOKEN) ?? deployed(42431, 'token'),
-    tokenSymbol: 'tUSD',
+    tokenSymbol: 'OUSD',
     decimals: 6,
   },
   91342: {

@@ -272,7 +272,7 @@ export function OverviewView() {
             <div className="cx-stack">
               {contractsReady && address && (
                 <button type="button" className="cx-btn cx-btn-ghost cx-btn-block" onClick={() => void requestFaucet()} disabled={faucetLoading}>
-                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : `Get 1,000 ${symbol}`}
+                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : chainId === 42431 ? 'Fund test wallet' : `Get 1,000 ${symbol}`}
                 </button>
               )}
               {explorer && (

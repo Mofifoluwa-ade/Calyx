@@ -267,9 +267,15 @@ contract CalyxEscrow {
             abi.encodeWithSelector(ITIP20.transferWithMemo.selector, to, amount, memo)
         );
 
-        bool returnOk = data.length == 0;
-        if (data.length >= 32) {
-            returnOk = abi.decode(data, (bool));
+        bool returnOk = false;
+        if (success) {
+            if (data.length == 0) {
+                returnOk = true;
+            } else if (data.length >= 32) {
+                // Decode the first word as uint256. Decoding as bool would revert on
+                // custom error payloads returned by real TIP-20 predeploys.
+                returnOk = abi.decode(data, (uint256)) == 1;
+            }
         }
 
         uint256 afterMemoBalance = ITIP20(token).balanceOf(to);

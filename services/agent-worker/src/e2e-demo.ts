@@ -57,12 +57,15 @@ async function main() {
   const taskHash = keccak256(toHex('CALYX_TESTNET_E2E'));
   const memo = toHex('CALYX_TESTNET_VERIFIED');
 
-  // MockTIP20 is intentionally faucet-like and only deployed to testnets.
-  const mintHash = await walletClient.writeContract({
-    address: tokenAddress, abi: tokenAbi, functionName: '_mint',
-    args: [requester.address, maxDeposit], account: requester,
-  });
-  await publicClient.waitForTransactionReceipt({ hash: mintHash });
+  // MockTIP20 is faucet-like and can be minted. Real TIP-20 assets such as OUSD
+  // already exist in the requester's wallet, so set CALYX_SKIP_MINT=1 for them.
+  if (process.env.CALYX_SKIP_MINT !== '1') {
+    const mintHash = await walletClient.writeContract({
+      address: tokenAddress, abi: tokenAbi, functionName: '_mint',
+      args: [requester.address, maxDeposit], account: requester,
+    });
+    await publicClient.waitForTransactionReceipt({ hash: mintHash });
+  }
 
   const approveHash = await walletClient.writeContract({
     address: tokenAddress, abi: tokenAbi, functionName: 'approve',

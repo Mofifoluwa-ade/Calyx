@@ -297,7 +297,11 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     try {
       await requestTestTokensOnChain({ chainId });
       await refreshAll();
-      setNotice(`1,000 ${contracts?.tokenSymbol ?? 'test tokens'} requested from the testnet faucet.`);
+      setNotice(
+        chainId === 42431
+          ? 'Tempo test stablecoins (OUSD and gas tokens) requested from the faucet.'
+          : `1,000 ${contracts?.tokenSymbol ?? 'test tokens'} requested from the testnet faucet.`,
+      );
     } catch (error) {
       setActionError(walletErrorMessage(error));
     } finally {

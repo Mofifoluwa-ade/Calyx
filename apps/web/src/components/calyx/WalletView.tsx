@@ -96,7 +96,7 @@ export function WalletView() {
             <>
               {data?.contractsReady && (
                 <button type="button" className="cx-btn cx-btn-mint" onClick={() => void requestFaucet()} disabled={faucetLoading || needsNetworkSwitch}>
-                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : `Get 1,000 ${symbol}`}
+                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : chainId === 42431 ? 'Fund test wallet' : `Get 1,000 ${symbol}`}
                 </button>
               )}
               <button type="button" className="cx-btn cx-btn-ghost" onClick={() => void refresh()} disabled={loading}>

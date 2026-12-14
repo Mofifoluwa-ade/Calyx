@@ -6,6 +6,7 @@ import "../src/CalyxEscrow.sol";
 import "../src/VerifierRegistry.sol";
 import "./mocks/MockTIP20.sol";
 import "./mocks/LegacyTestToken.sol";
+import "./mocks/RevertDataToken.sol";
 
 contract CalyxEscrowTest is Test {
     CalyxEscrow public escrow;
@@ -195,6 +196,29 @@ contract CalyxEscrowTest is Test {
         assertEq(legacy.balanceOf(worker), amount - fee);
         assertEq(legacy.balanceOf(feeRecipient), fee);
         assertEq(legacy.balanceOf(address(escrow)), 0);
+    }
+
+    function test_FallsBackWhenMemoRevertsWithData() public {
+        RevertDataToken revertingToken = new RevertDataToken();
+        revertingToken.mint(requester, 1000 * 10**6);
+        vm.prank(requester);
+        revertingToken.approve(address(escrow), type(uint256).max);
+
+        escrow.setSupportedToken(address(revertingToken), true);
+        vm.prank(requester);
+        escrow.openSession(SESSION_ID, worker, address(revertingToken), 100 * 10**6, 3600, keccak256("REVERT_DATA_TASK"));
+
+        bytes memory memo = "VERIFIED";
+        uint256 amount = 60 * 10**6;
+        bytes32 digest = escrow.getVoucherHash(SESSION_ID, amount, memo);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(requesterPrivateKey, digest);
+        escrow.settleSession(SESSION_ID, amount, abi.encodePacked(r, s, v), memo);
+
+        uint256 fee = (amount * 150) / 10000;
+        assertEq(revertingToken.balanceOf(worker), amount - fee);
+        assertEq(revertingToken.balanceOf(feeRecipient), fee);
+        assertEq(revertingToken.balanceOf(requester), 1000 * 10**6 - amount);
+        assertEq(revertingToken.balanceOf(address(escrow)), 0);
     }
 
     function test_RefundExpiredSession() public {

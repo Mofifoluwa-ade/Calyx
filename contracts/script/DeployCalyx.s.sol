@@ -20,18 +20,27 @@ contract DeployCalyx is Script {
         require(feeRecipient != address(0), "Invalid fee recipient");
 
         address deployer = vm.addr(deployerPrivateKey);
+        address existingToken = vm.envOr("CALYX_EXISTING_TOKEN", address(0));
+        require(existingToken == address(0) || existingToken.code.length > 0, "Invalid existing token");
         console.log("Deploying Calyx to testnet chain:", chainId);
         console.log("Deployer:", deployer);
 
         vm.startBroadcast(deployerPrivateKey);
-        MockTIP20 token = new MockTIP20();
+        address tokenAddress;
+        if (existingToken == address(0)) {
+            MockTIP20 token = new MockTIP20();
+            tokenAddress = address(token);
+            console.log("MockTIP20:", tokenAddress);
+        } else {
+            tokenAddress = existingToken;
+            console.log("Existing token:", tokenAddress);
+        }
         CalyxEscrow escrow = new CalyxEscrow(feeRecipient);
-        escrow.setSupportedToken(address(token), true);
+        escrow.setSupportedToken(tokenAddress, true);
         VerifierRegistry registry = new VerifierRegistry();
         registry.registerVerifier("capability:code-fix-runner/v1", "https://verifier.calyx.xyz");
         vm.stopBroadcast();
 
-        console.log("MockTIP20:", address(token));
         console.log("CalyxEscrow:", address(escrow));
         console.log("VerifierRegistry:", address(registry));
     }
