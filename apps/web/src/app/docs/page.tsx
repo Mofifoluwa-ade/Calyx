@@ -4,6 +4,7 @@ import { ArrowUpRight, BookOpen, Github, ShieldCheck } from 'lucide-react';
 import { CalyxMark } from '@/components/CalyxBrand';
 import { CodeBlock, CopyInline } from '@/components/DocsCopy';
 import { SiteFooter } from '@/components/SiteFooter';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import './docs.css';
 
 export const metadata: Metadata = {
@@ -63,9 +64,12 @@ export default function DocsPage() {
           <a href="#api">API</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <Link href="/app" className="dc-nav-cta">
-          Open app <ArrowUpRight size={13} />
-        </Link>
+        <div className="dc-nav-right">
+          <ThemeToggle />
+          <Link href="/app" className="dc-nav-cta">
+            Open app <ArrowUpRight size={13} />
+          </Link>
+        </div>
       </header>
 
       <div className="dc-wrap">

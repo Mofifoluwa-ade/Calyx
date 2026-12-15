@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CalyxMark } from '@/components/CalyxBrand';
 import { SiteFooter } from '@/components/SiteFooter';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 const slips = [
   {
@@ -45,9 +46,12 @@ export function LandingView() {
           <Link href="/app/work">Work</Link>
           <Link href="/app/wallet">Wallet</Link>
         </nav>
-        <Link href="/app" className="btn-land small">
-          Open app
-        </Link>
+        <div className="m-nav-right">
+          <ThemeToggle />
+          <Link href="/app" className="btn-land small">
+            Open app
+          </Link>
+        </div>
       </header>
 
       <section className="market-hero">
@@ -169,7 +173,7 @@ export function LandingView() {
               className="ring"
               style={{
                 background:
-                  'conic-gradient(#178352 0 30%, #d7e8dc 30% 100%)',
+                  'conic-gradient(var(--green) 0 30%, var(--line) 30% 100%)',
               }}
             >
               <div className="ring-hole">

@@ -929,3 +929,119 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   Dark mode
+   ========================================================================== */
+
+html[data-theme="dark"] .dc-root {
+  --dc-paper: #081713;
+  --dc-card: #10251e;
+  --dc-ink: #eef5ee;
+  --dc-muted: #9db3a6;
+  --dc-faint: #7b9587;
+  --dc-line: #244137;
+  --dc-deep: #0f2c26;
+  --dc-deep-2: #1a4a40;
+  --dc-mint: #b7efc8;
+  --dc-green: #86e0a8;
+  --dc-blue: #1b3048;
+  --dc-blue-ink: #a9c7f5;
+  --dc-rust: #f0a08b;
+  --dc-amber: #3a3320;
+  --dc-amber-ink: #f0d68a;
+  --dc-shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.25);
+  background:
+    radial-gradient(920px 520px at 78% -10%, rgba(183, 239, 200, 0.11), transparent 64%),
+    radial-gradient(700px 420px at 4% 104%, rgba(247, 198, 183, 0.07), transparent 60%),
+    var(--dc-paper);
+}
+
+html[data-theme="dark"] .dc-nav {
+  background: rgba(10, 27, 22, 0.88);
+  border-color: var(--dc-line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+}
+html[data-theme="dark"] .dc-nav-links a { color: #b7cdc2; }
+html[data-theme="dark"] .dc-nav-links a:hover { background: rgba(183, 239, 200, 0.1); color: #f4fff8; }
+html[data-theme="dark"] .dc-brand small { border-color: var(--dc-line); color: var(--dc-muted); }
+html[data-theme="dark"] .dc-btn-ghost { border-color: var(--dc-line); background: var(--dc-card); color: #d7e8de; }
+html[data-theme="dark"] .dc-btn-ghost:hover { border-color: #3f6b59; background: #122a23; }
+
+html[data-theme="dark"] .dc-hero-lead,
+html[data-theme="dark"] .dc-lead,
+html[data-theme="dark"] .dc-prose p { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-kicker { background: rgba(183, 239, 200, 0.12); color: #b7efc8; }
+
+html[data-theme="dark"] .dc-toc a { color: #a9c2b6; }
+html[data-theme="dark"] .dc-toc a:hover { background: rgba(183, 239, 200, 0.08); color: #f4fff8; }
+html[data-theme="dark"] .dc-toc a span { color: var(--dc-faint); }
+html[data-theme="dark"] .dc-toc-card strong { color: var(--dc-ink); }
+html[data-theme="dark"] .dc-toc-card p { color: var(--dc-muted); }
+
+html[data-theme="dark"] .dc-prose code,
+html[data-theme="dark"] .dc-inline-code {
+  background: #17332b;
+  color: #b7efc8;
+}
+
+html[data-theme="dark"] .dc-card-num { background: #143326; color: #86e0a8; }
+html[data-theme="dark"] .dc-card p { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-step p { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-step-tag { background: #122a23; color: var(--dc-muted); }
+
+html[data-theme="dark"] .dc-callout {
+  border-color: #3b3626;
+  background: #1d2218;
+  color: #d6cfae;
+}
+html[data-theme="dark"] .dc-callout.mint {
+  border-color: #274b3a;
+  background: #102a20;
+  color: #a9d9b9;
+}
+
+html[data-theme="dark"] .dc-table td { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-table code { color: #b7efc8; }
+html[data-theme="dark"] .dc-net dl div { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-net dd { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-net-note { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-net-note code,
+html[data-theme="dark"] .dc-net dd code { color: #b7efc8; }
+html[data-theme="dark"] .dc-status-pill { background: #143326; color: #9fe6b8; }
+html[data-theme="dark"] .dc-status-pill.soon { background: #3a3320; color: #f0d68a; }
+
+html[data-theme="dark"] .dc-copy-inline {
+  border-color: #315247;
+  background: #122a23;
+  color: #b7efc8;
+}
+html[data-theme="dark"] .dc-copy-inline:hover {
+  border-color: #4a7a66;
+  background: #17342b;
+}
+html[data-theme="dark"] .dc-copy-inline code { color: #b7efc8; }
+html[data-theme="dark"] .dc-copy-inline svg { color: #8fb3a4; }
+
+html[data-theme="dark"] .dc-faq-body { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-list li { color: var(--dc-muted); }
+html[data-theme="dark"] .dc-list li::before { background: #143326; color: #86e0a8; }
+html[data-theme="dark"] .dc-list.warn li::before { background: #3a3320; color: #f0d68a; }
+
+html[data-theme="dark"] .dc-code {
+  border: 1px solid #1e3b32;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme="dark"] .dc-btn-primary,
+html[data-theme="dark"] .dc-nav-cta { background: var(--dc-mint); color: #12352e; box-shadow: none; }
+html[data-theme="dark"] .dc-btn-primary:hover,
+html[data-theme="dark"] .dc-nav-cta:hover { background: #cdf7d9; }
+
+@media (max-width: 1000px) {
+  html[data-theme="dark"] .dc-toc {
+    border-color: var(--dc-line);
+    background: rgba(10, 27, 22, 0.7);
+  }
+}
+html[data-theme="dark"] .dc-net-note a { color: var(--dc-green); font-weight: 700; }

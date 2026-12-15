@@ -4,6 +4,7 @@ import { ArrowUpRight, Download, Github } from 'lucide-react';
 import { CalyxMark } from '@/components/CalyxBrand';
 import { BrandSwatch, type BrandSwatchColor } from '@/components/BrandSwatch';
 import { SiteFooter } from '@/components/SiteFooter';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import './brand.css';
 
 export const metadata: Metadata = {
@@ -142,9 +143,12 @@ export default function BrandPage() {
           <a href="#interface">Interface</a>
           <a href="#assets">Assets</a>
         </nav>
-        <Link href="/app" className="br-nav-cta">
-          Open app <ArrowUpRight size={13} />
-        </Link>
+        <div className="br-nav-right">
+          <ThemeToggle />
+          <Link href="/app" className="br-nav-cta">
+            Open app <ArrowUpRight size={13} />
+          </Link>
+        </div>
       </header>
 
       <div className="br-wrap">

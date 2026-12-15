@@ -130,7 +130,7 @@ export function NewSessionView() {
     return (
       <main className="cx-page">
         <div className="cx-success-ticket">
-          <span className="cx-empty-mark" style={{ background: '#d9f2df', color: 'var(--cx-green)' }}>
+          <span className="cx-empty-mark" style={{ background: 'var(--cx-mint-soft)', color: 'var(--cx-green)' }}>
             <CircleCheck size={20} />
           </span>
           <h2>{result.title} is locked.</h2>

@@ -28,3 +28,7 @@ button:disabled,
     transition-duration: 0.01ms !important;
   }
 }
+
+html[data-theme="dark"] :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline-color: #8fe3ae;
+}
