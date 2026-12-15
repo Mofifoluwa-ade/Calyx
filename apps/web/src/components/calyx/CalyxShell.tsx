@@ -227,6 +227,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
           <footer className="cx-footer">
             <span>Calyx coordinates work budgets through testnet escrow sessions.</span>
             <span style={{ display: 'inline-flex', gap: 14 }}>
+              <Link href="/brand">Brand</Link>
               <Link href="/app/settings">Settings</Link>
               <a href="https://calyx-inky.vercel.app/llms.txt" target="_blank" rel="noreferrer">
                 Agent feed <ArrowUpRight size={11} style={{ verticalAlign: '-1px' }} />

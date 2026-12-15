@@ -25,6 +25,11 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // Brand guidelines is a standalone editorial page with its own frame.
+  if (pathname === '/brand') {
+    return <>{children}</>;
+  }
+
   return (
     <>
       <div className="shell">{children}</div>

@@ -29,6 +29,7 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 - New session: https://calyx-inky.vercel.app/app/new
 - Wallet: https://calyx-inky.vercel.app/app/wallet
 - Settings: https://calyx-inky.vercel.app/app/settings
+- Brand guidelines: https://calyx-inky.vercel.app/brand
 - Repository: https://github.com/Mofifoluwa-ade/Calyx
 
 ## Live testnet deployment
