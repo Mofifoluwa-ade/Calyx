@@ -11,84 +11,87 @@ Calyx is configured for testnets only. The supported chain IDs are:
 
 ## Live deployment
 
+### Audit-fixed redeployment (2026-12-15)
+
+All four testnets now run the audit-fixed stack from PR #18 (H1–H4, M1–M6, plus L1/L3/L4/L5). The previous contracts remain on-chain with their historical sessions, but the app, SDK and docs point at these new addresses.
+
 ### Tempo Moderato (chain ID 42431)
 
-Tempo uses the official testnet **OUSD** stablecoin (`0x20c0000000000000000000006a37DA5C996874BE`), funded by the Tempo faucet (`tempo_fundAddress`). No mock token is deployed on Tempo.
+Tempo uses the official testnet **OUSD** stablecoin (`0x20c0000000000000000000006a37DA5C996874BE`), funded by the Tempo faucet (`tempo_fundAddress`). No mock token is deployed on Tempo. OUSD's `transferWithMemo` reverts with custom error data on this predeploy, so OUSD is allowlisted with `memoSupport = false` and settles with standard `transfer`.
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
-| OUSD token (TIP-20) | `0x20c0000000000000000000006a37DA5C996874BE` |
-| `VerifierRegistry` | `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB` |
+| `CalyxEscrow` | `0x5F0F85041e2822583A12285570e84B698Fd13509` |
+| OUSD token (TIP-20, memo disabled) | `0x20c0000000000000000000006a37DA5C996874BE` |
+| `VerifierRegistry` | `0x606a905BDce497cFa7500BA79b505032Fe9956Fb` |
 
-- Verified with the full approve → open → settle flow using OUSD. See [the explorer](https://explore.testnet.tempo.xyz/address/0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0).
+- Verified on-chain with an EIP-712 approve → open → settle flow using OUSD.
 
-### Robinhood Chain Testnet (chain ID 46630) and Giwa Sepolia (chain ID 91342)
-
-Both chains used the same deployer nonce, so they share deterministic addresses:
+### Robinhood Chain Testnet (chain ID 46630)
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD` |
-| USDG (Robinhood session token, allowlisted) | `0x7E955252E15c84f5768B83c41a71F9eba181802F` |
-| Mock `tUSD` token (Giwa; legacy Robinhood sessions) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
-| `VerifierRegistry` | `0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52` |
+| `CalyxEscrow` | `0x25D210AC73F25D23238e7eb41970d60A8BFf5fa5` |
+| USDG (session token, allowlisted, memo disabled) | `0x7E955252E15c84f5768B83c41a71F9eba181802F` |
+| Mock `tUSD` (legacy token, allowlisted with TIP-20 memo) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
+| `VerifierRegistry` | `0x3A4Dd0AC64ae7F7fF1139C86Cb6E861cFcA06cbC` |
 
-- **Robinhood** sessions use the canonical testnet **USDG** token (6 decimals), which is allowlisted on the escrow alongside legacy mock tUSD. USDG can be claimed from the Paxos faucet where available; testnet ETH for gas comes from the official Robinhood faucet.
-- **Giwa** sessions use the test-only mock tUSD token with the in-app faucet.
-- Robinhood explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD).
-- Giwa explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD).
+- Robinhood sessions use canonical testnet **USDG** (6 decimals); legacy mock tUSD is also allowlisted. USDG can be claimed from the Paxos faucet where available; testnet ETH for gas comes from the official Robinhood faucet.
+- Verified on-chain with an EIP-712 approve → open → settle flow using the allowlisted legacy mock tUSD.
+- Explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x25D210AC73F25D23238e7eb41970d60A8BFf5fa5).
+
+### Giwa Sepolia (chain ID 91342)
+
+| Contract | Address |
+| --- | --- |
+| `CalyxEscrow` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` |
+| Mock `tUSD` (test-only, allowlisted with TIP-20 memo) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
+| `VerifierRegistry` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
+
+- Giwa sessions use the test-only mock tUSD token with the in-app faucet (unrestricted test mint). Memo support is enabled for this token.
+- Verified on-chain with an EIP-712 approve → open → settle flow using mock tUSD.
+- Explorer: [escrow](https://sepolia-explorer.giwa.io/address/0xc013F269b365E6C41C66E0f25Ad5d9F32C588638).
 
 ### Elysium Testnet (chain ID 99801)
 
-Deployed from deployer nonce 0:
-
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` |
-| USDC (bridged, session token) | `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` |
-| Mock `tUSD` token (legacy, allowlisted) | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
-| `VerifierRegistry` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
+| `CalyxEscrow` | `0xa458f8c1E315895f66Dd650047681cA5e66f4251` |
+| USDC (bridged, session token, allowlisted, memo disabled) | `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` |
+| Mock `tUSD` (legacy token, allowlisted with TIP-20 memo) | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
+| `VerifierRegistry` | `0x165EA84875a3461Ceec5Caae1Fb38979cEDE6b01` |
 
-- Verified with the full approve → open → settle flow on Elysium using mock tUSD; canonical USDC was allowlisted and the app now targets USDC for Elysium sessions.
 - HYPE is the native gas token (bridged from HyperEVM testnet 998).
-- Elysium sessions use canonical bridged testnet USDC (6 decimals); mock tUSD remains allowlisted for legacy test sessions.
+- Sessions use canonical bridged testnet USDC (6 decimals); legacy mock tUSD is also allowlisted.
+- Verified on-chain with an EIP-712 approve → open → settle flow using USDC.
+- Explorer: [escrow](https://elysium.kinetiq.xyz/testnet-explorer/address/0xa458f8c1E315895f66Dd650047681cA5e66f4251).
 
 ### Common configuration
 
 - Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
-- The mock token is allowlisted, has 6 decimals and an unrestricted test mint.
 - Protocol fee: 150 bps (1.5%).
-- All four configured testnets now have live deployments.
-
-The web app uses these as verified defaults in `apps/web/src/lib/deployments.ts`. A matching `NEXT_PUBLIC_CALYX_*` variable still takes precedence, so a different deployment can override them without a code change.
+- Each deploy script run registers the deployer as a verifier and activates it on the new `VerifierRegistry`. New verifiers in the audit-fixed registry start inactive until owner approval.
+- Each new `CalyxEscrow` starts with fresh session state; historical sessions remain on the previous contracts.
+- The web app uses these as verified defaults in `apps/web/src/lib/deployments.ts`. A matching `NEXT_PUBLIC_CALYX_*` variable still takes precedence, so update any dashboard env vars that point at the old addresses.
 
 ### Tempo deployment gas
 
-Tempo Moderato charges substantially more for contract code deposit than a standard EVM estimate assumes. A normal `forge script --broadcast` run fails with `out of gas` during creation. Deploy with a raised estimate:
-
-```sh
-forge script script/DeployCalyx.s.sol:DeployCalyx \
-  --rpc-url tempo_testnet \
-  --broadcast \
-  --gas-estimate-multiplier 1500 \
-  --slow
-```
-
-The node caps a single transaction at 30,000,000 gas. A 1500% multiplier stays under that cap and completes the three-contract deployment.
-
-To redeploy Tempo against an existing token such as OUSD instead of deploying a new MockTIP20, set `CALYX_EXISTING_TOKEN`:
+Tempo Moderato charges substantially more for contract code deposit than a standard EVM estimate assumes. A normal `forge script --broadcast` run fails with `out of gas` during creation. The audit-fixed escrow is larger, so use a 1000% multiplier to stay under the node's 30,000,000 single-transaction cap:
 
 ```sh
 CALYX_EXISTING_TOKEN=0x20c0000000000000000000006a37DA5C996874BE \
 forge script script/DeployCalyx.s.sol:DeployCalyx \
   --rpc-url tempo_testnet \
   --broadcast \
-  --gas-estimate-multiplier 1500 \
+  --gas-estimate-multiplier 1000 \
   --slow
 ```
 
 The deploy script rejects every other chain ID, including local Anvil and mainnets. It requires `PRIVATE_KEY` and `CALYX_FEE_RECIPIENT`; it has no development-key fallback.
+
+### Existing-token memo flags
+
+When `CALYX_EXISTING_TOKEN` is set, the script allowlists it with `memoSupport = false` unless `CALYX_TOKEN_MEMO_SUPPORT=true` is explicitly set. Only set the memo flag for a token whose `transferWithMemo` actually succeeds; memo-flagged tokens get exactly one `transferWithMemo` attempt and no plain-transfer retry (audit H4).
 
 ## Build and test
 

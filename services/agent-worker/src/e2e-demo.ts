@@ -1,8 +1,6 @@
 import {
   createPublicClient,
   createWalletClient,
-  encodePacked,
-  hashMessage,
   http,
   keccak256,
   parseUnits,
@@ -48,11 +46,11 @@ async function main() {
   ] as const;
   const escrowAbi = [
     { type: 'function', name: 'openSession', stateMutability: 'nonpayable', inputs: [{ name: 'sessionId', type: 'bytes32' }, { name: 'worker', type: 'address' }, { name: 'token', type: 'address' }, { name: 'maxDeposit', type: 'uint256' }, { name: 'durationSeconds', type: 'uint64' }, { name: 'taskHash', type: 'bytes32' }], outputs: [{ type: 'bytes32' }] },
-    { type: 'function', name: 'settleSession', stateMutability: 'nonpayable', inputs: [{ name: 'sessionId', type: 'bytes32' }, { name: 'totalCumulativeAmount', type: 'uint256' }, { name: 'signature', type: 'bytes' }, { name: 'tip20Memo', type: 'bytes' }], outputs: [] },
+    { type: 'function', name: 'settleSession', stateMutability: 'nonpayable', inputs: [{ name: 'sessionId', type: 'bytes32' }, { name: 'totalCumulativeAmount', type: 'uint256' }, { name: 'isFinal', type: 'bool' }, { name: 'signature', type: 'bytes' }, { name: 'tip20Memo', type: 'bytes' }], outputs: [] },
   ] as const;
 
-  const maxDeposit = parseUnits('10', 6);
-  const cumulativeAmount = parseUnits('6', 6);
+  const maxDeposit = parseUnits(process.env.CALYX_TEST_BUDGET ?? '10', 6);
+  const cumulativeAmount = parseUnits(process.env.CALYX_TEST_CUMULATIVE ?? '6', 6);
   const sessionId = keccak256(toHex(`CALYX_TESTNET_SESSION_${Date.now()}`));
   const taskHash = keccak256(toHex('CALYX_TESTNET_E2E'));
   const memo = toHex('CALYX_TESTNET_VERIFIED');
@@ -79,17 +77,29 @@ async function main() {
   });
   await publicClient.waitForTransactionReceipt({ hash: openHash });
 
-  const innerHash = keccak256(encodePacked(
-    ['bytes32', 'uint256', 'bytes32', 'address', 'uint256'],
-    [sessionId, cumulativeAmount, keccak256(memo), escrowAddress, BigInt(chainId)],
-  ));
-  // viem's hashMessage applies the same "\x19Ethereum Signed Message:\n32" prefix as the escrow.
-  const voucherHash = hashMessage({ raw: innerHash });
-  const signature = await requester.sign({ hash: voucherHash });
+  // EIP-712 voucher bound to worker + generation (fresh sessionId => generation 0), final.
+  const signature = await requester.signTypedData({
+    domain: { name: 'CalyxEscrow', version: '1', chainId, verifyingContract: escrowAddress },
+    types: {
+      Voucher: [
+        { name: 'sessionId', type: 'bytes32' },
+        { name: 'generation', type: 'uint32' },
+        { name: 'worker', type: 'address' },
+        { name: 'cumulativeAmount', type: 'uint256' },
+        { name: 'isFinal', type: 'bool' },
+        { name: 'memoHash', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'Voucher',
+    message: {
+      sessionId, generation: 0, worker: workerAddress,
+      cumulativeAmount, isFinal: true, memoHash: keccak256(memo),
+    },
+  });
 
   const settleHash = await walletClient.writeContract({
     address: escrowAddress, abi: escrowAbi, functionName: 'settleSession',
-    args: [sessionId, cumulativeAmount, signature, memo], account: requester,
+    args: [sessionId, cumulativeAmount, true, signature, memo], account: requester,
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash: settleHash });
 

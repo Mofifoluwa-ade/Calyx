@@ -754,6 +754,36 @@ html[data-theme="dark"] .adm-btn-primary:hover:not(:disabled) {
   cursor: not-allowed;
 }
 
+.adm-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--adm-muted);
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.adm-inline-check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--adm-green);
+  cursor: pointer;
+}
+
+.adm-inline-check input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.adm-custom-memo {
+  align-self: flex-start;
+  padding: 2px 0;
+}
+
 /* Tables ------------------------------------------------------------------ */
 
 .adm-table-wrap {
@@ -770,7 +800,7 @@ html[data-theme="dark"] .adm-btn-primary:hover:not(:disabled) {
 }
 
 .adm-token-table {
-  min-width: 520px;
+  min-width: 640px;
 }
 
 .adm-table th {

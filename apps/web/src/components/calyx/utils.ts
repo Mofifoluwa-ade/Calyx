@@ -102,10 +102,11 @@ export function sessionAction(
     };
   }
   if (session.state === 'expired') {
+    if (!session.refund.available) return null;
     return {
       kind: 'refund',
       label: 'Refund the budget',
-      note: 'The session expired before settlement. This returns the locked budget to the requester.',
+      note: 'The session expired and the settlement grace period passed. This returns the unclaimed budget to the requester.',
     };
   }
   if (session.state === 'claimed' && worker) {
@@ -127,7 +128,11 @@ export function actionHint(session: MarketSessionJson, address?: string | null) 
     if (role === 'worker') return 'You are the worker. The requester settles the budget.';
     return 'A worker has claimed this session.';
   }
-  if (session.state === 'expired') return 'Expired sessions can be refunded to the requester.';
+  if (session.state === 'expired') {
+    return session.refund.available
+      ? 'Expired sessions can be refunded to the requester.'
+      : 'This session expired. Refunds open after the 3-day settlement grace period.';
+  }
   if (session.state === 'settled') return 'The budget was settled to the worker.';
   if (session.state === 'refunded') return 'The locked budget was returned to the requester.';
   return 'This session is not open.';

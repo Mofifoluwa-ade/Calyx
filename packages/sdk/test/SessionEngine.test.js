@@ -4,7 +4,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { toHex } from 'viem';
 import { SessionEngine } from '../dist/SessionEngine.js';
 
-test('SessionEngine: EIP-191 Voucher signature generation & off-chain ecrecover verification', async () => {
+test('SessionEngine: EIP-712 Voucher signature generation & off-chain ecrecover verification', async () => {
   const privateKey = generatePrivateKey();
   const requesterAccount = privateKeyToAccount(privateKey);
   const escrowAddress = '0x1111111111111111111111111111111111111111';
@@ -14,15 +14,17 @@ test('SessionEngine: EIP-191 Voucher signature generation & off-chain ecrecover 
   const tip20Memo = toHex('CALYX_TESTNET_VERIFIED');
 
   // 1. Requester signs voucher off-chain
-  const voucher = await SessionEngine.signVoucher(
-    requesterAccount,
+  const voucher = await SessionEngine.signVoucher(requesterAccount, {
     sessionId,
+    generation: 0,
+    worker: '0x3333333333333333333333333333333333333333',
     cumulativeAmount,
+    isFinal: true,
     escrowAddress,
     chainId,
-    1,
+    sequenceNumber: 1,
     tip20Memo
-  );
+  });
 
   assert.strictEqual(voucher.sessionId, sessionId);
   assert.strictEqual(voucher.cumulativeAmount, cumulativeAmount);
@@ -34,8 +36,7 @@ test('SessionEngine: EIP-191 Voucher signature generation & off-chain ecrecover 
     voucher,
     escrowAddress,
     chainId,
-    requesterAccount.address,
-    tip20Memo
+    requesterAccount.address
   );
 
   assert.strictEqual(isValid, true, 'Voucher signature should verify against requester address');
@@ -45,8 +46,7 @@ test('SessionEngine: EIP-191 Voucher signature generation & off-chain ecrecover 
     voucher,
     escrowAddress,
     chainId,
-    '0x2222222222222222222222222222222222222222',
-    tip20Memo
+    '0x2222222222222222222222222222222222222222'
   );
 
   assert.strictEqual(isInvalidSigner, false, 'Should reject invalid expected requester address');

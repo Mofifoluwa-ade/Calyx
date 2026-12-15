@@ -30,11 +30,11 @@ Calyx splits the difference. The full **maximum budget is locked on-chain** so t
 
 | Step | Who | What happens |
 | --- | --- | --- |
-| **1. Reserve budget** | Requester | Opens a session with a budget, token, expiry, task hash and optional worker. The token is approved and the max budget is pulled into escrow. |
-| **2. Claim** | Worker | An unassigned open session can be claimed by a worker wallet. The requester cannot claim their own session. |
-| **3. Work & sign vouchers** | Requester | The requester signs cumulative payment vouchers off-chain. Each voucher binds `sessionId`, `cumulativeAmount`, the memo hash, the escrow address and the chain ID. No gas is spent per update. |
-| **4. Settle** | Requester | The contract verifies the requester signature, pays the worker the cumulative amount minus the protocol fee, sends the fee to the fee recipient, and refunds the remaining budget to the requester. |
-| **5. Expire & refund** | Anyone / requester | If a session passes its expiry while still open, the locked budget can be refunded to the requester. |
+| **1. Reserve budget** | Requester | Opens a session with a budget, token, expiry, task hash and optional worker. The escrow snapshots the fee recipient, pulls the budget in and verifies the deposit arrived in full. |
+| **2. Claim** | Worker | An unassigned open session can be claimed before expiry. The worker can `releaseClaim`; the requester can `cancelSession` before claim or `resetStaleClaim` after 7 days with no settlement. |
+| **3. Work & sign vouchers** | Requester | The requester signs cumulative **EIP-712** vouchers off-chain, bound to the session, generation, worker, cumulative amount, final flag and memo hash. No gas is spent per update. |
+| **4. Settle** | Requester | The contract verifies the voucher (EOA or EIP-1271 smart account), pays only the delta above what was already claimed, takes the fee on that delta, and closes/refunds the remainder only when the voucher is marked final or reaches the full budget. Failed payout legs credit pull-payment `claimable` balances instead of reverting the whole settlement. |
+| **5. Expire & refund** | Anyone | Settlement remains open for a 3-day grace window after expiry. After that, the unclaimed remainder can be refunded to the requester. |
 
 The worker is paid in the session's own stablecoin. On chains whose token supports TIP-20 memos, settlement uses `transferWithMemo` so the payment carries its release memo on-chain; otherwise it falls back safely to a standard transfer.
 
@@ -44,7 +44,9 @@ The worker is paid in the session's own stablecoin. On chains whose token suppor
 - **Fee ceiling:** owner can set the fee up to 1,000 bps (10%).
 - **Fee recipient:** configurable by the contract owner.
 - **Unused budget:** always returned to the requester at settlement.
-- **Fee snapshot:** each session stores the fee rate active when it was opened, so later fee changes do not retroactively alter open sessions.
+- **Snapshots:** each session stores the fee rate and fee recipient active when it was opened, so later changes do not retroactively alter open sessions.
+- **Pull-payment fallback:** if a payout leg fails, the amount becomes claimable by the recipient and can be withdrawn with `withdrawClaimable` / `withdrawClaimableTo`.
+- **Session reuse:** after a terminal state the same `sessionId` can be reused; the generation counter increments and is bound into vouchers so old signatures cannot replay.
 
 ## Live testnets
 
@@ -52,14 +54,16 @@ Every configured network has the same escrow stack deployed and verified. Sessio
 
 | Network | Chain ID | Gas token | Session token | Escrow | Verifier registry |
 | --- | ---: | --- | --- | --- | --- |
-| **Tempo Moderato** | 42431 | USD (faucet-funded) | OUSD `0x20c0000000000000000000006a37DA5C996874BE` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` | `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB` |
-| **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD` | `0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52` |
-| **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD` | `0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52` |
-| **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
+| **Tempo Moderato** | 42431 | USD (faucet-funded) | OUSD `0x20c0000000000000000000006a37DA5C996874BE` | `0x5F0F85041e2822583A12285570e84B698Fd13509` | `0x606a905BDce497cFa7500BA79b505032Fe9956Fb` |
+| **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x25D210AC73F25D23238e7eb41970d60A8BFf5fa5` | `0x3A4Dd0AC64ae7F7fF1139C86Cb6E861cFcA06cbC` |
+| **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
+| **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0xa458f8c1E315895f66Dd650047681cA5e66f4251` | `0x165EA84875a3461Ceec5Caae1Fb38979cEDE6b01` |
 
-- **Tempo** uses official testnet OUSD and Tempo's `tempo_fundAddress` faucet, which also funds test gas.
-- **Robinhood** uses canonical testnet USDG; legacy mock tUSD remains allowlisted for older sessions.
-- **Giwa** and **Elysium** use the test-only mock tUSD faucet token for in-app sessions; Elysium also allowlists canonical bridged testnet USDC and uses it for new sessions.
+- **Tempo** uses official testnet OUSD and Tempo's `tempo_fundAddress` faucet, which also funds test gas. OUSD's memo entry point reverts on the predeploy, so it is allowlisted as plain transfer (`memoSupport = false`).
+- **Robinhood** uses canonical testnet USDG with plain transfer; legacy mock tUSD is also allowlisted with TIP-20 memo support.
+- **Giwa** uses the test-only mock tUSD faucet token with TIP-20 memo support.
+- **Elysium** uses canonical bridged testnet USDC (plain transfer); legacy mock tUSD is also allowlisted with TIP-20 memo support.
+- **Per-token memo flag:** memo support is set explicitly by the owner at allowlist time (`setSupportedToken(token, supported, memoSupport)`). Memo-flagged tokens get exactly one `transferWithMemo` attempt and never a plain-transfer retry (audit H4).
 - **Owner and fee recipient:** `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
 - Full deployment notes, faucet guidance and verification details live in [`contracts/DEPLOYMENT.md`](contracts/DEPLOYMENT.md).
 
@@ -106,36 +110,26 @@ A custom "Void route" ticket page that keeps lost links inside the Calyx world a
 
 ## What is actually on-chain
 
-**`CalyxEscrow`** is a non-upgradeable Solidity contract:
+**`CalyxEscrow`** is a non-upgradeable Solidity contract hardened by the 2026-12-15 self-audit:
 
-- Holds one session per `bytes32 sessionId` with requester, worker, token, max deposit, claimed amount, expiry, state, task hash and fee snapshot.
-- Pulls stablecoins into escrow on `openSession`.
-- Lets a worker `claimSession`.
-- Verifies cumulative requester vouchers in `settleSession`, then pays worker, fee recipient and requester refund atomically.
-- Allows `refundExpiredSession` after expiry.
-- Uses a reentrancy guard and checks actual before/after token balances around memo transfers so a failed memo path cannot pay twice.
-- Exposes owner controls for token allowlist, fee recipient and protocol fee (capped at 10%).
+- Holds one session per `bytes32 sessionId` with requester, worker, token, max deposit, claimed amount, expiry, state, task hash, snapshotted fee rate and fee recipient, generation and claim time.
+- `openSession` verifies the escrow balance increased by exactly the deposit (rejects fee-on-transfer/short deliveries), snapshots fee recipient, and supports reusing a terminal `sessionId` with an incremented generation.
+- Workers claim before expiry; `releaseClaim` gives up a claim; `cancelSession` refunds before claim; `resetStaleClaim` clears a claim after 7 days with no settlement.
+- `settleSession` verifies an **EIP-712** cumulative voucher bound to `(sessionId, generation, worker, cumulativeAmount, isFinal, memoHash)`, pays only the new delta, takes the fee on that delta, closes/refunds only when final or full, and uses EIP-1271 for smart-account requesters.
+- Settlement is allowed until expiry + `SETTLEMENT_GRACE` (3 days); `refundExpiredSession` returns the unclaimed remainder after that window.
+- Failed payout legs credit `claimable[token][account]`, collected via `withdrawClaimable` / `withdrawClaimableTo` instead of blocking other legs.
+- Token memo support is an explicit owner-set flag (`tokenMemoSupport`); memo-flagged tokens get exactly one `transferWithMemo` attempt and no plain-transfer retry.
+- Owner controls are two-step (`transferOwnership` / `acceptOwnership`): token allowlist + memo flag, fee recipient and protocol fee (capped at 10%).
 
-**`VerifierRegistry`** tracks verification nodes, their capability URI, endpoint, active status and completed verification count. Verifiers can self-register and record verification results; the owner can pause or reactivate them.
+**`VerifierRegistry`** tracks verification nodes, their capability URI, endpoint, active status and completed verification count. New verifiers start inactive until the owner activates them, re-registering preserves status/counters/registration time, and only active verifiers can record self-reported verification events. Ownership transfer is two-step here too.
 
-The voucher digest is:
+The voucher digest is EIP-712 typed data with domain `name = "CalyxEscrow"`, `version = "1"`, the escrow address and chain ID:
 
 ```text
-keccak256(
-  "\x19Ethereum Signed Message:\n32",
-  keccak256(
-    abi.encodePacked(
-      sessionId,
-      cumulativeAmount,
-      keccak256(tip20Memo),
-      escrowAddress,
-      chainId
-    )
-  )
-)
+Voucher(bytes32 sessionId,uint32 generation,address worker,uint256 cumulativeAmount,bool isFinal,bytes32 memoHash)
 ```
 
-Binding the memo, escrow address and chain ID means a voucher cannot be replayed on another deployment or repurposed for another release instruction.
+Binding the generation, worker, final flag, memo, escrow address and chain ID means old vouchers cannot replay after reuse and a voucher cannot be repurposed for another worker or release instruction.
 
 ## Repository map
 
@@ -164,7 +158,8 @@ Dark mode is first-class across the landing page, app, docs, brand guidelines, a
 
 - **No mainnet support.** Chain definitions and deployment scripts only include the four testnets above; the deployment script rejects other chain IDs, including local Anvil and mainnets.
 - **Mock tUSD is a test faucet asset.** It has an unrestricted test mint and must never be treated as real money.
-- **The owner key is a testnet admin key.** Contract ownership currently sits with the deployer wallet and `CalyxEscrow` has no ownership-transfer function. Do not reuse that key for anything valuable.
+- **The owner key is a testnet admin key.** Contract ownership sits with the deployer wallet; both contracts support two-step ownership transfer. Do not reuse that key for anything valuable.
 - **Admin writes need the owner wallet.** The admin console authenticates with a signed session, but real authority comes from `onlyOwner` on-chain. A stolen session cookie cannot move funds or change the protocol.
 - **Calyx never asks for a seed phrase or private key.** All user actions are signed in the wallet.
+- **Audit-fixed contracts:** the live addresses above were redeployed from the 2026-12-15 audit fixes. Older contracts remain on-chain with their historical sessions but are no longer used by the app.
 - **Session data is public.** Balances, sessions and events live on public testnets; presence analytics use a random browser id and are stored on the server (local file, or Vercel KV / Upstash Redis when configured). Without durable storage configured on a serverless host, presence falls back to in-memory and resets on cold start.

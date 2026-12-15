@@ -34,6 +34,7 @@ export const calyxEscrowAbi = [
     inputs: [
       { name: 'sessionId', type: 'bytes32' },
       { name: 'totalCumulativeAmount', type: 'uint256' },
+      { name: 'isFinal', type: 'bool' },
       { name: 'signature', type: 'bytes' },
       { name: 'tip20Memo', type: 'bytes' },
     ],
@@ -52,7 +53,10 @@ export const calyxEscrowAbi = [
     stateMutability: 'view',
     inputs: [
       { name: 'sessionId', type: 'bytes32' },
+      { name: 'generation', type: 'uint32' },
+      { name: 'worker', type: 'address' },
       { name: 'cumulativeAmount', type: 'uint256' },
+      { name: 'isFinal', type: 'bool' },
       { name: 'tip20Memo', type: 'bytes' },
     ],
     outputs: [{ name: '', type: 'bytes32' }],
@@ -73,6 +77,9 @@ export const calyxEscrowAbi = [
       { name: 'state', type: 'uint8' },
       { name: 'taskHash', type: 'bytes32' },
       { name: 'feeBps', type: 'uint16' },
+      { name: 'feeRecipient', type: 'address' },
+      { name: 'generation', type: 'uint32' },
+      { name: 'claimedAt', type: 'uint64' },
     ],
   },
   {
@@ -119,11 +126,29 @@ export const calyxEscrowAbi = [
   },
   {
     type: 'function',
+    name: 'tokenMemoSupport',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'address' }],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
     name: 'setSupportedToken',
     stateMutability: 'nonpayable',
     inputs: [
       { name: 'token', type: 'address' },
       { name: 'supported', type: 'bool' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'setSupportedToken',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'token', type: 'address' },
+      { name: 'supported', type: 'bool' },
+      { name: 'memoSupport', type: 'bool' },
     ],
     outputs: [],
   },

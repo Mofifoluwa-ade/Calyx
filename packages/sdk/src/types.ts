@@ -19,7 +19,10 @@ export interface SessionParams {
 
 export interface Voucher {
   sessionId: Hex;
+  generation: number;
+  worker: Address;
   cumulativeAmount: bigint;
+  isFinal: boolean;
   signature: Hex;
   sequenceNumber: number;
   tip20Memo: Hex;
