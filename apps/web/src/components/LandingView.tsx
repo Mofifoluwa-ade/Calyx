@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { CalyxMark } from '@/components/CalyxBrand';
+import { SiteFooter } from '@/components/SiteFooter';
 
 const slips = [
   {
@@ -39,6 +40,7 @@ export function LandingView() {
         <nav className="m-nav-links">
           <a href="#proof">How it pays</a>
           <a href="#desk">The desk</a>
+          <Link href="/docs">Docs</Link>
           <Link href="/app">App</Link>
           <Link href="/app/work">Work</Link>
           <Link href="/app/wallet">Wallet</Link>
@@ -250,28 +252,7 @@ export function LandingView() {
         </div>
       </section>
 
-      <section className="close-band">
-        <p className="eyebrow on-dark">Start with a testnet session</p>
-        <h2>
-          Put a budget on the work.
-          <br />
-          <em>Let the proof move the money.</em>
-        </h2>
-        <div className="market-actions">
-          <Link href="/app/new" className="btn-mint">
-            Post a job →
-          </Link>
-          <Link href="/app" className="btn-land-ghost on-dark">
-            Open the app
-          </Link>
-        </div>
-      </section>
-
-      <footer className="market-foot">
-        <span>calyx</span>
-        <span>Work that proves itself gets paid.</span>
-        <Link href="/brand" style={{ color: 'var(--green)', fontWeight: 800 }}>Brand guidelines</Link>
-      </footer>
+      <SiteFooter />
     </main>
   );
 }

@@ -293,6 +293,16 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   const requestFaucet = useCallback(async () => {
     setActionError(null);
     setNotice(null);
+    if (chainId === 46630) {
+      const url = 'https://faucet.paxos.com/?network=robinhood';
+      const opened = window.open(url, '_blank', 'noopener,noreferrer');
+      setNotice(
+        opened
+          ? 'Opened the Paxos USDG faucet. Claim testnet USDG to this wallet, then refresh.'
+          : `Open ${url} to claim testnet USDG, then refresh.`,
+      );
+      return;
+    }
     setFaucetLoading(true);
     try {
       await requestTestTokensOnChain({ chainId });

@@ -25,8 +25,8 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Brand guidelines is a standalone editorial page with its own frame.
-  if (pathname === '/brand') {
+  // Brand guidelines and docs are standalone editorial pages with their own frames.
+  if (pathname === '/brand' || pathname === '/docs') {
     return <>{children}</>;
   }
 

@@ -1,6 +1,6 @@
 import { createPublicClient, http, toHex, type Address, type Hex, type PublicClient } from 'viem';
 import { DEFAULT_CHAIN, getChain } from './chains';
-import { calyxEscrowAbi, getContracts } from './contracts';
+import { calyxEscrowAbi, getContracts, getTokenMeta } from './contracts';
 import { formatToken } from './session';
 
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -115,12 +115,15 @@ async function readSession(publicClient: PublicClient, escrow: Address, sessionI
   const worker = raw[2];
   const expiryTimestamp = BigInt(raw[6]);
   const state = Number(raw[7]);
+  const tokenMeta = getTokenMeta(meta.chainId, raw[3]);
   return {
     ...meta,
     sessionId: raw[0],
     requester: raw[1],
     worker,
     token: raw[3],
+    tokenSymbol: tokenMeta?.symbol ?? meta.tokenSymbol,
+    decimals: tokenMeta?.decimals ?? meta.decimals,
     maxDeposit: raw[4],
     claimedAmount: raw[5],
     expiryTimestamp,

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  ArrowUpRight,
   Briefcase,
   Github,
   LayoutDashboard,
@@ -153,9 +152,12 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="cx-rail-foot">
             <span>v0.1 · escrow</span>
-            <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" aria-label="Calyx on GitHub">
-              <Github size={13} />
-            </a>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+              <Link href="/docs">Docs</Link>
+              <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" aria-label="Calyx on GitHub">
+                <Github size={13} />
+              </a>
+            </span>
           </div>
         </div>
       </aside>
@@ -223,17 +225,6 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
           )}
 
           {children}
-
-          <footer className="cx-footer">
-            <span>Calyx coordinates work budgets through testnet escrow sessions.</span>
-            <span style={{ display: 'inline-flex', gap: 14 }}>
-              <Link href="/brand">Brand</Link>
-              <Link href="/app/settings">Settings</Link>
-              <a href="https://calyx-inky.vercel.app/llms.txt" target="_blank" rel="noreferrer">
-                Agent feed <ArrowUpRight size={11} style={{ verticalAlign: '-1px' }} />
-              </a>
-            </span>
-          </footer>
         </div>
       </div>
 

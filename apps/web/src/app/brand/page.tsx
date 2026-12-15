@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowUpRight, Download, Github } from 'lucide-react';
 import { CalyxMark } from '@/components/CalyxBrand';
 import { BrandSwatch, type BrandSwatchColor } from '@/components/BrandSwatch';
+import { SiteFooter } from '@/components/SiteFooter';
 import './brand.css';
 
 export const metadata: Metadata = {
@@ -10,6 +11,27 @@ export const metadata: Metadata = {
   description:
     'The Calyx identity system: logo, color, typography, voice, interface principles, accessibility and downloadable assets.',
   alternates: { canonical: '/brand' },
+  openGraph: {
+    type: 'website',
+    url: '/brand',
+    siteName: 'Calyx',
+    title: 'Calyx brand guidelines',
+    description: 'Logo, color, typography, voice and interface principles for Calyx.',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'Calyx — escrow for agent work. Work that proves itself gets paid.',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Calyx brand guidelines',
+    description: 'Logo, color, typography, voice and interface principles for Calyx.',
+    images: ['/og-image.png'],
+  },
 };
 
 const coreColors: BrandSwatchColor[] = [
@@ -992,15 +1014,7 @@ export default function BrandPage() {
           </div>
         </section>
 
-        <footer className="br-footer">
-          <span>Calyx brand guidelines · v1.0 · December 2026 · Testnet only</span>
-          <span className="br-footer-links">
-            <Link href="/">Home</Link>
-            <Link href="/app">App</Link>
-            <Link href="/brand">Brand</Link>
-            <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer">GitHub</a>
-          </span>
-        </footer>
+        <SiteFooter compact />
       </div>
     </div>
   );
