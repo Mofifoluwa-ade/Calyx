@@ -16,6 +16,7 @@ import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWork
 import { getChain, DEFAULT_CHAIN } from './chains';
 import { getWalletProvider, setActiveProvider } from './wallets';
 import { ensureWalletChain } from './chainSwitch';
+import { trackActivity } from './activityClient';
 
 export { connectInstalledWallet, disconnectWallet, getWalletProvider, subscribeActiveWallet } from './wallets';
 
@@ -315,6 +316,7 @@ export async function openSessionOnChain(
   });
 
   await publicClient.waitForTransactionReceipt({ hash: txHash });
+  trackActivity('session_opened', { wallet: account, chainId, ref: sessionId });
 
   return { sessionId, txHash, chainId };
 }
@@ -344,6 +346,7 @@ export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: num
   });
   const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
   await publicClient.waitForTransactionReceipt({ hash });
+  trackActivity('session_claimed', { wallet: account, chainId, ref: sessionId });
   return hash;
 }
 
@@ -388,6 +391,7 @@ export async function releaseSessionOnChain(sessionId: Hex, opts?: { chainId?: n
     chain,
   });
   await publicClient.waitForTransactionReceipt({ hash });
+  trackActivity('session_settled', { wallet: account, chainId, ref: sessionId });
   return hash;
 }
 
@@ -403,6 +407,7 @@ export async function refundSessionOnChain(sessionId: Hex, opts?: { chainId?: nu
     chain,
   });
   await publicClient.waitForTransactionReceipt({ hash });
+  trackActivity('session_refunded', { wallet: account, chainId, ref: sessionId });
   return hash;
 }
 
@@ -447,6 +452,7 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
       const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
       await Promise.all(hashes.map((hash) => publicClient.waitForTransactionReceipt({ hash })));
     }
+    trackActivity('faucet_requested', { wallet: account, chainId });
     return hashes[0] ?? '';
   }
 
@@ -468,5 +474,6 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
   });
   const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
   await publicClient.waitForTransactionReceipt({ hash });
+  trackActivity('faucet_requested', { wallet: account, chainId });
   return hash;
 }

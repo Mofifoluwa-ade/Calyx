@@ -1,0 +1,607 @@
+/* ==========================================================================
+   Calyx 404 — the lost ticket.
+   Warm paper, deep green, mint and the ticket motif from the landing page.
+   ========================================================================== */
+
+.nf-root {
+  --nf-paper: #f6f5ef;
+  --nf-card: #fffefa;
+  --nf-ink: #1b2430;
+  --nf-muted: #6f7c74;
+  --nf-faint: #93a097;
+  --nf-line: #e4e3da;
+  --nf-line-strong: #cfd3c8;
+  --nf-deep: #12352e;
+  --nf-deep-2: #1a4a40;
+  --nf-mint: #b7efc8;
+  --nf-green: #178352;
+  --nf-soft: #efeee6;
+  --nf-coral: #f7c6b7;
+  --nf-rust: #b05a3c;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 0 clamp(18px, 4vw, 48px);
+  overflow: hidden;
+  background:
+    radial-gradient(820px 540px at 82% 12%, rgba(183, 239, 200, 0.34), transparent 65%),
+    radial-gradient(620px 400px at 4% 92%, rgba(247, 198, 183, 0.2), transparent 62%),
+    var(--nf-paper);
+  color: var(--nf-ink);
+  font-family: Manrope, system-ui, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+html[data-theme="dark"] .nf-root {
+  --nf-paper: #081713;
+  --nf-card: #10251e;
+  --nf-ink: #eef5ee;
+  --nf-muted: #9db3a6;
+  --nf-faint: #7c9386;
+  --nf-line: #244137;
+  --nf-line-strong: #315246;
+  --nf-deep: #12352e;
+  --nf-deep-2: #1a4a40;
+  --nf-mint: #b7efc8;
+  --nf-green: #86e0a8;
+  --nf-soft: #0d201a;
+  --nf-coral: #f2b7a5;
+  --nf-rust: #f0a08b;
+}
+
+.nf-root *,
+.nf-root *::before,
+.nf-root *::after {
+  box-sizing: border-box;
+}
+
+.nf-root a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Nav --------------------------------------------------------------------- */
+
+.nf-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 0;
+}
+
+.nf-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.nf-brand-word {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.06;
+}
+
+.nf-brand-word strong {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+}
+
+.nf-brand-word span {
+  color: var(--nf-muted);
+  font-family: 'DM Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.nf-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.nf-nav-links > a {
+  color: var(--nf-muted);
+  transition: color 0.16s ease;
+}
+
+.nf-nav-links > a:hover {
+  color: var(--nf-green);
+}
+
+/* Main -------------------------------------------------------------------- */
+
+.nf-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: clamp(32px, 6vw, 80px);
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(36px, 7vh, 72px) 0 clamp(46px, 8vh, 86px);
+  flex: 1;
+}
+
+.nf-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 11px;
+  border: 1px solid var(--nf-line);
+  border-radius: 999px;
+  background: var(--nf-card);
+  color: var(--nf-green);
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.nf-eyebrow-dot {
+  width: 6px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--nf-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nf-green) 16%, transparent);
+}
+
+.nf-copy h1 {
+  margin: 20px 0 18px;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(46px, 6.6vw, 86px);
+  font-weight: 600;
+  line-height: 0.94;
+  letter-spacing: -0.052em;
+}
+
+.nf-copy h1 em {
+  color: var(--nf-green);
+  font-style: italic;
+}
+
+.nf-lede {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--nf-muted);
+  font-size: 15.5px;
+  line-height: 1.68;
+}
+
+.nf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.nf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 17px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.nf-btn:hover {
+  transform: translateY(-1px);
+}
+
+.nf-btn-primary {
+  background: var(--nf-deep);
+  border-color: var(--nf-deep);
+  color: #f3fff7;
+  box-shadow: 0 10px 24px rgba(18, 53, 46, 0.2);
+}
+
+.nf-btn-primary:hover {
+  background: var(--nf-deep-2);
+}
+
+html[data-theme="dark"] .nf-btn-primary {
+  background: var(--nf-mint);
+  border-color: var(--nf-mint);
+  color: var(--nf-deep);
+}
+
+html[data-theme="dark"] .nf-btn-primary:hover {
+  background: #cdf7d9;
+}
+
+.nf-btn-ghost {
+  background: var(--nf-card);
+  border-color: var(--nf-line);
+  color: var(--nf-ink);
+}
+
+.nf-btn-ghost:hover {
+  border-color: var(--nf-line-strong);
+}
+
+.nf-suggest {
+  margin-top: 34px;
+  padding-top: 20px;
+  border-top: 1px solid var(--nf-line);
+}
+
+.nf-suggest > span {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--nf-faint);
+  font-family: 'DM Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.nf-suggest > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nf-suggest a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid var(--nf-line);
+  border-radius: 999px;
+  background: var(--nf-card);
+  color: var(--nf-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.nf-suggest a:hover {
+  border-color: var(--nf-green);
+  color: var(--nf-green);
+}
+
+/* Illustration ------------------------------------------------------------ */
+
+.nf-art {
+  position: relative;
+  display: grid;
+  min-height: 500px;
+  place-items: center;
+}
+
+.nf-orbit {
+  position: absolute;
+  border: 1px dashed var(--nf-line-strong);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.nf-orbit-one {
+  width: min(480px, 100%);
+  aspect-ratio: 1;
+  transform: rotate(-16deg) scaleY(0.72);
+}
+
+.nf-orbit-two {
+  width: min(360px, 82%);
+  aspect-ratio: 1;
+  border-style: solid;
+  border-color: var(--nf-line);
+  transform: rotate(22deg) scaleY(0.78);
+}
+
+.nf-ticket {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  width: min(430px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--nf-line-strong);
+  border-radius: 24px;
+  background: var(--nf-card);
+  box-shadow: 0 30px 70px rgba(18, 53, 46, 0.18), 0 8px 22px rgba(18, 53, 46, 0.08);
+  transform: rotate(-4deg);
+  animation: nf-float 8s ease-in-out infinite;
+}
+
+@keyframes nf-float {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(-3deg) translateY(-9px); }
+}
+
+.nf-ticket::before,
+.nf-ticket::after {
+  content: '';
+  position: absolute;
+  left: 99px;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--nf-line-strong);
+  border-radius: 50%;
+  background: var(--nf-paper);
+}
+
+.nf-ticket::before { top: -10px; }
+.nf-ticket::after { bottom: -10px; }
+
+.nf-ticket-stub {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 30px 12px;
+  background:
+    radial-gradient(140px 120px at 50% 0%, rgba(183, 239, 200, 0.16), transparent 70%),
+    var(--nf-deep);
+  color: #eef7f0;
+  border-right: 1px dashed rgba(238, 247, 240, 0.28);
+  text-align: center;
+}
+
+.nf-ticket-stub span {
+  color: #9ec4af;
+  font-family: 'DM Mono', monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.nf-ticket-stub strong {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: var(--nf-mint);
+}
+
+.nf-ticket-body {
+  padding: 26px 24px 24px;
+}
+
+.nf-ticket-kicker {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--nf-faint);
+  font-family: 'DM Mono', monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.nf-ticket-body h2 {
+  margin: 18px 0 20px;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+}
+
+.nf-ticket-body h2 em {
+  color: var(--nf-green);
+  font-style: italic;
+}
+
+.nf-ticket-rows {
+  display: grid;
+  gap: 8px;
+  padding: 13px 0;
+  border-top: 1px solid var(--nf-line);
+  border-bottom: 1px solid var(--nf-line);
+}
+
+.nf-ticket-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nf-ticket-rows span {
+  color: var(--nf-faint);
+  font-family: 'DM Mono', monospace;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nf-ticket-rows strong {
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.nf-barcode {
+  height: 38px;
+  margin: 16px 0 10px;
+  border-radius: 3px;
+  opacity: 0.65;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--nf-ink) 0 2px,
+    transparent 2px 5px,
+    var(--nf-ink) 5px 6px,
+    transparent 6px 11px,
+    var(--nf-ink) 11px 14px,
+    transparent 14px 16px
+  );
+}
+
+.nf-ticket-note {
+  margin: 0;
+  color: var(--nf-faint);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.nf-stamp {
+  position: absolute;
+  top: 13%;
+  right: 2%;
+  z-index: 3;
+  padding: 8px 12px;
+  border: 2px solid var(--nf-rust);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--nf-coral) 35%, var(--nf-paper));
+  color: var(--nf-rust);
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transform: rotate(9deg);
+  box-shadow: 0 8px 18px rgba(18, 53, 46, 0.08);
+}
+
+.nf-chip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--nf-line-strong);
+  border-radius: 13px;
+  background: var(--nf-card);
+  color: var(--nf-green);
+  font-family: 'DM Mono', monospace;
+  font-size: 16px;
+  box-shadow: 0 10px 22px rgba(18, 53, 46, 0.1);
+}
+
+.nf-chip-one {
+  top: 14%;
+  left: 4%;
+  background: var(--nf-deep);
+  border-color: var(--nf-deep);
+  color: var(--nf-mint);
+  transform: rotate(-12deg);
+}
+
+.nf-chip-two {
+  right: 4%;
+  bottom: 14%;
+  background: var(--nf-coral);
+  border-color: transparent;
+  color: var(--nf-deep);
+  font-weight: 500;
+  transform: rotate(11deg);
+}
+
+/* Footer ------------------------------------------------------------------ */
+
+.nf-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 16px 0 24px;
+  border-top: 1px solid var(--nf-line);
+  color: var(--nf-faint);
+  font-size: 11px;
+}
+
+/* Responsive -------------------------------------------------------------- */
+
+@media (max-width: 920px) {
+  .nf-main {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 28px;
+  }
+  .nf-art {
+    min-height: 430px;
+    order: 2;
+  }
+  .nf-copy h1 {
+    font-size: clamp(44px, 11vw, 72px);
+  }
+}
+
+@media (max-width: 600px) {
+  .nf-nav {
+    flex-wrap: wrap;
+    padding: 16px 0;
+  }
+  .nf-brand-word span {
+    display: none;
+  }
+  .nf-nav-links {
+    gap: 12px;
+    font-size: 12px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .nf-art {
+    min-height: 360px;
+  }
+  .nf-ticket {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+  .nf-ticket::before,
+  .nf-ticket::after {
+    left: 75px;
+  }
+  .nf-ticket-stub {
+    padding: 22px 8px;
+  }
+  .nf-ticket-stub strong {
+    font-size: 32px;
+  }
+  .nf-ticket-body {
+    padding: 20px 16px 18px;
+  }
+  .nf-ticket-body h2 {
+    font-size: 29px;
+  }
+  .nf-stamp {
+    top: 4%;
+    right: 0;
+    font-size: 8.5px;
+    padding: 6px 9px;
+  }
+  .nf-chip-one {
+    top: 4%;
+    left: 0;
+  }
+  .nf-chip-two {
+    right: 0;
+    bottom: 4%;
+  }
+  .nf-actions {
+    flex-direction: column;
+  }
+  .nf-btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-ticket {
+    animation: none;
+  }
+}

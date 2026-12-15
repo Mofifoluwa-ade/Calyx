@@ -37,6 +37,7 @@ import {
   verifierRegistryAbi,
 } from '@/lib/contracts';
 import { verifiedDeployment } from '@/lib/deployments';
+import type { ActivityEventType, ActivitySnapshot } from '@/lib/activityTypes';
 import type { MarketFeed } from '@/lib/market';
 import {
   connectInstalledWallet,
@@ -227,6 +228,30 @@ function explorerTx(chain: Chain | undefined, hash: string) {
   return base ? `${base.replace(/\/$/, '')}/tx/${hash}` : null;
 }
 
+const ACTIVITY_LABELS: Record<ActivityEventType, string> = {
+  pageview: 'Visited page',
+  heartbeat: 'Online',
+  wallet_connected: 'Connected wallet',
+  wallet_disconnected: 'Disconnected wallet',
+  network_switched: 'Switched network',
+  session_opened: 'Opened session',
+  session_claimed: 'Claimed session',
+  session_settled: 'Settled session',
+  session_refunded: 'Refunded session',
+  faucet_requested: 'Requested test tokens',
+};
+
+function timeAgo(timestamp: number) {
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (seconds < 5) return 'just now';
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
 function AddressLink({ chain, address }: { chain: Chain | undefined; address: string }) {
   const url = explorerAddress(chain, address);
   return (
@@ -257,6 +282,10 @@ export function AdminConsole() {
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [feedVersion, setFeedVersion] = useState(0);
+  const [siteActivity, setSiteActivity] = useState<ActivitySnapshot | null>(null);
+  const [siteActivityLoading, setSiteActivityLoading] = useState(false);
+  const [siteActivityError, setSiteActivityError] = useState<string | null>(null);
+  const [siteActivityVersion, setSiteActivityVersion] = useState(0);
   const [feeBpsInput, setFeeBpsInput] = useState('');
   const [feeRecipientInput, setFeeRecipientInput] = useState('');
   const [customTokenInput, setCustomTokenInput] = useState('');
@@ -383,6 +412,35 @@ export function AdminConsole() {
   }, [authedAddress, chainId, feedVersion]);
 
   useEffect(() => {
+    if (!authedAddress) return;
+    let cancelled = false;
+    const load = async () => {
+      setSiteActivityLoading(true);
+      try {
+        const response = await fetch('/api/activity', { cache: 'no-store' });
+        const result = (await response.json().catch(() => ({}))) as ActivitySnapshot & { error?: string };
+        if (!response.ok) throw new Error(result.error || 'Could not read site activity.');
+        if (!cancelled) {
+          setSiteActivity(result);
+          setSiteActivityError(null);
+        }
+      } catch (error) {
+        if (!cancelled) setSiteActivityError(walletErrorMessage(error));
+      } finally {
+        if (!cancelled) setSiteActivityLoading(false);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [authedAddress, siteActivityVersion]);
+
+  useEffect(() => {
     if (!sessionExpiresAt) return;
     const remaining = sessionExpiresAt - Date.now();
     if (remaining <= 0) {
@@ -394,6 +452,7 @@ export function AdminConsole() {
       setSessionExpiresAt(null);
       setOverview(null);
       setFeed(null);
+      setSiteActivity(null);
       setAuthError('Your admin session expired. Sign in again to continue.');
     }, remaining);
     return () => window.clearTimeout(timer);
@@ -470,6 +529,7 @@ export function AdminConsole() {
     setSessionExpiresAt(null);
     setOverview(null);
     setFeed(null);
+    setSiteActivity(null);
     setTxError(null);
     setNotice(null);
     setAuthError(null);
@@ -478,6 +538,7 @@ export function AdminConsole() {
   const refresh = useCallback(() => {
     void loadOverview(chainId);
     setFeedVersion((value) => value + 1);
+    setSiteActivityVersion((value) => value + 1);
   }, [chainId, loadOverview]);
 
   const sendAdminTx = useCallback(async (spec: {
@@ -828,6 +889,138 @@ export function AdminConsole() {
             </p>
           </div>
         )}
+
+        <section className="adm-card adm-live-card" aria-label="Live site activity">
+          <div className="adm-card-head">
+            <div>
+              <h2>
+                Site &amp; activity
+                <span className="adm-live-pill"><span className="adm-live-dot" /> Live</span>
+              </h2>
+              <p>
+                Anonymous presence and recent actions across the public site and app. Admin pages are excluded.
+                {siteActivity ? ` Updated ${new Date(siteActivity.generatedAt).toLocaleTimeString()} · refreshes every 15s.` : ' Loading…'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="adm-btn adm-btn-ghost adm-btn-sm"
+              onClick={() => setSiteActivityVersion((value) => value + 1)}
+              disabled={siteActivityLoading}
+            >
+              <RefreshCw size={13} className={siteActivityLoading ? 'adm-spin' : ''} /> Refresh
+            </button>
+          </div>
+
+          {siteActivityError && (
+            <div className="adm-alert" role="alert">
+              <AlertTriangle size={15} />
+              <p>{siteActivityError}</p>
+            </div>
+          )}
+
+          {siteActivityLoading && !siteActivity ? (
+            <div className="adm-loading-card">
+              <Loader2 size={18} className="adm-spin" />
+              <span>Reading live site activity…</span>
+            </div>
+          ) : siteActivity ? (
+            <>
+              <div className="adm-live-stats">
+                <article>
+                  <span>Online now</span>
+                  <strong>{siteActivity.stats.online}</strong>
+                  <small>Last 75 seconds</small>
+                </article>
+                <article>
+                  <span>Active wallets</span>
+                  <strong>{siteActivity.stats.activeWallets5m}</strong>
+                  <small>Last 5 minutes</small>
+                </article>
+                <article>
+                  <span>Visitors · 24h</span>
+                  <strong>{siteActivity.stats.uniqueVisitors24h}</strong>
+                  <small>Unique browsers</small>
+                </article>
+                <article>
+                  <span>Pageviews · 24h</span>
+                  <strong>{siteActivity.stats.pageviews24h}</strong>
+                  <small>All tracked routes</small>
+                </article>
+                <article>
+                  <span>Wallet connects · 24h</span>
+                  <strong>{siteActivity.stats.walletConnections24h}</strong>
+                  <small>Connect actions</small>
+                </article>
+                <article>
+                  <span>Session actions · 24h</span>
+                  <strong>{siteActivity.stats.sessionActions24h}</strong>
+                  <small>Open · claim · settle · refund</small>
+                </article>
+              </div>
+
+              <div className="adm-live-grid">
+                <div>
+                  <h3 className="adm-subtitle">On the site now <span>{siteActivity.online}</span></h3>
+                  {siteActivity.visitors.length === 0 ? (
+                    <p className="adm-empty">
+                      No visitors are on the site right now. Open the site in another tab, browser or device to see live presence.
+                    </p>
+                  ) : (
+                    <ul className="adm-visitors">
+                      {siteActivity.visitors.map((visitor) => (
+                        <li key={visitor.id}>
+                          <span className="adm-presence-dot" aria-hidden="true" />
+                          <div>
+                            <strong><code>{visitor.path}</code></strong>
+                            <small>
+                              Visitor {visitor.id.slice(0, 8)}
+                              {visitor.wallet ? <> · <code>{shortAddress(visitor.wallet)}</code></> : ' · anonymous'}
+                              {visitor.chainId ? ` · ${getChain(visitor.chainId)?.name ?? `chain ${visitor.chainId}`}` : ''}
+                            </small>
+                          </div>
+                          <span className="adm-ago">{timeAgo(visitor.lastSeen)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <h3 className="adm-subtitle">Recent activity <span>{siteActivity.events.length}</span></h3>
+                  {siteActivity.events.length === 0 ? (
+                    <p className="adm-empty">No activity recorded yet on this server instance.</p>
+                  ) : (
+                    <ul className="adm-activity-feed">
+                      {siteActivity.events.map((event) => (
+                        <li key={event.id}>
+                          <span className={`adm-event-dot ${event.type}`} aria-hidden="true" />
+                          <div className="adm-event-body">
+                            <div>
+                              <strong>{ACTIVITY_LABELS[event.type] ?? event.type}</strong>
+                              <code className="adm-event-path">{event.path}</code>
+                            </div>
+                            <small>
+                              {timeAgo(event.timestamp)}
+                              {event.wallet ? <> · <code>{shortAddress(event.wallet)}</code></> : ''}
+                              {event.chainId ? <> · {getChain(event.chainId)?.name ?? `chain ${event.chainId}`}</> : ''}
+                              {event.ref ? <> · <code>{shortId(event.ref)}</code></> : ''}
+                              {event.label ? <> · {event.label}</> : ''}
+                            </small>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              <p className="adm-live-note">
+                Presence uses a random browser id and is stored in memory per server instance, so it resets on a cold start.
+                Wallet and on-chain session history below stays persistent on-chain.
+              </p>
+            </>
+          ) : null}
+        </section>
 
         {overviewError && (
           <div className="adm-alert" role="alert">

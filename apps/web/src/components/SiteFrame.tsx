@@ -40,9 +40,10 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // Unknown routes render the standalone 404 page without the legacy shell wrapper.
   return (
     <>
-      <div className="shell">{children}</div>
+      {children}
       <WalletPickerHost />
     </>
   );

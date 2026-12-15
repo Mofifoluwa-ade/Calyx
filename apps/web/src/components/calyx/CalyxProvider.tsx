@@ -13,6 +13,7 @@ import {
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { getContracts } from '@/lib/contracts';
 import { ensureWalletChain } from '@/lib/chainSwitch';
+import { trackActivity } from '@/lib/activityClient';
 import type { MarketFeed } from '@/lib/market';
 import {
   connectInstalledWallet,
@@ -214,6 +215,10 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
       setWalletAddress(account);
       const nextWalletChainId = await readWalletChainId();
       setWalletChainId(nextWalletChainId);
+      trackActivity('wallet_connected', {
+        wallet: account,
+        chainId: nextWalletChainId && getChain(nextWalletChainId) ? nextWalletChainId : chainId,
+      });
       if (nextWalletChainId && getChain(nextWalletChainId)) {
         setChainId(nextWalletChainId);
         await refresh(account);
@@ -243,6 +248,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   }, [chainId, refresh, setChainId]);
 
   const disconnect = useCallback(() => {
+    if (walletAddress) trackActivity('wallet_disconnected', { wallet: walletAddress, chainId });
     disconnectWallet();
     setWalletAddress(null);
     setWalletChainId(null);
@@ -251,7 +257,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     setData((previous) => previous
       ? { ...previous, address: null, tokenBalance: null, sessions: [] }
       : previous);
-  }, []);
+  }, [chainId, walletAddress]);
 
   const switchNetwork = useCallback(async (targetChainId?: number) => {
     const targetId = targetChainId ?? chainId;
@@ -275,6 +281,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
       if (activeChainId === targetId) {
         setChainId(targetId);
         setNotice(`Wallet is on ${target.name}.`);
+        trackActivity('network_switched', { wallet: walletAddress, chainId: targetId, label: target.name });
       }
     } catch (error) {
       setWalletChainId(await readWalletChainId());
@@ -282,7 +289,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     } finally {
       setSwitching(false);
     }
-  }, [chainId, setChainId]);
+  }, [chainId, setChainId, walletAddress]);
 
   /** Change the network the app reads, and take the wallet with it when connected. */
   const selectNetwork = useCallback(async (nextChainId: number) => {
