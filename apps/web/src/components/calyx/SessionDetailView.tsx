@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { Hex } from 'viem';
 import { getChain } from '@/lib/chains';
+import { ChainLogo } from '@/components/ChainLogo';
 import type { MarketSessionJson } from '@/lib/market';
 import {
   claimSessionOnChain,
@@ -26,7 +27,7 @@ import {
   releaseSessionOnChain,
 } from '@/lib/session';
 import { useCalyx } from './CalyxProvider';
-import { CopyButton, HashLink, StatusPill } from './CalyxBits';
+import { StatusPill } from './CalyxBits';
 import {
   STATUS_LABEL,
   STATUS_TONE,
@@ -248,25 +249,21 @@ export function SessionDetailView() {
             <div className="cx-sheet-body">
               <div className="cx-kv">
                 <span className="cx-kv-label">Requester</span>
-                <span className="cx-kv-value cx-mono">
-                  {shortAddress(active.requester)}
-                  <CopyButton value={active.requester} label="Copy requester address" />
-                </span>
+                <span className="cx-kv-value cx-mono" title={active.requester}>{shortAddress(active.requester)}</span>
               </div>
               <div className="cx-kv">
                 <span className="cx-kv-label">Worker</span>
-                <span className="cx-kv-value cx-mono">
+                <span className="cx-kv-value cx-mono" title={active.worker ?? undefined}>
                   {active.worker ? shortAddress(active.worker) : 'Unassigned'}
-                  {active.worker && <CopyButton value={active.worker} label="Copy worker address" />}
                 </span>
               </div>
               <div className="cx-kv">
                 <span className="cx-kv-label">Session id</span>
-                <span className="cx-kv-value"><HashLink value={active.sessionId} display={shortId(active.sessionId)} label="Copy session id" /></span>
+                <span className="cx-kv-value cx-mono" title={active.sessionId}>{shortId(active.sessionId)}</span>
               </div>
               <div className="cx-kv">
                 <span className="cx-kv-label">Task hash</span>
-                <span className="cx-kv-value"><HashLink value={active.taskHash} label="Copy task hash" /></span>
+                <span className="cx-kv-value cx-mono" title={active.taskHash}>{shortId(active.taskHash)}</span>
               </div>
               <div className="cx-kv">
                 <span className="cx-kv-label">Released</span>
@@ -276,10 +273,7 @@ export function SessionDetailView() {
               </div>
               <div className="cx-kv">
                 <span className="cx-kv-label">Token contract</span>
-                <span className="cx-kv-value cx-mono">
-                  {shortAddress(active.token)}
-                  <CopyButton value={active.token} label="Copy token address" />
-                </span>
+                <span className="cx-kv-value cx-mono" title={active.token}>{shortAddress(active.token)}</span>
               </div>
             </div>
           </section>
@@ -376,12 +370,12 @@ export function SessionDetailView() {
               Requester-authorized
             </h2>
             <p style={{ margin: '0 0 12px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
-              Settling signs a voucher for the full locked budget with the memo <span className="cx-mono">CALYX_RELEASE</span>. The escrow does not check a verifier attestation.
+              Settling signs a final EIP-712 voucher for the locked budget with the memo <span className="cx-mono">CALYX_RELEASE</span>. The escrow does not check a verifier attestation.
             </p>
             <div className="cx-stack">
               <div className="cx-kv">
                 <span className="cx-kv-label">Network</span>
-                <span className="cx-kv-value">{chain?.name ?? `Chain ${chainId}`} · {chainId}</span>
+                <span className="cx-kv-value cx-chain-inline"><ChainLogo chainId={chainId} size={14} /> {chain?.name ?? `Chain ${chainId}`} · {chainId}</span>
               </div>
               <div className="cx-kv">
                 <span className="cx-kv-label">Wallet</span>

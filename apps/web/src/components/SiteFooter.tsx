@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Fragment } from 'react';
 import { ArrowUpRight, ShieldCheck } from 'lucide-react';
 import { CalyxMark } from './CalyxBrand';
+import { ChainLogo } from './ChainLogo';
 import { FooterArt } from './FooterArt';
 import './site-footer.css';
 
@@ -21,10 +22,10 @@ const resourceLinks = [
 ];
 
 const networks = [
-  { name: 'Tempo Moderato', status: 'live' as const },
-  { name: 'Robinhood Chain', status: 'live' as const },
-  { name: 'Giwa Sepolia', status: 'live' as const },
-  { name: 'Elysium Testnet', status: 'live' as const },
+  { id: 42431, name: 'Tempo Moderato', status: 'live' as const },
+  { id: 46630, name: 'Robinhood Chain', status: 'live' as const },
+  { id: 91342, name: 'Giwa Sepolia', status: 'live' as const },
+  { id: 99801, name: 'Elysium Testnet', status: 'live' as const },
 ];
 
 const flow = [
@@ -107,7 +108,7 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
                   network.status === 'live' ? (
                     <li key={network.name}>
                       <Link href="/app/work" className="sf-net">
-                        <i className="live" aria-hidden="true" />
+                        <ChainLogo chainId={network.id} size={16} />
                         {network.name}
                         <small>Live</small>
                       </Link>
@@ -115,7 +116,7 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
                   ) : (
                     <li key={network.name}>
                       <span className="sf-net">
-                        <i className="soon" aria-hidden="true" />
+                        <ChainLogo chainId={network.id} size={16} />
                         {network.name}
                         <small>Soon</small>
                       </span>

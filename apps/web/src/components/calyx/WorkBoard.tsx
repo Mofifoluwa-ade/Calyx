@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Briefcase, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import type { MarketStatus } from '@/lib/market';
-import { SUPPORTED_CHAINS } from '@/lib/chains';
+import { ChainLogo } from '@/components/ChainLogo';
 import { useCalyx } from './CalyxProvider';
+import { NetworkSwitcher } from './NetworkSwitcher';
 import { EmptyState, SessionTicket } from './CalyxBits';
 import { STATUS_LABEL } from './utils';
 
@@ -19,7 +20,7 @@ const filters: Array<'all' | MarketStatus> = [
 ];
 
 export function WorkBoard() {
-  const { feed, feedLoading, chain, chainId, selectNetwork, notes } = useCalyx();
+  const { feed, feedLoading, chain, chainId, notes } = useCalyx();
   const [filter, setFilter] = useState<'all' | MarketStatus>('all');
   const [query, setQuery] = useState('');
 
@@ -53,7 +54,7 @@ export function WorkBoard() {
     <main className="cx-page">
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
-          <p className="cx-eyebrow">Marketplace · {chain?.name ?? 'Testnet'}</p>
+          <p className="cx-eyebrow">Marketplace · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
           <h1 className="cx-title">Open work, <em>ready to claim.</em></h1>
           <p className="cx-lead">
             Every session below is read live from the escrow. Claiming is one transaction; the budget stays locked until the requester settles it.
@@ -96,16 +97,7 @@ export function WorkBoard() {
               aria-label="Search sessions"
             />
           </label>
-          <select
-            className="cx-select"
-            aria-label="Testnet network"
-            value={chainId}
-            onChange={(event) => void selectNetwork(Number(event.target.value))}
-          >
-            {SUPPORTED_CHAINS.map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
-            ))}
-          </select>
+          <NetworkSwitcher compact align="right" placement="down" />
         </div>
       </div>
 

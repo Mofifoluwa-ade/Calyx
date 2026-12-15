@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowUpRight, BookOpen, Github, ShieldCheck } from 'lucide-react';
 import { CalyxMark } from '@/components/CalyxBrand';
+import { ChainLogo } from '@/components/ChainLogo';
 import { CodeBlock, CopyInline } from '@/components/DocsCopy';
 import { SiteFooter } from '@/components/SiteFooter';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -301,7 +302,7 @@ voucherHash = keccak256(abi.encodePacked(
                 <article className="dc-net">
                   <div className="dc-net-head">
                     <div>
-                      <h3>Tempo Moderato</h3>
+                      <h3 className="dc-net-title"><ChainLogo chainId={42431} size={18} /> Tempo Moderato</h3>
                       <span>Chain ID 42431</span>
                     </div>
                     <span className="dc-status-pill">Live</span>
@@ -334,7 +335,7 @@ voucherHash = keccak256(abi.encodePacked(
                 <article className="dc-net">
                   <div className="dc-net-head">
                     <div>
-                      <h3>Robinhood Chain Testnet</h3>
+                      <h3 className="dc-net-title"><ChainLogo chainId={46630} size={18} /> Robinhood Chain Testnet</h3>
                       <span>Chain ID 46630</span>
                     </div>
                     <span className="dc-status-pill">Live</span>
@@ -371,7 +372,7 @@ voucherHash = keccak256(abi.encodePacked(
                 <article className="dc-net">
                   <div className="dc-net-head">
                     <div>
-                      <h3>Giwa Sepolia</h3>
+                      <h3 className="dc-net-title"><ChainLogo chainId={91342} size={18} /> Giwa Sepolia</h3>
                       <span>Chain ID 91342</span>
                     </div>
                     <span className="dc-status-pill">Live</span>
@@ -404,7 +405,7 @@ voucherHash = keccak256(abi.encodePacked(
                 <article className="dc-net">
                   <div className="dc-net-head">
                     <div>
-                      <h3>Elysium Testnet</h3>
+                      <h3 className="dc-net-title"><ChainLogo chainId={99801} size={18} /> Elysium Testnet</h3>
                       <span>Chain ID 99801</span>
                     </div>
                     <span className="dc-status-pill">Live</span>

@@ -26,6 +26,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { CalyxMark } from '@/components/CalyxBrand';
+import { ChainLogo } from '@/components/ChainLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { ensureWalletChain } from '@/lib/chainSwitch';
@@ -877,7 +878,7 @@ export function AdminConsole() {
                 setCustomTokenMemo(false);
               }}
             >
-              <span>{item.name}</span>
+              <span className="adm-tab-name"><ChainLogo chainId={item.id} size={16} /> {item.name}</span>
               <small>{item.id}</small>
             </button>
           ))}
@@ -1126,7 +1127,7 @@ export function AdminConsole() {
             <section className="adm-stats" aria-label="Deployment overview">
               <article className="adm-stat">
                 <span>Network</span>
-                <strong>{chain?.name}</strong>
+                <strong className="adm-chain-inline"><ChainLogo chainId={chainId} size={17} /> {chain?.name}</strong>
                 <small>Chain ID {chain?.id} · {contracts?.tokenSymbol ?? '—'}</small>
               </article>
               <article className="adm-stat">

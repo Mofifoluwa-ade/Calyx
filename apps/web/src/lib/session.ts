@@ -12,7 +12,7 @@ import {
   type WalletClient,
   type PublicClient,
 } from 'viem';
-import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWorkerAssignedEvent } from './contracts';
+import { calyxEscrowAbi, erc20Abi, getContracts } from './contracts';
 import { getChain, DEFAULT_CHAIN } from './chains';
 import { getWalletProvider, setActiveProvider } from './wallets';
 import { ensureWalletChain } from './chainSwitch';
@@ -179,44 +179,33 @@ export async function loadDashboardData(opts?: {
       });
       base.tokenBalance = bal as bigint;
 
-    // Read historical activity in bounded ranges to avoid a single oversized RPC log query.
-    const latestBlock = await publicClient.getBlockNumber();
-    const readLogsInChunks = async <T,>(read: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>) => {
-      const collected: T[] = [];
-      const chunkSize = 20_000n;
-      for (let fromBlock = 0n; fromBlock <= latestBlock; fromBlock += chunkSize) {
-        const toBlock = fromBlock + chunkSize - 1n > latestBlock ? latestBlock : fromBlock + chunkSize - 1n;
-        const page = await read(fromBlock, toBlock);
-        collected.push(...page);
-      }
-      return collected;
-    };
-    const [openedByRequester, openedByWorker, workerAssignments] = await Promise.all([
-      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
-        address: escrowAddress, event: sessionOpenedEvent, args: { requester: address }, fromBlock, toBlock,
-      })),
-      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
-        address: escrowAddress, event: sessionOpenedEvent, args: { worker: address }, fromBlock, toBlock,
-      })),
-      readLogsInChunks((fromBlock, toBlock) => publicClient.getLogs({
-        address: escrowAddress, event: sessionWorkerAssignedEvent, args: { worker: address }, fromBlock, toBlock,
-      })),
-    ]);
+    // Read sessions directly from contract storage. Scanning logs from block 0 in
+    // RPC-sized chunks can mean thousands of requests on chains with high block
+    // heights, which left the dashboard skeleton loading indefinitely.
+    const countRaw = (await publicClient.readContract({
+      address: escrowAddress,
+      abi: calyxEscrowAbi,
+      functionName: 'getSessionCount',
+    })) as bigint;
+    const total = Number(countRaw);
+    const maxToRead = 500;
+    const startIndex = total > maxToRead ? total - maxToRead : 0;
+    base.sessionsTruncated = total > maxToRead;
 
-    const accountLogs = [...openedByRequester, ...openedByWorker, ...workerAssignments]
-      .sort((a, b) => {
-        const blockOrder = (b.blockNumber ?? 0n) - (a.blockNumber ?? 0n);
-        if (blockOrder !== 0n) return blockOrder > 0n ? 1 : -1;
-        return Number((b.logIndex ?? 0) - (a.logIndex ?? 0));
-      }) as unknown as Array<{ args: { sessionId?: Hex }; transactionHash?: Hex }>;
-    const transactionBySession = new Map<Hex, Hex>();
-    for (const log of accountLogs) {
-      const sessionId = log.args.sessionId;
-      if (sessionId && log.transactionHash && !transactionBySession.has(sessionId)) {
-        transactionBySession.set(sessionId, log.transactionHash);
-      }
+    const indexes = Array.from({ length: total - startIndex }, (_, offset) => total - 1 - offset);
+    const sessionIds: Hex[] = [];
+    for (let offset = 0; offset < indexes.length; offset += 50) {
+      const batch = indexes.slice(offset, offset + 50);
+      const ids = await Promise.all(batch.map((index) =>
+        publicClient.readContract({
+          address: escrowAddress,
+          abi: calyxEscrowAbi,
+          functionName: 'sessionIds',
+          args: [BigInt(index)],
+        }) as Promise<Hex>,
+      ));
+      sessionIds.push(...ids);
     }
-    const sessionIds = [...new Set(accountLogs.map((log) => log.args.sessionId).filter((id): id is Hex => Boolean(id)))];
 
     const sessions: OnChainSession[] = [];
     // Bound concurrent contract reads so large wallets do not overwhelm public RPC endpoints.
@@ -229,11 +218,15 @@ export async function loadDashboardData(opts?: {
           functionName: 'sessions',
           args: [sessionId],
         })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number, Address, number, bigint];
-
+        const requester = raw[1];
+        const worker = raw[2];
+        if (requester.toLowerCase() !== address!.toLowerCase() && worker.toLowerCase() !== address!.toLowerCase()) {
+          return null;
+        }
         return {
           sessionId: raw[0],
-          requester: raw[1],
-          worker: raw[2],
+          requester,
+          worker,
           token: raw[3],
           maxDeposit: raw[4],
           claimedAmount: raw[5],
@@ -241,10 +234,9 @@ export async function loadDashboardData(opts?: {
           state: Number(raw[7]),
           taskHash: raw[8],
           feeBps: Number(raw[9]),
-          transactionHash: transactionBySession.get(sessionId),
         } satisfies OnChainSession;
       }));
-      sessions.push(...page);
+      for (const item of page) if (item) sessions.push(item);
     }
     base.sessions = sessions;
 

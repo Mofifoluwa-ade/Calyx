@@ -515,6 +515,18 @@ html[data-theme="dark"] .adm-btn-primary:hover:not(:disabled) {
   margin: 18px 0 4px;
 }
 
+.adm-tab-name,
+.adm-chain-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.adm-tab-name svg,
+.adm-chain-inline svg {
+  flex: none;
+}
+
 .adm-tab {
   display: flex;
   flex-direction: column;

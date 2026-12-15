@@ -1,21 +1,28 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  AlertTriangle,
   Briefcase,
+  CheckCircle2,
   Github,
   LayoutDashboard,
   Loader2,
   Plus,
   RefreshCw,
   Settings,
+  ShieldCheck,
   Wallet,
+  X,
 } from 'lucide-react';
-import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { CalyxMark } from '@/components/CalyxBrand';
+import { ChainLogo } from '@/components/ChainLogo';
+import { isVerifiedOwner } from '@/lib/deployments';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useCalyx } from './CalyxProvider';
+import { NetworkSwitcher } from './NetworkSwitcher';
 import { shortAddress } from './utils';
 
 const links = [
@@ -45,25 +52,6 @@ function Brand() {
   );
 }
 
-function NetworkPicker({ compact = false }: { compact?: boolean }) {
-  const { chainId, selectNetwork } = useCalyx();
-  const chain = getChain(chainId) ?? DEFAULT_CHAIN;
-
-  return (
-    <select
-      className={compact ? 'cx-select' : 'cx-network-select'}
-      aria-label="Network the app reads"
-      value={chainId}
-      onChange={(event) => void selectNetwork(Number(event.target.value))}
-    >
-      {SUPPORTED_CHAINS.map((item) => (
-        <option key={item.id} value={item.id}>{item.name}</option>
-      ))}
-      {!getChain(chainId) && <option value={chainId}>{chain.name}</option>}
-    </select>
-  );
-}
-
 function WalletControl({ compact = false }: { compact?: boolean }) {
   const { address, connect, connecting, chain } = useCalyx();
 
@@ -88,7 +76,11 @@ function WalletControl({ compact = false }: { compact?: boolean }) {
       </span>
       <span className="cx-wallet-meta">
         <strong>{shortAddress(address)}</strong>
-        {!compact && <span>{chain?.name ?? 'Testnet'}</span>}
+        {!compact && (
+          <span className="cx-wallet-chain">
+            <ChainLogo chainId={chain?.id ?? 0} size={11} /> {chain?.name ?? 'Testnet'}
+          </span>
+        )}
       </span>
     </Link>
   );
@@ -107,6 +99,18 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
     loading,
     feedLoading,
   } = useCalyx();
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice, setNotice]);
+
+  useEffect(() => {
+    if (!actionError) return;
+    const timer = window.setTimeout(() => setActionError(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [actionError, setActionError]);
 
   const isActive = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -141,15 +145,20 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
                 </Link>
               );
             })}
+            {isVerifiedOwner(address) && (
+              <Link href="/admin" className="cx-rail-link cx-rail-admin-link">
+                <span className="cx-rail-icon"><ShieldCheck size={16} strokeWidth={1.8} /></span>
+                Admin
+                <span className="cx-rail-admin-tag">owner</span>
+              </Link>
+            )}
           </nav>
         </div>
 
         <div className="cx-rail-bottom">
           <div className="cx-network-card">
             <span><span className="cx-live-dot" /> Testnet only</span>
-            <strong>{chain?.name ?? 'Unsupported network'}</strong>
-            <small>Chain {chain?.id ?? '—'}</small>
-            <NetworkPicker />
+            <NetworkSwitcher placement="up" align="left" />
           </div>
           <div className="cx-rail-foot">
             <span>v0.1 · escrow</span>
@@ -167,7 +176,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
         <div className="cx-mobilebar">
           <Brand />
           <div className="cx-topbar-actions">
-            <NetworkPicker compact />
+            <NetworkSwitcher compact align="right" placement="down" />
             <ThemeToggle />
             <button
               type="button"
@@ -192,7 +201,9 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
               {address && chain && (
                 <>
                   <span className="cx-crumb-sep">·</span>
-                  <span>{chain.name}</span>
+                  <span className="cx-crumb-chain">
+                    <ChainLogo chainId={chain.id} size={14} /> {chain.name}
+                  </span>
                 </>
               )}
             </div>
@@ -212,20 +223,6 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
               <WalletControl />
             </div>
           </header>
-
-          {actionError && (
-            <div className="cx-alert" role="alert" style={{ marginTop: 14 }}>
-              <p>{actionError}</p>
-              <button type="button" onClick={() => setActionError(null)}>Dismiss</button>
-            </div>
-          )}
-
-          {notice && (
-            <div className="cx-success" role="status" style={{ marginTop: 14 }}>
-              <p>{notice}</p>
-              <button type="button" onClick={() => setNotice(null)}>Dismiss</button>
-            </div>
-          )}
 
           {children}
         </div>
@@ -247,6 +244,29 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+
+      {(actionError || notice) && (
+        <div className="cx-toast-stack" aria-live="polite" aria-atomic="false">
+          {actionError && (
+            <div className="cx-toast cx-toast-error" role="alert">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <p>{actionError}</p>
+              <button type="button" onClick={() => setActionError(null)} aria-label="Dismiss error">
+                <X size={13} />
+              </button>
+            </div>
+          )}
+          {notice && (
+            <div className="cx-toast cx-toast-success" role="status">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <p>{notice}</p>
+              <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss notification">
+                <X size={13} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

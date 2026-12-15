@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { formatToken } from '@/lib/session';
+import { ChainLogo } from '@/components/ChainLogo';
 import type { OnChainSession } from '@/lib/session';
 import { getTokenMeta } from '@/lib/contracts';
 import { useCalyx } from './CalyxProvider';
@@ -101,6 +102,13 @@ export function OverviewView() {
   const balance = summaryReady && data?.tokenBalance != null
     ? formatToken(data.tokenBalance, decimals, '')
     : null;
+  const balanceCaption = !address
+    ? 'Connect a wallet to read your balance'
+    : balance != null
+      ? `Live on-chain balance · ≈ $${balance} USD`
+      : loading
+        ? 'Reading live balance from the chain…'
+        : 'Balance unavailable';
   const contractsReady = data?.contractsReady ?? Boolean(contracts?.escrow && contracts?.token);
   const openWork = (feed?.sessions ?? []).filter((session) => session.state === 'open');
   const explorer = chain?.blockExplorers?.default.url;
@@ -111,7 +119,7 @@ export function OverviewView() {
         <div className="cx-hero-copy">
           <span className="cx-hero-kicker">
             <ShieldCheck size={12} />
-            {address ? `${chain?.name ?? 'Testnet'} · live escrow` : 'Testnet escrow sessions'}
+            <span className="cx-chain-inline">{address ? <><ChainLogo chainId={chainId} size={12} /> {chain?.name ?? 'Testnet'} · live escrow</> : 'Testnet escrow sessions'}</span>
           </span>
           <h1 className="cx-hero-title">
             {address ? <>Your work, <em>accounted for.</em></> : <>Escrow for agent work, <em>without the guesswork.</em></>}
@@ -142,15 +150,13 @@ export function OverviewView() {
             <span>{symbol}</span>
           </div>
           <div className="cx-balance-amount">
-            {balance ?? '—'}
+            {balance ?? (address && loading ? '…' : '—')}
             <span className="cx-balance-symbol">{symbol}</span>
           </div>
-          <span className="cx-balance-caption">
-            {address ? 'On-chain test-token balance' : 'Connect a wallet to read your balance'}
-          </span>
+          <span className="cx-balance-caption">{balanceCaption}</span>
           <div className="cx-balance-meta">
             <span><Lock size={11} /> {summaryReady ? `${openSessions.length} open` : '— open'}</span>
-            <span>{chain?.name ?? 'Testnet'}</span>
+            <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={12} /> {chain?.name ?? 'Testnet'}</span>
           </div>
         </div>
       </section>
@@ -250,7 +256,7 @@ export function OverviewView() {
         <div className="cx-stack-16">
           <div className="cx-card cx-panel">
             <p className="cx-eyebrow">Network</p>
-            <h2 style={{ margin: '0 0 4px', fontSize: 16, letterSpacing: '-0.035em' }}>{chain?.name ?? 'Unsupported'}</h2>
+            <h2 className="cx-chain-title"><ChainLogo chainId={chainId} size={20} /> {chain?.name ?? 'Unsupported'}</h2>
             <p style={{ margin: '0 0 14px', color: 'var(--cx-muted)', fontSize: 11 }}>
               Chain {chain?.id ?? '—'} · {contractsReady ? 'escrow configured' : 'no escrow address in this build'}
             </p>
@@ -304,7 +310,7 @@ export function OverviewView() {
         <div className="cx-panel-head" style={{ padding: '0 24px' }}>
           <div>
             <p className="cx-eyebrow">Marketplace</p>
-            <h2>Open on {chain?.name ?? 'this testnet'}</h2>
+            <h2 className="cx-chain-title"><ChainLogo chainId={chainId} size={20} /> Open on {chain?.name ?? 'this testnet'}</h2>
             <p>Unassigned sessions with a budget already reserved.</p>
           </div>
           <Link href="/app/work" className="cx-btn cx-btn-ghost cx-btn-sm">
