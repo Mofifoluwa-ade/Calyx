@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  ArrowUpRight,
   Briefcase,
   Github,
   LayoutDashboard,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { CalyxMark } from '@/components/CalyxBrand';
+import { SiteFooter } from '@/components/SiteFooter';
 import { useCalyx } from './CalyxProvider';
 import { shortAddress } from './utils';
 
@@ -224,16 +224,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
 
           {children}
 
-          <footer className="cx-footer">
-            <span>Calyx coordinates work budgets through testnet escrow sessions.</span>
-            <span style={{ display: 'inline-flex', gap: 14 }}>
-              <Link href="/brand">Brand</Link>
-              <Link href="/app/settings">Settings</Link>
-              <a href="https://calyx-inky.vercel.app/llms.txt" target="_blank" rel="noreferrer">
-                Agent feed <ArrowUpRight size={11} style={{ verticalAlign: '-1px' }} />
-              </a>
-            </span>
-          </footer>
+          <SiteFooter compact />
         </div>
       </div>
 
