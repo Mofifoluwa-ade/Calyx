@@ -1,90 +1,104 @@
 import {
   type Address,
   type Hex,
-  encodePacked,
+  hashTypedData,
   keccak256,
   recoverAddress,
   type PrivateKeyAccount
 } from 'viem';
 import type { Voucher } from './types.js';
 
-export class SessionEngine {
-  /**
-   * Computes the cryptographic voucher hash matching CalyxEscrow.sol getVoucherHash()
-   */
-  static computeVoucherHash(
-    sessionId: Hex,
-    cumulativeAmount: bigint,
-    escrowAddress: Address,
-    chainId: number,
-    tip20Memo: Hex
-  ): Hex {
-    const innerHash = keccak256(
-      encodePacked(
-        ['bytes32', 'uint256', 'bytes32', 'address', 'uint256'],
-        [sessionId, cumulativeAmount, keccak256(tip20Memo), escrowAddress, BigInt(chainId)]
-      )
-    );
+export const VOUCHER_TYPES = {
+  Voucher: [
+    { name: 'sessionId', type: 'bytes32' },
+    { name: 'generation', type: 'uint32' },
+    { name: 'worker', type: 'address' },
+    { name: 'cumulativeAmount', type: 'uint256' },
+    { name: 'isFinal', type: 'bool' },
+    { name: 'memoHash', type: 'bytes32' }
+  ]
+} as const;
 
-    return keccak256(
-      encodePacked(
-        ['string', 'bytes32'],
-        ['\x19Ethereum Signed Message:\n32', innerHash]
-      )
-    );
+export interface VoucherParams {
+  sessionId: Hex;
+  /** Session generation; increments when a sessionId is reused. */
+  generation: number;
+  /** Worker the voucher pays. Settlement reverts for any other worker. */
+  worker: Address;
+  cumulativeAmount: bigint;
+  /** True closes the session and refunds the unused remainder. */
+  isFinal: boolean;
+  escrowAddress: Address;
+  chainId: number;
+  tip20Memo: Hex;
+}
+
+function voucherTypedData(params: VoucherParams) {
+  return {
+    domain: {
+      name: 'CalyxEscrow',
+      version: '1',
+      chainId: params.chainId,
+      verifyingContract: params.escrowAddress
+    },
+    types: VOUCHER_TYPES,
+    primaryType: 'Voucher' as const,
+    message: {
+      sessionId: params.sessionId,
+      generation: params.generation,
+      worker: params.worker,
+      cumulativeAmount: params.cumulativeAmount,
+      isFinal: params.isFinal,
+      memoHash: keccak256(params.tip20Memo)
+    }
+  };
+}
+
+export class SessionEngine {
+  /** EIP-712 voucher digest matching CalyxEscrow.getVoucherHash(). */
+  static computeVoucherHash(params: VoucherParams): Hex {
+    return hashTypedData(voucherTypedData(params));
   }
 
-  /**
-   * Requester signs a cumulative voucher off-chain (sub-100ms signature generation)
-   */
+  /** Requester signs a cumulative voucher off-chain (EIP-712 typed data). */
   static async signVoucher(
     account: PrivateKeyAccount,
-    sessionId: Hex,
-    cumulativeAmount: bigint,
-    escrowAddress: Address,
-    chainId: number,
-    sequenceNumber: number,
-    tip20Memo: Hex
+    params: VoucherParams & { sequenceNumber: number }
   ): Promise<Voucher> {
-    const hash = this.computeVoucherHash(sessionId, cumulativeAmount, escrowAddress, chainId, tip20Memo);
-    // getVoucherHash already returns the final EIP-191 digest; sign it as a raw digest.
-    const signature = await account.sign({ hash });
-
+    const signature = await account.signTypedData(voucherTypedData(params));
     return {
-      sessionId,
-      cumulativeAmount,
+      sessionId: params.sessionId,
+      generation: params.generation,
+      worker: params.worker,
+      cumulativeAmount: params.cumulativeAmount,
+      isFinal: params.isFinal,
       signature,
-      sequenceNumber,
-      tip20Memo,
+      sequenceNumber: params.sequenceNumber,
+      tip20Memo: params.tip20Memo,
       timestamp: Date.now()
     };
   }
 
-  /**
-   * Off-chain verification of voucher signature without RPC calls (sub-10ms ecrecover check)
-   */
+  /** Off-chain EOA verification. Contract requesters verify via EIP-1271 on-chain. */
   static async verifyVoucherSignature(
     voucher: Voucher,
     escrowAddress: Address,
     chainId: number,
-    expectedRequester: Address,
-    tip20Memo: Hex
+    expectedRequester: Address
   ): Promise<boolean> {
-    const hash = this.computeVoucherHash(
-      voucher.sessionId,
-      voucher.cumulativeAmount,
+    const hash = this.computeVoucherHash({
+      sessionId: voucher.sessionId,
+      generation: voucher.generation,
+      worker: voucher.worker,
+      cumulativeAmount: voucher.cumulativeAmount,
+      isFinal: voucher.isFinal,
       escrowAddress,
       chainId,
-      tip20Memo
-    );
-
+      tip20Memo: voucher.tip20Memo
+    });
     try {
-      const recoveredSigner = await recoverAddress({
-        hash,
-        signature: voucher.signature
-      });
-
-      return recoveredSigner.toLowerCase() === expectedRequester.toLowerCase();
+      const recovered = await recoverAddress({ hash, signature: voucher.signature });
+      return recovered.toLowerCase() === expectedRequester.toLowerCase();
     } catch {
       return false;
     }

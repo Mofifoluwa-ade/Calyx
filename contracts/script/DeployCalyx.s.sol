@@ -36,10 +36,22 @@ contract DeployCalyx is Script {
             console.log("Existing token:", tokenAddress);
         }
         CalyxEscrow escrow = new CalyxEscrow(feeRecipient);
-        escrow.setSupportedToken(tokenAddress, true);
+        // Memo support is an owner-set per-token flag (audit H4). MockTIP20
+        // supports memos; for an existing token set CALYX_TOKEN_MEMO_SUPPORT
+        // only if it is a real TIP-20 with transferWithMemo.
+        bool memoSupport = existingToken == address(0)
+            ? true
+            : vm.envOr("CALYX_TOKEN_MEMO_SUPPORT", false);
+        escrow.setSupportedToken(tokenAddress, true, memoSupport);
         VerifierRegistry registry = new VerifierRegistry();
         registry.registerVerifier("capability:code-fix-runner/v1", "https://verifier.calyx.xyz");
+        registry.setVerifierStatus(deployer, true);
         vm.stopBroadcast();
+
+        require(escrow.owner() == deployer, "Owner mismatch");
+        require(escrow.feeRecipient() == feeRecipient, "Fee recipient mismatch");
+        require(escrow.supportedTokens(tokenAddress), "Token not allowlisted");
+        require(escrow.tokenMemoSupport(tokenAddress) == memoSupport, "Memo flag mismatch");
 
         console.log("CalyxEscrow:", address(escrow));
         console.log("VerifierRegistry:", address(registry));

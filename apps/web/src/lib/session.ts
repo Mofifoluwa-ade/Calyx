@@ -228,7 +228,7 @@ export async function loadDashboardData(opts?: {
           abi: calyxEscrowAbi,
           functionName: 'sessions',
           args: [sessionId],
-        })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
+        })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number, Address, number, bigint];
 
         return {
           sessionId: raw[0],
@@ -374,19 +374,38 @@ export async function releaseSessionOnChain(sessionId: Hex, opts?: { chainId?: n
     abi: calyxEscrowAbi,
     functionName: 'sessions',
     args: [sessionId],
-  })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
+  })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number, Address, number, bigint];
   const amount = raw[4];
   const memo = toHex('CALYX_RELEASE');
-  const inner = keccak256(encodePacked(
-    ['bytes32', 'uint256', 'bytes32', 'address', 'uint256'],
-    [sessionId, amount, keccak256(memo), contracts.escrow!, BigInt(chainId)],
-  ));
-  const signature = await walletClient.signMessage({ account, message: { raw: inner } });
+  // EIP-712 voucher bound to worker + generation, marked final (audit H2/H3/M5).
+  const signature = await walletClient.signTypedData({
+    account,
+    domain: { name: 'CalyxEscrow', version: '1', chainId, verifyingContract: contracts.escrow! },
+    types: {
+      Voucher: [
+        { name: 'sessionId', type: 'bytes32' },
+        { name: 'generation', type: 'uint32' },
+        { name: 'worker', type: 'address' },
+        { name: 'cumulativeAmount', type: 'uint256' },
+        { name: 'isFinal', type: 'bool' },
+        { name: 'memoHash', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'Voucher',
+    message: {
+      sessionId,
+      generation: raw[11],
+      worker: raw[2],
+      cumulativeAmount: amount,
+      isFinal: true,
+      memoHash: keccak256(memo),
+    },
+  });
   const hash = await walletClient.writeContract({
     address: contracts.escrow!,
     abi: calyxEscrowAbi,
     functionName: 'settleSession',
-    args: [sessionId, amount, signature, memo],
+    args: [sessionId, amount, true, signature, memo],
     account,
     chain,
   });
