@@ -12,6 +12,7 @@ import {
   isAdminAddress,
   isAllowedOrigin,
   normalizeAddress,
+  parseAdminMessage,
   readChallengeCookie,
   type AdminSession,
 } from '@/lib/adminAuth';
@@ -51,6 +52,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'This wallet is not an admin.' }, { status: 403 });
   }
 
+  const parsed = parseAdminMessage(challenge.message);
+  const now = Date.now();
+  const expectedHost = request.headers.get('x-forwarded-host') || request.headers.get('host') || request.nextUrl.host;
+  const expectedOrigin = request.headers.get('origin') || request.nextUrl.origin;
+  if (!parsed || parsed.address.toLowerCase() !== address.toLowerCase()) {
+    return NextResponse.json({ error: 'Invalid sign-in challenge.' }, { status: 400 });
+  }
+  if (parsed.host !== expectedHost || parsed.uri !== expectedOrigin) {
+    return NextResponse.json({ error: 'Sign-in challenge origin mismatch.' }, { status: 400 });
+  }
+  if (parsed.issuedAt > now + 60_000 || now - parsed.issuedAt > 10 * 60 * 1000 + 60_000) {
+    return NextResponse.json({ error: 'Sign-in challenge expired. Request a new one and try again.' }, { status: 400 });
+  }
+  if (parsed.expirationTime <= now || parsed.expirationTime > now + ADMIN_SESSION_TTL_SECONDS * 1000 + 60_000) {
+    return NextResponse.json({ error: 'Sign-in challenge expiration is invalid.' }, { status: 400 });
+  }
+
   let valid = false;
   try {
     valid = await verifyMessage({
@@ -67,7 +85,7 @@ export async function POST(request: NextRequest) {
 
   const session: AdminSession = {
     address,
-    exp: Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000,
+    exp: parsed.expirationTime,
     message: challenge.message,
     signature: signature as Hex,
   };
