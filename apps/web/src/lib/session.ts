@@ -466,6 +466,9 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
   if (chainId === 46630) {
     throw new Error('Robinhood uses testnet USDG from the Paxos faucet. Open https://faucet.paxos.com/?network=robinhood to claim it.');
   }
+  if (chainId === 99801) {
+    throw new Error('Elysium uses bridged testnet USDC. Claim test USDC on HyperEVM testnet and bridge it to Elysium.');
+  }
   const tokenAddress = contracts.token;
 
   const currentHex = await ethereum.request({ method: 'eth_chainId' });

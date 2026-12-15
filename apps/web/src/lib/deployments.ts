@@ -30,6 +30,11 @@ export const VERIFIED_DEPLOYMENTS: Partial<Record<SupportedChainId, VerifiedDepl
     token: '0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7',
     verifier: '0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52',
   },
+  99801: {
+    escrow: '0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8',
+    token: '0x7D29d8047B905000459c0E80c34a26CeedcB47b2',
+    verifier: '0x8c59fa73F59CE1F6cf631b202861233043d7C982',
+  },
 };
 
 export function verifiedDeployment(chainId: number): VerifiedDeployment | null {

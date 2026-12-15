@@ -303,6 +303,16 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
       );
       return;
     }
+    if (chainId === 99801) {
+      const url = 'https://faucet.circle.com/';
+      const opened = window.open(url, '_blank', 'noopener,noreferrer');
+      setNotice(
+        opened
+          ? 'Opened Circle\u2019s testnet faucet. Claim test USDC on HyperEVM testnet, bridge it to Elysium, then refresh.'
+          : 'Elysium USDC is bridged from HyperEVM testnet. Claim test USDC at https://faucet.circle.com/, bridge it to Elysium, then refresh.',
+      );
+      return;
+    }
     setFaucetLoading(true);
     try {
       await requestTestTokensOnChain({ chainId });

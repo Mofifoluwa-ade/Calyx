@@ -135,7 +135,9 @@ export function SettingsView() {
                   ? 'Request OUSD and gas tokens from the official Tempo Moderato faucet. Testnet funds stay on this testnet.'
                   : chainId === 46630
                     ? 'Open the Paxos USDG faucet in a new tab, claim testnet USDG to this wallet, then return and refresh. Use the official Robinhood faucet for testnet ETH.'
-                    : `Request 1,000 ${symbol} from the test-only mint on ${chain?.name ?? 'this network'}. The faucet is unavailable when no token contract is configured.`}
+                    : chainId === 99801
+                      ? 'Elysium uses bridged testnet USDC. Claim test USDC on HyperEVM testnet from Circle, bridge it to Elysium, then refresh. The button opens the faucet.'
+                      : `Request 1,000 ${symbol} from the test-only mint on ${chain?.name ?? 'this network'}. The faucet is unavailable when no token contract is configured.`}
               </p>
             </div>
           </div>

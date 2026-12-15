@@ -39,12 +39,27 @@ Both chains used the same deployer nonce, so they share deterministic addresses:
 - Robinhood explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD).
 - Giwa explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD).
 
+### Elysium Testnet (chain ID 99801)
+
+Deployed from deployer nonce 0:
+
+| Contract | Address |
+| --- | --- |
+| `CalyxEscrow` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` |
+| USDC (bridged, session token) | `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` |
+| Mock `tUSD` token (legacy, allowlisted) | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
+| `VerifierRegistry` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
+
+- Verified with the full approve → open → settle flow on Elysium using mock tUSD; canonical USDC was allowlisted and the app now targets USDC for Elysium sessions.
+- HYPE is the native gas token (bridged from HyperEVM testnet 998).
+- Elysium sessions use canonical bridged testnet USDC (6 decimals); mock tUSD remains allowlisted for legacy test sessions.
+
 ### Common configuration
 
 - Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
 - The mock token is allowlisted, has 6 decimals and an unrestricted test mint.
 - Protocol fee: 150 bps (1.5%).
-- Elysium Testnet (99801) is not deployed yet; it needs test HYPE in the deployer wallet.
+- All four configured testnets now have live deployments.
 
 The web app uses these as verified defaults in `apps/web/src/lib/deployments.ts`. A matching `NEXT_PUBLIC_CALYX_*` variable still takes precedence, so a different deployment can override them without a code change.
 
