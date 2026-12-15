@@ -43,8 +43,8 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 - Legacy mock tUSD allowlisted on Robinhood and Giwa: `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7`
 - Robinhood and Giwa verifier registry: `0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52`
 - Elysium Testnet (99801) escrow: `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8`
-- Elysium Testnet session token (mock tUSD, 6 decimals): `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2`
-- Elysium Testnet allowlisted USDC (bridged, 6 decimals): `0x7D29d8047B905000459c0E80c34a26CeedcB47b2`
+- Elysium Testnet session token (bridged USDC, 6 decimals): `0x7D29d8047B905000459c0E80c34a26CeedcB47b2`
+- Elysium Testnet legacy mock tUSD allowlisted (6 decimals): `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2`
 - Elysium Testnet verifier registry: `0x8c59fa73F59CE1F6cf631b202861233043d7C982`
 - Tempo OUSD and gas tokens come from the official faucet (`tempo_fundAddress`); no mock token is used on Tempo.
 - Elysium uses native HYPE for gas; test HYPE can be bridged from HyperEVM testnet 998.

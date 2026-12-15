@@ -46,13 +46,13 @@ Deployed from deployer nonce 0:
 | Contract | Address |
 | --- | --- |
 | `CalyxEscrow` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` |
-| Mock `tUSD` token | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
-| USDC (bridged, allowlisted) | `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` |
+| USDC (bridged, session token) | `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` |
+| Mock `tUSD` token (legacy, allowlisted) | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
 | `VerifierRegistry` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
 
-- Verified with the full approve → open → settle flow on Elysium using mock tUSD.
-- HYPE is the native gas token (bridged from HyperEVM testnet 998). Canonical bridged testnet USDC (6 decimals) is allowlisted alongside mock tUSD.
-- Elysium uses mock tUSD for in-app faucet sessions; canonical USDC is supported for real testnet USDC once acquired.
+- Verified with the full approve → open → settle flow on Elysium using mock tUSD; canonical USDC was allowlisted and the app now targets USDC for Elysium sessions.
+- HYPE is the native gas token (bridged from HyperEVM testnet 998).
+- Elysium sessions use canonical bridged testnet USDC (6 decimals); mock tUSD remains allowlisted for legacy test sessions.
 
 ### Common configuration
 

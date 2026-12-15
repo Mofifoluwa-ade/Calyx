@@ -32,7 +32,7 @@ export const VERIFIED_DEPLOYMENTS: Partial<Record<SupportedChainId, VerifiedDepl
   },
   99801: {
     escrow: '0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8',
-    token: '0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2',
+    token: '0x7D29d8047B905000459c0E80c34a26CeedcB47b2',
     verifier: '0x8c59fa73F59CE1F6cf631b202861233043d7C982',
   },
 };
