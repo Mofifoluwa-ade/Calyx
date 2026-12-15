@@ -153,7 +153,7 @@ export function SettingsView() {
 
         <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
           <div className="cx-setting-copy">
-            <span className="cx-setting-icon" style={{ background: '#eef1fb', color: '#4f5f9e' }}>
+            <span className="cx-setting-icon" style={{ background: 'var(--cx-violet)', color: 'var(--cx-violet-ink)' }}>
               <FileText size={17} />
             </span>
             <div style={{ minWidth: 0, flex: 1 }}>

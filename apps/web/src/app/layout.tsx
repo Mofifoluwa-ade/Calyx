@@ -6,6 +6,7 @@ import { SiteFrame } from '@/components/SiteFrame';
 const siteUrl = new URL('https://calyx-inky.vercel.app');
 const description =
   'Calyx coordinates work budgets through testnet escrow sessions, with requester-authorized settlement and expiry refunds.';
+const themeInit = `(function(){try{var t=localStorage.getItem('calyx.theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='light';}})();`;
 
 export const metadata: Metadata = {
   metadataBase: siteUrl,
@@ -41,8 +42,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#12352e',
-  colorScheme: 'light',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#12352e' },
+    { media: '(prefers-color-scheme: dark)', color: '#081713' },
+  ],
+  colorScheme: 'light dark',
   width: 'device-width',
   initialScale: 1,
 };
@@ -60,7 +64,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   };
 
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInit }} />
+      </head>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
         <SiteFrame>{children}</SiteFrame>

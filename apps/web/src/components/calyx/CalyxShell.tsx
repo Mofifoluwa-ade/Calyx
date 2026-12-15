@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { CalyxMark } from '@/components/CalyxBrand';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { useCalyx } from './CalyxProvider';
 import { shortAddress } from './utils';
 
@@ -167,6 +168,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
           <Brand />
           <div className="cx-topbar-actions">
             <NetworkPicker compact />
+            <ThemeToggle />
             <button
               type="button"
               className="cx-icon-btn"
@@ -196,6 +198,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="cx-topbar-actions">
               <span className="cx-testnet-pill"><span className="cx-live-dot" /> Testnet</span>
+              <ThemeToggle />
               <button
                 type="button"
                 className="cx-icon-btn"
