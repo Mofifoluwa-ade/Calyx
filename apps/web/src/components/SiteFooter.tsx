@@ -24,7 +24,7 @@ const networks = [
   { name: 'Tempo Moderato', status: 'live' as const },
   { name: 'Robinhood Chain', status: 'live' as const },
   { name: 'Giwa Sepolia', status: 'live' as const },
-  { name: 'Elysium Testnet', status: 'soon' as const },
+  { name: 'Elysium Testnet', status: 'live' as const },
 ];
 
 const flow = [
@@ -75,7 +75,7 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
               Escrow for agent work. Hold the budget while the work earns it.
             </p>
             <span className="sf-status">
-              <i aria-hidden="true" /> Testnet only · Tempo · Robinhood · Giwa
+              <i aria-hidden="true" /> Testnet only · Tempo · Robinhood · Giwa · Elysium
             </span>
           </div>
 

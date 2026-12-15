@@ -264,7 +264,7 @@ voucherHash = keccak256(abi.encodePacked(
             <section className="dc-section" id="networks">
               <p className="dc-eyebrow">03 — Networks &amp; addresses</p>
               <h2>
-                Three live testnets. <em>One more on the way.</em>
+                Four live testnets. <em>One escrow model.</em>
               </h2>
               <p className="dc-lead">
                 The same contracts are deployed across supported testnets. Token allowlisting is per-escrow, and the app reads each network independently.
@@ -380,11 +380,35 @@ voucherHash = keccak256(abi.encodePacked(
                       <h3>Elysium Testnet</h3>
                       <span>Chain ID 99801</span>
                     </div>
-                    <span className="dc-status-pill soon">Pending</span>
+                    <span className="dc-status-pill">Live</span>
                   </div>
-                  <p className="dc-net-note" style={{ borderTop: 0, marginTop: 0, paddingTop: 0 }}>
-                    Configured in the app but not deployed yet. The deployer needs a small amount of testnet HYPE before the same escrow stack can be deployed.
-                  </p>
+                  <dl>
+                    <div>
+                      <dt>Escrow</dt>
+                      <dd><CopyInline value="0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8" /></dd>
+                    </div>
+                    <div>
+                      <dt>Token</dt>
+                      <dd>Mock tUSD <CopyInline value="0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2" /></dd>
+                    </div>
+                    <div>
+                      <dt>USDC</dt>
+                      <dd>Allowlisted <CopyInline value="0x7D29d8047B905000459c0E80c34a26CeedcB47b2" /></dd>
+                    </div>
+                    <div>
+                      <dt>Registry</dt>
+                      <dd><CopyInline value="0x8c59fa73F59CE1F6cf631b202861233043d7C982" /></dd>
+                    </div>
+                    <div>
+                      <dt>RPC</dt>
+                      <dd><a href="https://testnet-rpc.elysium.kinetiq.xyz" target="_blank" rel="noreferrer">testnet-rpc.elysium.kinetiq.xyz</a></dd>
+                    </div>
+                    <div>
+                      <dt>Explorer</dt>
+                      <dd><a href="https://elysium.kinetiq.xyz/testnet-explorer" target="_blank" rel="noreferrer">elysium.kinetiq.xyz/testnet-explorer</a></dd>
+                    </div>
+                  </dl>
+                  <p className="dc-net-note">Uses the test-only mock tUSD token minted by the in-app faucet. Canonical bridged testnet USDC (6 decimals, above) is allowlisted. HYPE is the native gas token; bridge it from HyperEVM testnet or use the official faucet.</p>
                 </article>
               </div>
 
@@ -475,7 +499,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <strong>Giwa:</strong> use the <a href="https://faucet.lambda256.io/" target="_blank" rel="noreferrer" className="dc-link">Nodit faucet</a> or <a href="https://faucet.giwa.io/" target="_blank" rel="noreferrer" className="dc-link">official Giwa faucet</a> for testnet ETH, then the in-app faucet for 1,000 mock tUSD.
                 </li>
                 <li>
-                  <strong>Elysium:</strong> not deployed yet. The <a href="https://testnet.elysium.kinetiq.xyz/faucet/" target="_blank" rel="noreferrer" className="dc-link">official faucet</a> requires a connected wallet; the deployer still needs test HYPE.
+                  <strong>Elysium:</strong> bridge HYPE from HyperEVM testnet (998) to Elysium testnet (99801) using the official bridge to pay gas, then use the in-app faucet for 1,000 mock tUSD. Canonical bridged testnet USDC is also allowlisted on the escrow.
                 </li>
               </ul>
             </section>
@@ -548,7 +572,7 @@ voucherHash = keccak256(abi.encodePacked(
                 <li><strong>Requester-authorized settlement.</strong> The escrow verifies the requester&apos;s signed voucher. It does not independently verify work or enforce a verifier registry attestation.</li>
                 <li><strong>Owner controls.</strong> The deployer owns the escrow and can allowlist tokens, set the fee recipient and set the protocol fee (max 10%). The current contract has no <code>transferOwnership</code> function.</li>
                 <li><strong>Local briefs.</strong> Titles and descriptions are stored in browser local storage, not on-chain and not synced between devices.</li>
-                <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Giwa and legacy Robinhood sessions) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
+                <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Robinhood, Giwa and Elysium) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
                 <li><strong>Not audited.</strong> This is testnet software. Treat it as a prototype, not production custody.</li>
               </ul>
             </section>
@@ -563,13 +587,13 @@ voucherHash = keccak256(abi.encodePacked(
                 <details open>
                   <summary>Is Calyx available on mainnet?</summary>
                   <div className="dc-faq-body">
-                    <p>No. Calyx currently supports configured testnets only: Tempo Moderato, Robinhood Chain Testnet and Giwa Sepolia. Elysium is pending deployer gas. Mainnet transactions are not enabled.</p>
+                    <p>No. Calyx currently supports configured testnets only: Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia and Elysium Testnet. Mainnet transactions are not enabled.</p>
                   </div>
                 </details>
                 <details>
                   <summary>Which token is used for budgets?</summary>
                   <div className="dc-faq-body">
-                    <p>Tempo uses <strong>OUSD</strong>, Tempo&apos;s recommended testnet stablecoin. Robinhood uses canonical testnet <strong>USDG</strong> (6 decimals). Giwa currently uses the test-only <strong>mock tUSD</strong> minted by the in-app faucet.</p>
+                    <p>Tempo uses <strong>OUSD</strong>, Tempo&apos;s recommended testnet stablecoin. Robinhood uses canonical testnet <strong>USDG</strong> (6 decimals) and allowlists legacy mock tUSD. Giwa and Elysium use the test-only <strong>mock tUSD</strong> minted by the in-app faucet. Elysium&apos;s escrow also allowlists canonical bridged testnet USDC.</p>
                   </div>
                 </details>
                 <details>
