@@ -15,6 +15,7 @@ import {
 import { calyxEscrowAbi, erc20Abi, getContracts, sessionOpenedEvent, sessionWorkerAssignedEvent } from './contracts';
 import { getChain, DEFAULT_CHAIN } from './chains';
 import { getWalletProvider, setActiveProvider } from './wallets';
+import { ensureWalletChain } from './chainSwitch';
 
 export { connectInstalledWallet, disconnectWallet, getWalletProvider, subscribeActiveWallet } from './wallets';
 
@@ -271,42 +272,7 @@ export async function openSessionOnChain(
     );
   }
 
-  const currentHex = await ethereum.request({ method: 'eth_chainId' });
-  const current = Number.parseInt(String(currentHex), 16);
-  if (current !== chainId) {
-    try {
-      await ethereum.request({
-        method: 'wallet_switchEthereumChain',
-        params: [{ chainId: `0x${chainId.toString(16)}` }],
-      });
-    } catch (switchErr: any) {
-      if (switchErr?.code === 4902) {
-        await ethereum.request({
-          method: 'wallet_addEthereumChain',
-          params: [
-            {
-              chainId: `0x${chainId.toString(16)}`,
-              chainName: chain.name,
-              nativeCurrency: chain.nativeCurrency,
-              rpcUrls: chain.rpcUrls.default.http,
-              blockExplorerUrls: chain.blockExplorers
-                ? [chain.blockExplorers.default.url]
-                : undefined,
-            },
-          ],
-        });
-        await ethereum.request({
-          method: 'wallet_switchEthereumChain',
-          params: [{ chainId: `0x${chainId.toString(16)}` }],
-        });
-      } else {
-        throw switchErr;
-      }
-    }
-  }
-
-  const walletChainHex = await ethereum.request({ method: 'eth_chainId' });
-  if (Number.parseInt(String(walletChainHex), 16) !== chainId) throw new Error('Wallet is not connected to the selected testnet.');
+  await ensureWalletChain(chainId, ethereum);
 
   const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
   const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
@@ -363,13 +329,7 @@ export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: num
   const contracts = getContracts(chainId);
   if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
 
-  const currentHex = await ethereum.request({ method: 'eth_chainId' });
-  if (Number.parseInt(String(currentHex), 16) !== chainId) {
-    await ethereum.request({
-      method: 'wallet_switchEthereumChain',
-      params: [{ chainId: `0x${chainId.toString(16)}` }],
-    });
-  }
+  await ensureWalletChain(chainId, ethereum);
 
   const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
   const [account] = await walletClient.requestAddresses();
@@ -394,13 +354,7 @@ async function walletOnChain(chainId: number) {
   if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
   const contracts = getContracts(chainId);
   if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
-  const currentHex = await ethereum.request({ method: 'eth_chainId' });
-  if (Number.parseInt(String(currentHex), 16) !== chainId) {
-    await ethereum.request({
-      method: 'wallet_switchEthereumChain',
-      params: [{ chainId: `0x${chainId.toString(16)}` }],
-    });
-  }
+  await ensureWalletChain(chainId, ethereum);
   const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
   const [account] = await walletClient.requestAddresses();
   if (!account) throw new Error('Wallet returned no account.');
@@ -471,26 +425,7 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
   }
   const tokenAddress = contracts.token;
 
-  const currentHex = await ethereum.request({ method: 'eth_chainId' });
-  if (Number.parseInt(String(currentHex), 16) !== chainId) {
-    const params = [{ chainId: `0x${chainId.toString(16)}` }];
-    try {
-      await ethereum.request({ method: 'wallet_switchEthereumChain', params });
-    } catch (cause) {
-      if ((cause as { code?: number })?.code !== 4902) throw cause;
-      await ethereum.request({
-        method: 'wallet_addEthereumChain',
-        params: [{
-          chainId: `0x${chainId.toString(16)}`,
-          chainName: chain.name,
-          nativeCurrency: chain.nativeCurrency,
-          rpcUrls: chain.rpcUrls.default.http,
-          blockExplorerUrls: chain.blockExplorers ? [chain.blockExplorers.default.url] : undefined,
-        }],
-      });
-      await ethereum.request({ method: 'wallet_switchEthereumChain', params });
-    }
-  }
+  await ensureWalletChain(chainId, ethereum);
 
   const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
   const [account] = await walletClient.requestAddresses();

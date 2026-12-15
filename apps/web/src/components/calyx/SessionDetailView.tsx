@@ -359,7 +359,7 @@ export function SessionDetailView() {
                     onClick={() => void switchNetwork(chainId)}
                     disabled={switching}
                   >
-                    {switching ? 'Switching…' : `Switch wallet to ${chain?.name ?? 'testnet'}`}
+                    {switching ? 'Switching…' : `Add or switch to ${chain?.name ?? 'testnet'}`}
                   </button>
                 )}
               </>

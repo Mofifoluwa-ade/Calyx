@@ -30,6 +30,16 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
+  // Owner-only admin console. Standalone frame; never linked from public nav or footer.
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return (
+      <>
+        {children}
+        <WalletPickerHost />
+      </>
+    );
+  }
+
   return (
     <>
       <div className="shell">{children}</div>

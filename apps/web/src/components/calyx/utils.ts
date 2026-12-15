@@ -1,4 +1,5 @@
 import type { MarketSessionJson, MarketStatus } from '@/lib/market';
+import { isChainMissingError, isWalletRejection, walletRawMessage } from '@/lib/chainSwitch';
 
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
@@ -29,11 +30,16 @@ export function shortId(value?: string | null) {
 }
 
 export function walletErrorMessage(error: unknown) {
-  const walletError = error as { code?: number; message?: string; shortMessage?: string };
-  if (walletError.code === 4001) return 'The request was cancelled in your wallet. Try again when you are ready.';
-  if (walletError.code === -32002) return 'A wallet request is already open. Finish it in your wallet, then retry.';
-  if (walletError.code === 4902) return 'This testnet is not in your wallet yet. Calyx can add it when you switch networks.';
-  return walletError.shortMessage || walletError.message || 'The wallet could not complete this request.';
+  if (isWalletRejection(error)) {
+    return 'The request was cancelled in your wallet. Try again when you are ready.';
+  }
+  if ((error as { code?: number })?.code === -32002) {
+    return 'A wallet request is already open. Finish it in your wallet, then retry.';
+  }
+  if (isChainMissingError(error)) {
+    return 'This testnet is not in your wallet yet. Choose the network again so your wallet can prompt you to add it.';
+  }
+  return walletRawMessage(error) || 'The wallet could not complete this request.';
 }
 
 export function isExpired(session: Pick<MarketSessionJson, 'expiryTimestamp'>) {

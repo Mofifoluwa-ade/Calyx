@@ -116,7 +116,7 @@ export function WalletView() {
           )}
           {needsNetworkSwitch && (
             <button type="button" className="cx-btn cx-btn-ghost" onClick={() => void switchNetwork(chainId)} disabled={switching}>
-              {switching ? 'Switching…' : `Switch to ${chain?.name}`}
+              {switching ? 'Switching…' : `Add / switch to ${chain?.name}`}
             </button>
           )}
         </div>
@@ -252,7 +252,7 @@ export function WalletView() {
               <div className="cx-stack">
                 {needsNetworkSwitch && (
                   <button type="button" className="cx-btn cx-btn-primary cx-btn-block" onClick={() => void switchNetwork(chainId)} disabled={switching}>
-                    {switching ? 'Switching…' : `Switch wallet to ${chain?.name}`}
+                    {switching ? 'Switching…' : `Add or switch to ${chain?.name}`}
                   </button>
                 )}
                 <button type="button" className="cx-btn cx-btn-ghost cx-btn-block" onClick={disconnect}>

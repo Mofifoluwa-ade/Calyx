@@ -169,7 +169,7 @@ export function OverviewView() {
             <strong>Wallet and app are on different networks.</strong>{' '}
             Readings come from {chain?.name}.{' '}
             <button type="button" className="cx-btn cx-btn-quiet cx-btn-sm" onClick={() => void switchNetwork()} disabled={switching}>
-              {switching ? 'Switching…' : `Switch wallet to ${chain?.name ?? 'this testnet'}`}
+              {switching ? 'Switching…' : `Add or switch to ${chain?.name ?? 'this testnet'}`}
             </button>
           </span>
         </div>
