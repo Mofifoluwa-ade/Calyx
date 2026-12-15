@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Fragment } from 'react';
-import { ArrowUpRight, Github, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, ShieldCheck } from 'lucide-react';
 import { CalyxMark } from './CalyxBrand';
 import { FooterArt } from './FooterArt';
 import './site-footer.css';
@@ -98,16 +98,6 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
                     <Link href={link.href}>{link.label}</Link>
                   </li>
                 ))}
-                <li>
-                  <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer">
-                    GitHub <Github size={12} />
-                  </a>
-                </li>
-                <li>
-                  <a href="https://calyx-inky.vercel.app/llms.txt" target="_blank" rel="noreferrer">
-                    Agent feed <ArrowUpRight size={12} />
-                  </a>
-                </li>
               </ul>
             </div>
             <div>
@@ -155,8 +145,6 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
             <ShieldCheck size={13} /> © 2026 Calyx Protocol · Testnet software, not audited for mainnet.
           </span>
           <span className="sf-bottom-links">
-            <Link href="/docs">Docs</Link>
-            <Link href="/brand">Brand guidelines</Link>
             <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer">
               GitHub
             </a>
