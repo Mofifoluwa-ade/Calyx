@@ -1271,6 +1271,72 @@ html[data-theme="dark"] .adm-btn-primary:hover:not(:disabled) {
   line-height: 1.55;
 }
 
+/* Daily comparison -------------------------------------------------------- */
+
+.adm-daily {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm-daily-table {
+  min-width: 660px;
+}
+
+.adm-daily-table td:first-child {
+  white-space: nowrap;
+}
+
+.adm-daily-table td:first-child strong {
+  display: block;
+  font-size: 12px;
+}
+
+.adm-daily-table td:first-child small {
+  color: var(--adm-faint);
+  font-family: 'DM Mono', monospace;
+  font-size: 9.5px;
+}
+
+.adm-day-today td {
+  background: color-mix(in srgb, var(--adm-mint) 18%, transparent);
+}
+
+.adm-day-metric {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-day-metric strong {
+  min-width: 26px;
+  font-family: 'DM Mono', monospace;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.adm-day-track {
+  display: block;
+  flex: 1;
+  min-width: 48px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--adm-soft);
+}
+
+.adm-day-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--adm-green);
+}
+
+.adm-live-note strong {
+  color: var(--adm-muted);
+  font-weight: 700;
+}
+
 /* Responsive -------------------------------------------------------------- */
 
 @media (max-width: 1100px) {

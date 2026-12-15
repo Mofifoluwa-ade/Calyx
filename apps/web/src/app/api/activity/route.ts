@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
   const wallet = typeof body.wallet === 'string' && ADDRESS_RE.test(body.wallet) ? body.wallet : undefined;
   const chainId = typeof body.chainId === 'number' && Number.isInteger(body.chainId) ? body.chainId : undefined;
 
-  recordActivity({
+  await recordActivity({
     visitorId,
     type,
     path,
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
       { status: 401, headers: { 'cache-control': 'no-store' } },
     );
   }
-  return NextResponse.json(getActivitySnapshot(), {
+  return NextResponse.json(await getActivitySnapshot(), {
     headers: { 'cache-control': 'no-store' },
   });
 }

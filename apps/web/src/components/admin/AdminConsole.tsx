@@ -669,6 +669,12 @@ export function AdminConsole() {
   }, []);
 
   const knownTokenRows = overview?.tokens ?? [];
+  const dailyActivity = siteActivity?.daily ?? [];
+  const todayActivityKey = dailyActivity[dailyActivity.length - 1]?.date;
+  const maxDailyVisitors = Math.max(1, ...dailyActivity.map((day) => day.visitors));
+  const maxDailyPageviews = Math.max(1, ...dailyActivity.map((day) => day.pageviews));
+  const maxDailyWallets = Math.max(1, ...dailyActivity.map((day) => day.walletConnections));
+  const maxDailyActions = Math.max(1, ...dailyActivity.map((day) => day.sessionActions));
   const explorer = chain?.blockExplorers?.default.url;
 
   if (checkingSession) {
@@ -933,9 +939,9 @@ export function AdminConsole() {
                   <small>Last 75 seconds</small>
                 </article>
                 <article>
-                  <span>Active wallets</span>
-                  <strong>{siteActivity.stats.activeWallets5m}</strong>
-                  <small>Last 5 minutes</small>
+                  <span>Wallets online</span>
+                  <strong>{siteActivity.stats.onlineWallets}</strong>
+                  <small>Connected · on site now</small>
                 </article>
                 <article>
                   <span>Visitors · 24h</span>
@@ -943,18 +949,18 @@ export function AdminConsole() {
                   <small>Unique browsers</small>
                 </article>
                 <article>
-                  <span>Pageviews · 24h</span>
-                  <strong>{siteActivity.stats.pageviews24h}</strong>
-                  <small>All tracked routes</small>
+                  <span>Pageviews · today</span>
+                  <strong>{siteActivity.stats.pageviewsToday}</strong>
+                  <small>UTC day · all routes</small>
                 </article>
                 <article>
-                  <span>Wallet connects · 24h</span>
-                  <strong>{siteActivity.stats.walletConnections24h}</strong>
+                  <span>Wallet connects · today</span>
+                  <strong>{siteActivity.stats.walletConnectionsToday}</strong>
                   <small>Connect actions</small>
                 </article>
                 <article>
-                  <span>Session actions · 24h</span>
-                  <strong>{siteActivity.stats.sessionActions24h}</strong>
+                  <span>Session actions · today</span>
+                  <strong>{siteActivity.stats.sessionActionsToday}</strong>
                   <small>Open · claim · settle · refund</small>
                 </article>
               </div>
@@ -1014,9 +1020,74 @@ export function AdminConsole() {
                 </div>
               </div>
 
+              <div className="adm-daily">
+                <h3 className="adm-subtitle">Daily comparison <span>last 7 days · UTC</span></h3>
+                <div className="adm-table-wrap">
+                  <table className="adm-table adm-daily-table">
+                    <thead>
+                      <tr>
+                        <th>Day</th>
+                        <th>Visitors</th>
+                        <th>Pageviews</th>
+                        <th>Wallet connects</th>
+                        <th>Session actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...dailyActivity].reverse().map((day) => {
+                        const isToday = day.date === todayActivityKey;
+                        const label = isToday
+                          ? 'Today'
+                          : new Date(`${day.date}T00:00:00Z`).toLocaleDateString(undefined, {
+                              weekday: 'short',
+                              month: 'short',
+                              day: 'numeric',
+                              timeZone: 'UTC',
+                            });
+                        return (
+                          <tr key={day.date} className={isToday ? 'adm-day-today' : undefined}>
+                            <td>
+                              <strong>{label}</strong>
+                              <small>{day.date}</small>
+                            </td>
+                            <td>
+                              <div className="adm-day-metric">
+                                <strong>{day.visitors}</strong>
+                                <span className="adm-day-track"><i style={{ width: `${Math.round((day.visitors / maxDailyVisitors) * 100)}%` }} /></span>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="adm-day-metric">
+                                <strong>{day.pageviews}</strong>
+                                <span className="adm-day-track"><i style={{ width: `${Math.round((day.pageviews / maxDailyPageviews) * 100)}%` }} /></span>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="adm-day-metric">
+                                <strong>{day.walletConnections}</strong>
+                                <span className="adm-day-track"><i style={{ width: `${Math.round((day.walletConnections / maxDailyWallets) * 100)}%` }} /></span>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="adm-day-metric">
+                                <strong>{day.sessionActions}</strong>
+                                <span className="adm-day-track"><i style={{ width: `${Math.round((day.sessionActions / maxDailyActions) * 100)}%` }} /></span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
               <p className="adm-live-note">
-                Presence uses a random browser id and is stored in memory per server instance, so it resets on a cold start.
-                Wallet and on-chain session history below stays persistent on-chain.
+                <strong>{siteActivity.storage.label}.</strong>{' '}
+                {siteActivity.storage.persistent
+                  ? 'Visitor counts and daily history persist across restarts so you can compare days.'
+                  : 'Connect Vercel KV or Upstash Redis (KV_REST_API_URL + KV_REST_API_TOKEN or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) on Vercel to persist visitors and daily history across cold starts.'}{' '}
+                Presence uses a random browser id and excludes admin pages; wallet and on-chain session history below stays persistent on-chain.
               </p>
             </>
           ) : null}

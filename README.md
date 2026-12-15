@@ -91,7 +91,7 @@ Plain-language documentation for the escrow lifecycle, the voucher digest, suppo
 A wallet-gated control room for the protocol owner. It is hidden from navigation, sitemap and search indexing, and requires a signature from the verified owner wallet. It shows:
 
 - Per-network deployment state, owner, fee recipient, protocol fee, escrow balance and session/verifier counts.
-- **Live site & activity:** online visitors, active wallets, pageviews, wallet connections, session actions and a recent event feed. Presence is first-party and anonymous; admin pages are not tracked.
+- **Live site & activity:** online visitors, active wallets, pageviews, wallet connections, session actions, a recent event feed and a 7-day daily comparison table. Presence is first-party and anonymous; admin pages are not tracked. Visitors and daily stats persist to a local JSON file in development and to Vercel KV / Upstash Redis when its REST env vars are configured; otherwise the console falls back to in-memory with a visible warning.
 - **Admin actions:** update protocol fee / fee recipient, allowlist or revoke tokens, and activate or deactivate verifiers. Transactions are signed by the connected owner wallet and enforced by `onlyOwner`; the server never holds a private key.
 - **Sessions:** live session table with CSV export and links into the app.
 - **Audit log:** local browser trail of submitted admin transactions.
@@ -167,4 +167,4 @@ Dark mode is first-class across the landing page, app, docs, brand guidelines, a
 - **The owner key is a testnet admin key.** Contract ownership currently sits with the deployer wallet and `CalyxEscrow` has no ownership-transfer function. Do not reuse that key for anything valuable.
 - **Admin writes need the owner wallet.** The admin console authenticates with a signed session, but real authority comes from `onlyOwner` on-chain. A stolen session cookie cannot move funds or change the protocol.
 - **Calyx never asks for a seed phrase or private key.** All user actions are signed in the wallet.
-- **Session data is public.** Balances, sessions and events live on public testnets; presence analytics in the admin console are approximate, in-memory and reset when the server instance restarts.
+- **Session data is public.** Balances, sessions and events live on public testnets; presence analytics use a random browser id and are stored on the server (local file, or Vercel KV / Upstash Redis when configured). Without durable storage configured on a serverless host, presence falls back to in-memory and resets on cold start.

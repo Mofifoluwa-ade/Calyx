@@ -36,6 +36,20 @@ export type OnlineVisitor = {
   pageviews: number;
 };
 
+export type DailyActivity = {
+  date: string;
+  visitors: number;
+  pageviews: number;
+  walletConnections: number;
+  sessionActions: number;
+};
+
+export type ActivityStorage = {
+  mode: 'kv' | 'file' | 'memory';
+  persistent: boolean;
+  label: string;
+};
+
 export type ActivitySnapshot = {
   generatedAt: number;
   online: number;
@@ -43,10 +57,12 @@ export type ActivitySnapshot = {
   stats: {
     online: number;
     uniqueVisitors24h: number;
-    pageviews24h: number;
-    activeWallets5m: number;
-    walletConnections24h: number;
-    sessionActions24h: number;
+    pageviewsToday: number;
+    onlineWallets: number;
+    walletConnectionsToday: number;
+    sessionActionsToday: number;
   };
+  daily: DailyActivity[];
   events: ActivityEvent[];
+  storage: ActivityStorage;
 };
