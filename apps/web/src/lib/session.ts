@@ -453,8 +453,8 @@ export async function refundSessionOnChain(sessionId: Hex, opts?: { chainId?: nu
 }
 
 
-/** Mint faucet tokens from the test-only MockTIP20 deployed by the Calyx testnet script. */
-export async function requestTestTokensOnChain(opts?: { chainId?: number }): Promise<Hex> {
+/** Fund test tokens: Tempo uses its official faucet, other testnets mint the MockTIP20 token. */
+export async function requestTestTokensOnChain(opts?: { chainId?: number }): Promise<string> {
   const ethereum = getWalletProvider();
   if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
 
@@ -489,6 +489,26 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
   const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
   const [account] = await walletClient.requestAddresses();
   if (!account) throw new Error('Wallet returned no account.');
+
+  // Tempo has no mock token: use the official faucet, which also funds gas tokens.
+  if (chainId === 42431) {
+    const response = await fetch('/api/faucet', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: account, chainId }),
+    });
+    const result = (await response.json()) as { ok?: boolean; error?: string; txHashes?: string[] };
+    if (!response.ok || !result.ok) {
+      throw new Error(result.error || 'The Tempo faucet request failed.');
+    }
+    const hashes = (result.txHashes ?? []) as Hex[];
+    if (hashes.length > 0) {
+      const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+      await Promise.all(hashes.map((hash) => publicClient.waitForTransactionReceipt({ hash })));
+    }
+    return hashes[0] ?? '';
+  }
+
   const faucetAbi = [{
     type: 'function',
     name: '_mint',

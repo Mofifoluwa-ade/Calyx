@@ -11,18 +11,37 @@ Calyx is configured for testnets only. The supported chain IDs are:
 
 ## Live deployment
 
-Tempo Moderato (chain ID 42431) is deployed and verified:
+### Tempo Moderato (chain ID 42431)
+
+Tempo uses the official testnet **OUSD** stablecoin (`0x20c0000000000000000000006a37DA5C996874BE`), funded by the Tempo faucet (`tempo_fundAddress`). No mock token is deployed on Tempo.
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x47531A54aE6E1B94DdEA9140Ac8fa022b89d8561` |
-| Mock `tUSD` token | `0x929f3995554f7165C3F7ef257B94Ba716a98937A` |
-| `VerifierRegistry` | `0x1848fc7Aae16436e84C079dB6E2AC45cDd858A61` |
+| `CalyxEscrow` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
+| OUSD token (TIP-20) | `0x20c0000000000000000000006a37DA5C996874BE` |
+| `VerifierRegistry` | `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB` |
+
+- Verified with the full approve → open → settle flow using OUSD. See [the explorer](https://explore.testnet.tempo.xyz/address/0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0).
+
+### Robinhood Chain Testnet (chain ID 46630) and Giwa Sepolia (chain ID 91342)
+
+Both chains used the same deployer nonce, so they share deterministic addresses:
+
+| Contract | Address |
+| --- | --- |
+| `CalyxEscrow` | `0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD` |
+| Mock `tUSD` token | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
+| `VerifierRegistry` | `0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52` |
+
+- Robinhood explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD).
+- Giwa explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD).
+
+### Common configuration
 
 - Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
 - The mock token is allowlisted, has 6 decimals and an unrestricted test mint.
 - Protocol fee: 150 bps (1.5%).
-- Verified with the full mint → approve → open → settle flow. See [the explorer](https://explore.testnet.tempo.xyz/address/0x47531A54aE6E1B94DdEA9140Ac8fa022b89d8561).
+- Elysium Testnet (99801) is not deployed yet; it needs test HYPE in the deployer wallet.
 
 The web app uses these as verified defaults in `apps/web/src/lib/deployments.ts`. A matching `NEXT_PUBLIC_CALYX_*` variable still takes precedence, so a different deployment can override them without a code change.
 
@@ -39,6 +58,17 @@ forge script script/DeployCalyx.s.sol:DeployCalyx \
 ```
 
 The node caps a single transaction at 30,000,000 gas. A 1500% multiplier stays under that cap and completes the three-contract deployment.
+
+To redeploy Tempo against an existing token such as OUSD instead of deploying a new MockTIP20, set `CALYX_EXISTING_TOKEN`:
+
+```sh
+CALYX_EXISTING_TOKEN=0x20c0000000000000000000006a37DA5C996874BE \
+forge script script/DeployCalyx.s.sol:DeployCalyx \
+  --rpc-url tempo_testnet \
+  --broadcast \
+  --gas-estimate-multiplier 1500 \
+  --slow
+```
 
 The deploy script rejects every other chain ID, including local Anvil and mainnets. It requires `PRIVATE_KEY` and `CALYX_FEE_RECIPIENT`; it has no development-key fallback.
 

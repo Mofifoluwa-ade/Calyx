@@ -128,10 +128,11 @@ export function SettingsView() {
           <div className="cx-setting-copy">
             <span className="cx-setting-icon"><Coins size={17} /></span>
             <div>
-              <h2>Test token faucet</h2>
+              <h2>Test faucet</h2>
               <p>
-                Request 1,000 {symbol} from the test-only mint on {chain?.name ?? 'this network'}.
-                The faucet is unavailable when no token contract is configured.
+                {chainId === 42431
+                  ? 'Request OUSD and gas tokens from the official Tempo Moderato faucet. Testnet funds stay on this testnet.'
+                  : `Request 1,000 ${symbol} from the test-only mint on ${chain?.name ?? 'this network'}. The faucet is unavailable when no token contract is configured.`}
               </p>
             </div>
           </div>
@@ -142,7 +143,7 @@ export function SettingsView() {
               onClick={() => void requestFaucet()}
               disabled={!address || !contracts?.token || faucetLoading || needsNetworkSwitch}
             >
-              {faucetLoading ? 'Requesting…' : `Get 1,000 ${symbol}`}
+              {faucetLoading ? 'Requesting…' : chainId === 42431 ? 'Fund test wallet' : `Get 1,000 ${symbol}`}
             </button>
           </div>
         </section>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="64" viewBox="0 0 230 64" role="img" aria-label="Calyx">
+  <rect width="64" height="64" rx="18" fill="#b7efc8"/>
+  <path d="M32 47 C21 45 14 36 12 22 C21 25 28 34 32 47 Z" fill="#2a7d58"/>
+  <path d="M32 47 C43 45 50 36 52 22 C43 25 36 34 32 47 Z" fill="#2a7d58"/>
+  <path d="M32 12 C38.5 20 39.5 32 32 45 C24.5 32 25.5 20 32 12 Z" fill="#12352e"/>
+  <path d="M32 27.2 L35 31.5 L32 35.8 L29 31.5 Z" fill="#b7efc8"/>
+  <text x="78" y="45" font-family="Manrope, system-ui, -apple-system, sans-serif" font-size="42" font-weight="800" letter-spacing="-2.2" fill="#f3fff7">calyx</text>
+</svg>

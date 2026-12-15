@@ -29,9 +29,15 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 - New session: https://calyx-inky.vercel.app/app/new
 - Wallet: https://calyx-inky.vercel.app/app/wallet
 - Settings: https://calyx-inky.vercel.app/app/settings
+- Brand guidelines: https://calyx-inky.vercel.app/brand
 - Repository: https://github.com/Mofifoluwa-ade/Calyx
 
 ## Live testnet deployment
-- Tempo Moderato (42431) escrow: `0x47531A54aE6E1B94DdEA9140Ac8fa022b89d8561`
-- Tempo Moderato test token (tUSD, 6 decimals): `0x929f3995554f7165C3F7ef257B94Ba716a98937A`
-- Verifier registry: `0x1848fc7Aae16436e84C079dB6E2AC45cDd858A61`
+- Tempo Moderato (42431) escrow: `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0`
+- Tempo Moderato token (OUSD, TIP-20, 6 decimals): `0x20c0000000000000000000006a37DA5C996874BE`
+- Tempo Moderato verifier registry: `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB`
+- Robinhood Chain Testnet (46630) and Giwa Sepolia (91342) escrow: `0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD`
+- Robinhood and Giwa test token (tUSD, 6 decimals): `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7`
+- Robinhood and Giwa verifier registry: `0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52`
+- Elysium Testnet (99801) is not deployed yet.
+- Tempo OUSD and gas tokens come from the official faucet (`tempo_fundAddress`); no mock token is used on Tempo.
