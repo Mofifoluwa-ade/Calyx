@@ -15,6 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { getChain } from '@/lib/chains';
+import { ChainLogo } from '@/components/ChainLogo';
 import { openSessionOnChain } from '@/lib/session';
 import { saveSessionNote } from '@/lib/sessionNotes';
 import { useCalyx } from './CalyxProvider';
@@ -173,7 +174,7 @@ export function NewSessionView() {
     <main className="cx-page">
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
-          <p className="cx-eyebrow">New session · {chain?.name ?? 'Testnet'}</p>
+          <p className="cx-eyebrow">New session · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
           <h1 className="cx-title">Reserve a budget. <em>Keep the terms clear.</em></h1>
           <p className="cx-lead">
             Opening a session locks the budget in escrow. The written brief stays in this browser; the chain stores the task hash.
@@ -319,7 +320,7 @@ export function NewSessionView() {
                 <div className="cx-review-row"><span>Budget</span><strong>{budget} {symbol}</strong></div>
                 <div className="cx-review-row"><span>Window</span><strong>{durationLabel}</strong></div>
                 <div className="cx-review-row"><span>Worker</span><strong className="cx-mono">{worker.trim() || 'Open to any wallet'}</strong></div>
-                <div className="cx-review-row"><span>Network</span><strong>{chain?.name ?? 'Testnet'} · {chainId}</strong></div>
+                <div className="cx-review-row"><span>Network</span><strong className="cx-chain-inline"><ChainLogo chainId={chainId} size={14} /> {chain?.name ?? 'Testnet'} · {chainId}</strong></div>
                 <div className="cx-review-row"><span>Requester</span><strong className="cx-mono">{address ?? 'Not connected'}</strong></div>
               </div>
 
@@ -373,7 +374,7 @@ export function NewSessionView() {
             </div>
             <div className="cx-preview-meta">
               <span>{durationLabel}</span>
-              <span>{chain?.name ?? 'Testnet'}</span>
+              <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={12} /> {chain?.name ?? 'Testnet'}</span>
             </div>
           </div>
 

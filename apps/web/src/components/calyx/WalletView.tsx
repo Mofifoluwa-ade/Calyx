@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { formatToken } from '@/lib/session';
+import { ChainLogo } from '@/components/ChainLogo';
 import type { OnChainSession } from '@/lib/session';
 import { getTokenMeta } from '@/lib/contracts';
 import { useCalyx } from './CalyxProvider';
@@ -57,13 +58,15 @@ export function WalletView() {
   const symbol = data?.tokenSymbol ?? contracts?.tokenSymbol ?? 'tUSD';
   const balance = data?.tokenBalance != null ? formatToken(data.tokenBalance, decimals, '') : null;
   const explorer = chain?.blockExplorers?.default.url;
+  const contractsReady = data?.contractsReady ?? Boolean(contracts?.escrow && contracts?.token);
   const ready = Boolean(address && data && !loading);
+  const usdBalance = balance != null ? `$${balance}` : null;
 
   return (
     <main className="cx-page">
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
-          <p className="cx-eyebrow">Wallet · {chain?.name ?? 'Testnet'}</p>
+          <p className="cx-eyebrow">Wallet · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
           <h1 className="cx-title">Wallet and <em>escrow.</em></h1>
           <p className="cx-lead">
             Balances and escrow activity read directly from the selected testnet. There are no simulated funds on this page.
@@ -83,19 +86,24 @@ export function WalletView() {
         <div>
           <h2>Token balance</h2>
           <div className="cx-wallet-hero-amount">
-            {balance ?? '—'}
+            {balance ?? (address && loading ? '…' : '—')}
             <small>{symbol}</small>
           </div>
+          {usdBalance && (
+            <div className="cx-wallet-hero-usd">≈ {usdBalance} USD · live on-chain</div>
+          )}
           <p>
             {address
-              ? `${chain?.name ?? 'Testnet'} · ${data?.contractsReady ? 'escrow is live' : 'escrow address is not set on this build'}`
+              ? loading && !data
+                ? `Reading live balance from ${chain?.name ?? 'the chain'}…`
+                : `${chain?.name ?? 'Testnet'} · ${contractsReady ? 'escrow is live · balance read directly from the token contract' : 'escrow address is not set on this build'}`
               : 'Connect a wallet to read its testnet balance and sessions.'}
           </p>
         </div>
         <div className="cx-wallet-hero-actions">
           {address ? (
             <>
-              {data?.contractsReady && (
+              {contractsReady && (
                 <button type="button" className="cx-btn cx-btn-mint" onClick={() => void requestFaucet()} disabled={faucetLoading || needsNetworkSwitch}>
                   <Coins size={14} /> {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
                 </button>
@@ -234,7 +242,7 @@ export function WalletView() {
             <div className="cx-stack">
               <div className="cx-kv">
                 <span className="cx-kv-label">Network</span>
-                <span className="cx-kv-value">{chain?.name ?? '—'} · {chainId}</span>
+                <span className="cx-kv-value cx-chain-inline"><ChainLogo chainId={chainId} size={14} /> {chain?.name ?? '—'} · {chainId}</span>
               </div>
               <div className="cx-kv">
                 <span className="cx-kv-label">Escrow</span>

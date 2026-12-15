@@ -47,3 +47,16 @@ export const VERIFIED_DEPLOYMENTS: Partial<Record<SupportedChainId, VerifiedDepl
 export function verifiedDeployment(chainId: number): VerifiedDeployment | null {
   return VERIFIED_DEPLOYMENTS[chainId as SupportedChainId] ?? null;
 }
+
+export function verifiedOwnerAddresses(): Address[] {
+  const owners = Object.values(VERIFIED_DEPLOYMENTS)
+    .map((deployment) => deployment?.owner)
+    .filter((value): value is Address => Boolean(value));
+  return [...new Set(owners)];
+}
+
+export function isVerifiedOwner(address?: string | null): boolean {
+  if (!address) return false;
+  const lower = address.toLowerCase();
+  return verifiedOwnerAddresses().some((owner) => owner.toLowerCase() === lower);
+}

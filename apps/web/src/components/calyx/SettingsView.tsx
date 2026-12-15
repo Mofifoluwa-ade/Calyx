@@ -15,9 +15,12 @@ import {
   Trash2,
   Wallet,
 } from 'lucide-react';
-import { SUPPORTED_CHAINS, getChain } from '@/lib/chains';
+import { getChain } from '@/lib/chains';
+import { isVerifiedOwner } from '@/lib/deployments';
 import { clearSessionNotes } from '@/lib/sessionNotes';
+import { ChainLogo } from '@/components/ChainLogo';
 import { useCalyx } from './CalyxProvider';
+import { NetworkSwitcher } from './NetworkSwitcher';
 import { faucetLabel, shortAddress, shortId } from './utils';
 
 export function SettingsView() {
@@ -25,7 +28,6 @@ export function SettingsView() {
     address,
     chain,
     chainId,
-    selectNetwork,
     walletChainId,
     contracts,
     connect,
@@ -44,6 +46,7 @@ export function SettingsView() {
   const noteList = Object.values(notes);
   const walletNetwork = walletChainId ? getChain(walletChainId) : null;
   const symbol = contracts?.tokenSymbol ?? 'tUSD';
+  const ownerWallet = isVerifiedOwner(address);
 
   const clearNotes = () => {
     clearSessionNotes();
@@ -92,28 +95,39 @@ export function SettingsView() {
           </div>
         </section>
 
+        {ownerWallet && (
+          <section className="cx-card cx-setting">
+            <div className="cx-setting-copy">
+              <span className="cx-setting-icon"><ShieldCheck size={17} /></span>
+              <div>
+                <h2>Owner console</h2>
+                <p>
+                  This wallet is the verified contract owner. Open the admin console to manage token
+                  allowlists and memo flags, protocol fees, verifier status and live site activity.
+                </p>
+              </div>
+            </div>
+            <div className="cx-setting-action">
+              <Link href="/admin" className="cx-btn cx-btn-primary">
+                <ShieldCheck size={14} /> Open admin
+              </Link>
+            </div>
+          </section>
+        )}
+
         <section className="cx-card cx-setting">
           <div className="cx-setting-copy">
             <span className="cx-setting-icon"><Network size={17} /></span>
             <div>
               <h2>Testnet network</h2>
               <p>
-                App reads from <strong>{chain?.name ?? 'an unsupported network'}</strong>
-                {walletNetwork ? `; the wallet is on ${walletNetwork.name}.` : walletChainId ? '; the wallet is on an unsupported network.' : '; connect a wallet to see its network.'}
+                App reads from <strong className="cx-chain-inline"><ChainLogo chainId={chainId} size={14} /> {chain?.name ?? 'an unsupported network'}</strong>
+                {walletNetwork ? <>; the wallet is on <span className="cx-chain-inline"><ChainLogo chainId={walletNetwork.id} size={13} /> {walletNetwork.name}</span>.</> : walletChainId ? '; the wallet is on an unsupported network.' : '; connect a wallet to see its network.'}
               </p>
             </div>
           </div>
           <div className="cx-setting-action">
-            <select
-              className="cx-select"
-              aria-label="App testnet"
-              value={chainId}
-              onChange={(event) => void selectNetwork(Number(event.target.value))}
-            >
-              {SUPPORTED_CHAINS.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
+            <NetworkSwitcher align="right" placement="down" className="cx-settings-net" />
             <button
               type="button"
               className="cx-btn cx-btn-primary"
