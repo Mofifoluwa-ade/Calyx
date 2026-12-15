@@ -126,6 +126,13 @@ export const calyxEscrowAbi = [
   },
   {
     type: 'function',
+    name: 'tokenMemoSupport',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'address' }],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
     name: 'setSupportedToken',
     stateMutability: 'nonpayable',
     inputs: [

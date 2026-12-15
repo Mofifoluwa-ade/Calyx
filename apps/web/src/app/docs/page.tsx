@@ -157,32 +157,32 @@ export default function DocsPage() {
                 Reserve, claim, settle, <em>or refund.</em>
               </h2>
               <p className="dc-lead">
-                Four steps, each with one job. The written brief never goes on-chain — the escrow stores a task hash so the session can be matched without publishing the text.
+                Four steps, each with one job. Partial cumulative settlements keep the session open until a final voucher arrives; after expiry there is a 3-day settlement grace window before refunds open. The written brief never goes on-chain — the escrow stores a task hash so the session can be matched without publishing the text.
               </p>
 
               <div className="dc-steps">
                 <article className="dc-step">
                   <span className="dc-step-num">01 / Reserve</span>
                   <h3>Open a session</h3>
-                  <p>The requester approves the token if needed, then calls <code>openSession</code>. The budget moves into escrow and the expiry is set.</p>
+                  <p>The requester approves the token if needed, then calls <code>openSession</code>. The escrow checks the deposit arrived in full, snapshots the fee recipient and stores the task hash and expiry.</p>
                   <span className="dc-step-tag">requester</span>
                 </article>
                 <article className="dc-step">
                   <span className="dc-step-num">02 / Claim</span>
                   <h3>Assign a worker</h3>
-                  <p>Any wallet can call <code>claimSession</code> on an unassigned open session, unless it is the requester. The budget stays locked.</p>
+                  <p>Any wallet can call <code>claimSession</code> before expiry on an unassigned open session, unless it is the requester. A worker can <code>releaseClaim</code>; a requester can cancel before claim or reset a stale claim after 7 days with no settlement.</p>
                   <span className="dc-step-tag">worker</span>
                 </article>
                 <article className="dc-step">
                   <span className="dc-step-num">03 / Settle</span>
                   <h3>Release the budget</h3>
-                  <p>The requester signs a voucher for the cumulative amount and calls <code>settleSession</code>. The worker is paid net of the 1.5% fee; unused deposit returns to the requester.</p>
+                  <p>The requester signs an EIP-712 cumulative voucher bound to the session generation and worker, then calls <code>settleSession</code>. Only the delta above what was already claimed is paid. A final voucher (or the full budget) closes the session, pays the worker net of the 1.5% fee, and refunds the unused deposit. Failed payout legs fall back to pull-payment <code>claimable</code> balances.</p>
                   <span className="dc-step-tag">requester</span>
                 </article>
                 <article className="dc-step">
                   <span className="dc-step-num">04 / Refund</span>
                   <h3>Recover after expiry</h3>
-                  <p>If the session expires unsettled, anyone can call <code>refundExpiredSession</code> to return the locked budget to the requester.</p>
+                  <p>Settlement stays open for 3 days after expiry. After that grace window, anyone can call <code>refundExpiredSession</code> to return the unclaimed budget to the requester.</p>
                   <span className="dc-step-tag">after expiry</span>
                 </article>
               </div>
@@ -206,21 +206,24 @@ export default function DocsPage() {
               <h3>Voucher digest</h3>
               <div className="dc-prose">
                 <p>
-                  Settlement signatures bind the session, amount, memo, escrow contract and chain. The contract exposes <code>getVoucherHash(sessionId, cumulativeAmount, tip20Memo)</code>:
+                  Settlement uses EIP-712 typed data. The domain is <code>CalyxEscrow</code> version <code>1</code> on the escrow address and chain; the voucher binds the session, generation, worker, cumulative amount, final flag and memo hash. Smart-contract requesters are verified through EIP-1271. The contract exposes <code>getVoucherHash(sessionId, generation, worker, cumulativeAmount, isFinal, tip20Memo)</code>:
                 </p>
               </div>
               <CodeBlock
-                title="Voucher hash"
-                code={`inner = keccak256(abi.encodePacked(
+                title="Voucher hash (EIP-712)"
+                code={`structHash = keccak256(abi.encode(
+  keccak256("Voucher(bytes32 sessionId,uint32 generation,address worker,uint256 cumulativeAmount,bool isFinal,bytes32 memoHash)"),
   sessionId,
+  generation,
+  worker,
   cumulativeAmount,
-  keccak256(tip20Memo),
-  address(escrow),
-  block.chainid
+  isFinal,
+  keccak256(tip20Memo)
 ));
 voucherHash = keccak256(abi.encodePacked(
-  "\\x19Ethereum Signed Message:\\n32",
-  inner
+  "\\x19\\x01",
+  domainSeparator, // name "CalyxEscrow", version "1", chainid, verifyingContract
+  structHash
 ));`}
               />
 
@@ -248,12 +251,32 @@ voucherHash = keccak256(abi.encodePacked(
                     <tr>
                       <td><code>settleSession</code></td>
                       <td><strong>Requester</strong></td>
-                      <td>Verifies the signed voucher, pays the worker net of fee and refunds unused deposit.</td>
+                      <td>Verifies the EIP-712 voucher, pays only the new delta (or closes on a final/full voucher), refunds unused deposit and falls back to <code>claimable</code> on failed payout legs.</td>
+                    </tr>
+                    <tr>
+                      <td><code>cancelSession</code></td>
+                      <td><strong>Requester</strong></td>
+                      <td>Before any worker claims, closes the session and refunds the budget.</td>
+                    </tr>
+                    <tr>
+                      <td><code>releaseClaim</code></td>
+                      <td><strong>Worker</strong></td>
+                      <td>Releases a claim before any settlement; the session becomes claimable again.</td>
+                    </tr>
+                    <tr>
+                      <td><code>resetStaleClaim</code></td>
+                      <td><strong>Requester</strong></td>
+                      <td>After 7 days with no settlement, clears the worker assignment so the session can be re-claimed.</td>
                     </tr>
                     <tr>
                       <td><code>refundExpiredSession</code></td>
                       <td><strong>Any wallet</strong></td>
-                      <td>After expiry, returns the locked budget to the requester.</td>
+                      <td>After expiry plus the 3-day settlement grace window, returns the unclaimed budget to the requester.</td>
+                    </tr>
+                    <tr>
+                      <td><code>withdrawClaimable</code></td>
+                      <td><strong>Credited account</strong></td>
+                      <td>Withdraws a pull-payment balance credited when a payout failed; <code>withdrawClaimableTo</code> sends to an alternate address.</td>
                     </tr>
                     <tr>
                       <td><code>getVoucherHash</code></td>
@@ -286,7 +309,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0" /></dd>
+                      <dd><CopyInline value="0x5F0F85041e2822583A12285570e84B698Fd13509" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -294,7 +317,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB" /></dd>
+                      <dd><CopyInline value="0x606a905BDce497cFa7500BA79b505032Fe9956Fb" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -319,7 +342,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD" /></dd>
+                      <dd><CopyInline value="0x25D210AC73F25D23238e7eb41970d60A8BFf5fa5" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -331,7 +354,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52" /></dd>
+                      <dd><CopyInline value="0x3A4Dd0AC64ae7F7fF1139C86Cb6E861cFcA06cbC" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -356,7 +379,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD" /></dd>
+                      <dd><CopyInline value="0xc013F269b365E6C41C66E0f25Ad5d9F32C588638" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -364,7 +387,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52" /></dd>
+                      <dd><CopyInline value="0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -389,7 +412,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8" /></dd>
+                      <dd><CopyInline value="0xa458f8c1E315895f66Dd650047681cA5e66f4251" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -401,7 +424,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x8c59fa73F59CE1F6cf631b202861233043d7C982" /></dd>
+                      <dd><CopyInline value="0x165EA84875a3461Ceec5Caae1Fb38979cEDE6b01" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -574,7 +597,7 @@ voucherHash = keccak256(abi.encodePacked(
               <ul className="dc-list warn">
                 <li><strong>Testnet only.</strong> Mainnet transactions are disabled and testnet funds have no real-world value.</li>
                 <li><strong>Requester-authorized settlement.</strong> The escrow verifies the requester&apos;s signed voucher. It does not independently verify work or enforce a verifier registry attestation.</li>
-                <li><strong>Owner controls.</strong> The deployer owns the escrow and can allowlist tokens, set the fee recipient and set the protocol fee (max 10%). The current contract has no <code>transferOwnership</code> function.</li>
+                <li><strong>Owner controls.</strong> The deployer owns the escrow and registry and can allowlist tokens (with a per-token TIP-20 memo flag), set the fee recipient and set the protocol fee (max 10%). Ownership transfer is two-step through <code>transferOwnership</code> / <code>acceptOwnership</code>.</li>
                 <li><strong>Local briefs.</strong> Titles and descriptions are stored in browser local storage, not on-chain and not synced between devices.</li>
                 <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Giwa and legacy Robinhood/Elysium sessions) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
                 <li><strong>Not audited.</strong> This is testnet software. Treat it as a prototype, not production custody.</li>
@@ -621,7 +644,7 @@ voucherHash = keccak256(abi.encodePacked(
                 <details>
                   <summary>What happens after expiry?</summary>
                   <div className="dc-faq-body">
-                    <p>Once the expiry timestamp passes, <code>refundExpiredSession</code> can be called to return the locked budget to the requester. Expired sessions cannot be settled.</p>
+                    <p>Settlement remains open for 3 days after expiry so a worker can still settle an agreed voucher. After that grace window, <code>refundExpiredSession</code> returns the unclaimed remainder to the requester. Partial settlements already paid stay paid.</p>
                   </div>
                 </details>
                 <details>

@@ -67,7 +67,7 @@ type ChainOverview = {
   escrowBalance: bigint;
   tokenSymbol: string;
   tokenDecimals: number;
-  tokens: Array<KnownToken & { supported: boolean }>;
+  tokens: Array<KnownToken & { supported: boolean; memoSupport: boolean }>;
   verifierCount: number;
   verifiers: VerifierRow[];
 };
@@ -152,6 +152,14 @@ async function fetchChainOverview(chainId: number): Promise<ChainOverview> {
         args: [token.address],
       }),
     ),
+    ...tokens.map((token) =>
+      publicClient.readContract({
+        address: escrow,
+        abi: calyxEscrowAbi,
+        functionName: 'tokenMemoSupport',
+        args: [token.address],
+      }),
+    ),
   ]);
 
   const owner = results[0] as Address;
@@ -159,7 +167,8 @@ async function fetchChainOverview(chainId: number): Promise<ChainOverview> {
   const protocolFeeBps = Number(results[2] as number | bigint);
   const sessionCount = results[3] as bigint;
   const escrowBalance = results[4] as bigint;
-  const supportFlags = results.slice(5) as boolean[];
+  const supportFlags = results.slice(5, 5 + tokens.length) as boolean[];
+  const memoFlags = results.slice(5 + tokens.length) as boolean[];
 
   let verifierCount = 0;
   let verifiers: VerifierRow[] = [];
@@ -212,7 +221,7 @@ async function fetchChainOverview(chainId: number): Promise<ChainOverview> {
     escrowBalance,
     tokenSymbol: contracts.tokenSymbol,
     tokenDecimals: contracts.decimals,
-    tokens: tokens.map((token, index) => ({ ...token, supported: Boolean(supportFlags[index]) })),
+    tokens: tokens.map((token, index) => ({ ...token, supported: Boolean(supportFlags[index]), memoSupport: Boolean(memoFlags[index]) })),
     verifierCount,
     verifiers,
   };
@@ -289,6 +298,8 @@ export function AdminConsole() {
   const [feeBpsInput, setFeeBpsInput] = useState('');
   const [feeRecipientInput, setFeeRecipientInput] = useState('');
   const [customTokenInput, setCustomTokenInput] = useState('');
+  const [customTokenMemo, setCustomTokenMemo] = useState(false);
+  const [tokenMemoDraft, setTokenMemoDraft] = useState<Record<string, boolean>>({});
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [txError, setTxError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -333,6 +344,7 @@ export function AdminConsole() {
       setOverview(next);
       setFeeBpsInput(String(next.protocolFeeBps));
       setFeeRecipientInput(next.feeRecipient);
+      setTokenMemoDraft(Object.fromEntries(next.tokens.map((token) => [token.address.toLowerCase(), token.memoSupport])));
     } catch (error) {
       if (request !== overviewRequest.current) return;
       setOverviewError(walletErrorMessage(error));
@@ -862,6 +874,7 @@ export function AdminConsole() {
                 setTxError(null);
                 setNotice(null);
                 setCustomTokenInput('');
+                setCustomTokenMemo(false);
               }}
             >
               <span>{item.name}</span>
@@ -1317,12 +1330,19 @@ export function AdminConsole() {
                       <th>Token</th>
                       <th>Address</th>
                       <th>Status</th>
+                      <th>Memo</th>
                       <th aria-label="Actions" />
                     </tr>
                   </thead>
                   <tbody>
                     {knownTokenRows.map((token) => {
-                      const key = `token-${token.address}-${!token.supported}`;
+                      const tokenKey = token.address.toLowerCase();
+                      const memoDraft = tokenMemoDraft[tokenKey] ?? token.memoSupport;
+                      const changingMemo = token.supported && memoDraft !== token.memoSupport;
+                      const key = changingMemo
+                        ? `token-memo-${token.address}-${memoDraft}`
+                        : `token-${token.address}-${!token.supported}`;
+                      const allowMemo = token.supported ? memoDraft : memoDraft;
                       return (
                         <tr key={token.address}>
                           <td><strong>{token.symbol}</strong></td>
@@ -1332,23 +1352,43 @@ export function AdminConsole() {
                               {token.supported ? 'Allowlisted' : 'Not allowlisted'}
                             </span>
                           </td>
+                          <td>
+                            <label className="adm-inline-check" title="Use TIP-20 transferWithMemo for this token">
+                              <input
+                                type="checkbox"
+                                checked={memoDraft}
+                                disabled={!canWrite || busy}
+                                onChange={(event) => setTokenMemoDraft((previous) => ({
+                                  ...previous,
+                                  [tokenKey]: event.target.checked,
+                                }))}
+                              />
+                              <span>{memoDraft ? 'TIP-20' : 'Plain'}</span>
+                            </label>
+                          </td>
                           <td className="adm-table-actions">
                             <button
                               type="button"
-                              className={token.supported ? 'adm-btn adm-btn-ghost adm-btn-sm' : 'adm-btn adm-btn-primary adm-btn-sm'}
+                              className={token.supported && !changingMemo ? 'adm-btn adm-btn-ghost adm-btn-sm' : 'adm-btn adm-btn-primary adm-btn-sm'}
                               disabled={!canWrite || busy}
                               onClick={() => void sendAdminTx({
                                 key,
-                                label: token.supported ? 'Revoke token' : 'Allowlist token',
-                                detail: `${token.symbol} (${token.address})`,
+                                label: !token.supported
+                                  ? 'Allowlist token'
+                                  : changingMemo
+                                    ? 'Update token memo setting'
+                                    : 'Revoke token',
+                                detail: `${token.symbol} (${token.address}) · ${token.supported && !changingMemo ? 'revoke' : allowMemo ? 'TIP-20 memo' : 'plain transfer'}`,
                                 address: overview.escrowAddress,
                                 abi: calyxEscrowAbi,
                                 functionName: 'setSupportedToken',
-                                args: [token.address, !token.supported],
+                                args: token.supported && !changingMemo
+                                  ? [token.address, false, false]
+                                  : [token.address, true, allowMemo],
                               })}
                             >
                               {pendingAction === key ? <Loader2 size={13} className="adm-spin" /> : null}
-                              {token.supported ? 'Revoke' : 'Allowlist'}
+                              {!token.supported ? 'Allowlist' : changingMemo ? 'Update memo' : 'Revoke'}
                             </button>
                           </td>
                         </tr>
@@ -1367,13 +1407,13 @@ export function AdminConsole() {
                   }
                   const address = customTokenInput.trim() as Address;
                   void sendAdminTx({
-                    key: `custom-token-${address}-true`,
+                    key: `custom-token-${address}-true-${customTokenMemo}`,
                     label: 'Allowlist custom token',
-                    detail: address,
+                    detail: `${address} · ${customTokenMemo ? 'TIP-20 memo' : 'plain transfer'}`,
                     address: overview.escrowAddress,
                     abi: calyxEscrowAbi,
                     functionName: 'setSupportedToken',
-                    args: [address, true],
+                    args: [address, true, customTokenMemo],
                   });
                 }}
               >
@@ -1393,7 +1433,7 @@ export function AdminConsole() {
                       className="adm-btn adm-btn-primary"
                       disabled={!canWrite || busy || !isAddress(customTokenInput)}
                     >
-                      {pendingAction === `custom-token-${customTokenInput.trim()}-true` ? <Loader2 size={14} className="adm-spin" /> : null}
+                      {pendingAction === `custom-token-${customTokenInput.trim()}-true-${customTokenMemo}` ? <Loader2 size={14} className="adm-spin" /> : null}
                       Allowlist
                     </button>
                     <button
@@ -1409,7 +1449,7 @@ export function AdminConsole() {
                           address: overview.escrowAddress,
                           abi: calyxEscrowAbi,
                           functionName: 'setSupportedToken',
-                          args: [address, false],
+                          args: [address, false, false],
                         });
                       }}
                     >
@@ -1417,7 +1457,16 @@ export function AdminConsole() {
                       Revoke
                     </button>
                   </div>
-                  <small>Use the token contract address on {chain?.name}. Revoking does not affect sessions that already exist.</small>
+                  <label className="adm-inline-check adm-custom-memo">
+                    <input
+                      type="checkbox"
+                      checked={customTokenMemo}
+                      disabled={!canWrite || busy}
+                      onChange={(event) => setCustomTokenMemo(event.target.checked)}
+                    />
+                    <span>Supports TIP-20 transferWithMemo</span>
+                  </label>
+                  <small>Use the token contract address on {chain?.name}. Memo-enabled tokens get one transferWithMemo attempt with no plain-transfer retry (audit H4). Revoking does not affect sessions that already exist.</small>
                 </label>
               </form>
             </section>

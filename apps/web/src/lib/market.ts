@@ -53,7 +53,7 @@ export type MarketSessionJson = {
   settle: MarketCall & {
     voucher: {
       memo: 'CALYX_RELEASE';
-      sign: 'keccak256 of sessionId, cumulativeAmount, keccak256(memo), escrow, chainId, then the Ethereum signed-message prefix';
+      sign: string;
     };
   };
   refund: MarketCall;
@@ -78,12 +78,15 @@ function clientFor(chainId: number) {
   return createPublicClient({ chain, transport: http() }) as PublicClient;
 }
 
+const SETTLEMENT_GRACE_SECONDS = 3n * 24n * 60n * 60n; // CalyxEscrow.SETTLEMENT_GRACE
+
 function statusOf(state: number, worker: Address, expiry: bigint, now = BigInt(Math.floor(Date.now() / 1000))): MarketStatus {
   if (state === 2) return 'settled';
   if (state === 3) return 'refunded';
   if (state !== 1) return 'open';
-  if (expiry <= now) return 'expired';
+  if (now > expiry + SETTLEMENT_GRACE_SECONDS) return 'expired';
   if (worker.toLowerCase() !== ZERO) return 'claimed';
+  if (expiry <= now) return 'expired';
   return 'open';
 }
 
@@ -110,7 +113,7 @@ async function readSession(publicClient: PublicClient, escrow: Address, sessionI
     abi: calyxEscrowAbi,
     functionName: 'sessions',
     args: [sessionId],
-  })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number];
+  })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number, Address, number, bigint];
   if (Number(raw[7]) === 0) return null;
   const worker = raw[2];
   const expiryTimestamp = BigInt(raw[6]);
@@ -134,10 +137,12 @@ async function readSession(publicClient: PublicClient, escrow: Address, sessionI
 }
 
 export function toMarketJson(session: MarketSession): MarketSessionJson {
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const graceEnd = session.expiryTimestamp + SETTLEMENT_GRACE_SECONDS;
   const assigned = session.worker.toLowerCase() !== ZERO;
-  const claimable = session.status === 'open';
-  const settleable = session.status === 'claimed';
-  const refundable = session.status === 'expired';
+  const claimable = session.status === 'open' && now <= session.expiryTimestamp;
+  const settleable = session.status === 'claimed' && now <= graceEnd;
+  const refundable = session.status === 'expired' && now > graceEnd;
   return {
     sessionId: session.sessionId,
     requester: session.requester,
@@ -158,11 +163,11 @@ export function toMarketJson(session: MarketSession): MarketSessionJson {
     settle: {
       to: session.escrow,
       function: 'settleSession',
-      args: [session.sessionId, session.maxDeposit.toString(), '<requester signature>', toHex('CALYX_RELEASE')],
+      args: [session.sessionId, session.maxDeposit.toString(), 'true', '<requester signature>', toHex('CALYX_RELEASE')],
       available: settleable,
       voucher: {
         memo: 'CALYX_RELEASE',
-        sign: 'keccak256 of sessionId, cumulativeAmount, keccak256(memo), escrow, chainId, then the Ethereum signed-message prefix',
+        sign: 'EIP-712 typed data (domain CalyxEscrow v1, chainId, verifyingContract); Voucher(sessionId, generation, worker, cumulativeAmount, isFinal, memoHash). Read generation and worker from the session.',
       },
     },
     refund: { to: session.escrow, function: 'refundExpiredSession', args: [session.sessionId], available: refundable },

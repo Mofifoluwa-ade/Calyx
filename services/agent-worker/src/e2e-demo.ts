@@ -49,8 +49,8 @@ async function main() {
     { type: 'function', name: 'settleSession', stateMutability: 'nonpayable', inputs: [{ name: 'sessionId', type: 'bytes32' }, { name: 'totalCumulativeAmount', type: 'uint256' }, { name: 'isFinal', type: 'bool' }, { name: 'signature', type: 'bytes' }, { name: 'tip20Memo', type: 'bytes' }], outputs: [] },
   ] as const;
 
-  const maxDeposit = parseUnits('10', 6);
-  const cumulativeAmount = parseUnits('6', 6);
+  const maxDeposit = parseUnits(process.env.CALYX_TEST_BUDGET ?? '10', 6);
+  const cumulativeAmount = parseUnits(process.env.CALYX_TEST_CUMULATIVE ?? '6', 6);
   const sessionId = keccak256(toHex(`CALYX_TESTNET_SESSION_${Date.now()}`));
   const taskHash = keccak256(toHex('CALYX_TESTNET_E2E'));
   const memo = toHex('CALYX_TESTNET_VERIFIED');
