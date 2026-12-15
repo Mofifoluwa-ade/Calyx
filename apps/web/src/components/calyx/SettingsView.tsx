@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import {
   ArrowUpRight,
+  BookOpen,
   Coins,
   ExternalLink,
   FileText,
@@ -17,7 +18,7 @@ import {
 import { SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { clearSessionNotes } from '@/lib/sessionNotes';
 import { useCalyx } from './CalyxProvider';
-import { shortAddress, shortId } from './utils';
+import { faucetLabel, shortAddress, shortId } from './utils';
 
 export function SettingsView() {
   const {
@@ -132,7 +133,9 @@ export function SettingsView() {
               <p>
                 {chainId === 42431
                   ? 'Request OUSD and gas tokens from the official Tempo Moderato faucet. Testnet funds stay on this testnet.'
-                  : `Request 1,000 ${symbol} from the test-only mint on ${chain?.name ?? 'this network'}. The faucet is unavailable when no token contract is configured.`}
+                  : chainId === 46630
+                    ? 'Open the Paxos USDG faucet in a new tab, claim testnet USDG to this wallet, then return and refresh. Use the official Robinhood faucet for testnet ETH.'
+                    : `Request 1,000 ${symbol} from the test-only mint on ${chain?.name ?? 'this network'}. The faucet is unavailable when no token contract is configured.`}
               </p>
             </div>
           </div>
@@ -143,7 +146,7 @@ export function SettingsView() {
               onClick={() => void requestFaucet()}
               disabled={!address || !contracts?.token || faucetLoading || needsNetworkSwitch}
             >
-              {faucetLoading ? 'Requesting…' : chainId === 42431 ? 'Fund test wallet' : `Get 1,000 ${symbol}`}
+              {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
             </button>
           </div>
         </section>
@@ -215,6 +218,9 @@ export function SettingsView() {
                 does not check a verifier attestation. Mainnet transactions are intentionally unavailable.
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 10 }}>
+                <Link href="/docs" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
+                  <BookOpen size={13} /> Documentation
+                </Link>
                 <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
                   <Github size={13} /> Repository
                 </a>

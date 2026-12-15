@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { CalyxMark } from '@/components/CalyxBrand';
-import { SiteFooter } from '@/components/SiteFooter';
 import { useCalyx } from './CalyxProvider';
 import { shortAddress } from './utils';
 
@@ -153,9 +152,12 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="cx-rail-foot">
             <span>v0.1 · escrow</span>
-            <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" aria-label="Calyx on GitHub">
-              <Github size={13} />
-            </a>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+              <Link href="/docs">Docs</Link>
+              <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" aria-label="Calyx on GitHub">
+                <Github size={13} />
+              </a>
+            </span>
           </div>
         </div>
       </aside>
@@ -223,8 +225,6 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
           )}
 
           {children}
-
-          <SiteFooter compact />
         </div>
       </div>
 

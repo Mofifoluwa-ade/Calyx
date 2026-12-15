@@ -131,3 +131,9 @@ export function explorerTxUrl(explorer?: string, hash?: string | null) {
   if (!explorer || !hash) return null;
   return `${explorer.replace(/\/$/, '')}/tx/${hash}`;
 }
+
+export function faucetLabel(chainId: number, symbol: string) {
+  if (chainId === 42431) return 'Fund test wallet';
+  if (chainId === 46630) return 'Get test USDG';
+  return `Get 1,000 ${symbol}`;
+}

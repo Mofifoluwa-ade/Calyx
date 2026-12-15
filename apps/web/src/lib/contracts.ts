@@ -198,7 +198,7 @@ export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
   46630: {
     escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_ESCROW) ?? deployed(46630, 'escrow'),
     token: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_TOKEN) ?? deployed(46630, 'token'),
-    tokenSymbol: 'tUSD',
+    tokenSymbol: 'USDG',
     decimals: 6,
   },
   42431: {
@@ -223,4 +223,25 @@ export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
 
 export function getContracts(chainId: number): ChainContracts | null {
   return CONTRACTS[chainId as SupportedChainId] ?? null;
+}
+
+export type TokenMeta = { symbol: string; decimals: number };
+
+/** Tokens that can appear in on-chain sessions, including legacy test tokens. */
+export const TOKEN_META: Partial<Record<SupportedChainId, Record<string, TokenMeta>>> = {
+  42431: {
+    '0x20c0000000000000000000006a37da5c996874be': { symbol: 'OUSD', decimals: 6 },
+  },
+  46630: {
+    '0x7e955252e15c84f5768b83c41a71f9eba181802f': { symbol: 'USDG', decimals: 6 },
+    '0xe3bc488ae206a02ccf2892148ecaf915ff505ef7': { symbol: 'tUSD', decimals: 6 },
+  },
+  91342: {
+    '0xe3bc488ae206a02ccf2892148ecaf915ff505ef7': { symbol: 'tUSD', decimals: 6 },
+  },
+};
+
+export function getTokenMeta(chainId: number, token?: string | null): TokenMeta | null {
+  if (!token) return null;
+  return TOKEN_META[chainId as SupportedChainId]?.[token.toLowerCase()] ?? null;
 }

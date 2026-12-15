@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Fragment } from 'react';
 import { ArrowUpRight, Github, ShieldCheck } from 'lucide-react';
 import { CalyxMark } from './CalyxBrand';
+import { FooterArt } from './FooterArt';
 import './site-footer.css';
 
 const productLinks = [
@@ -13,6 +14,7 @@ const productLinks = [
 ];
 
 const resourceLinks = [
+  { href: '/docs', label: 'Documentation' },
   { href: '/brand', label: 'Brand guidelines' },
   { href: '/#proof', label: 'How it pays' },
   { href: '/#desk', label: 'The desk' },
@@ -41,21 +43,24 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
 
         {!compact && (
           <section className="sf-cta" aria-labelledby="sf-cta-title">
-            <div>
+            <div className="sf-cta-copy">
               <p className="sf-eyebrow">Start with a testnet session</p>
               <h2 id="sf-cta-title">
                 Put a budget on the work.
                 <br />
                 <em>Let the proof move the money.</em>
               </h2>
+              <div className="sf-cta-actions">
+                <Link href="/app/new" className="sf-btn sf-btn-mint">
+                  Post a job <ArrowUpRight size={14} />
+                </Link>
+                <Link href="/app" className="sf-btn sf-btn-ghost">
+                  Open the app
+                </Link>
+              </div>
             </div>
-            <div className="sf-cta-actions">
-              <Link href="/app/new" className="sf-btn sf-btn-mint">
-                Post a job <ArrowUpRight size={14} />
-              </Link>
-              <Link href="/app" className="sf-btn sf-btn-ghost">
-                Open the app
-              </Link>
+            <div className="sf-cta-art">
+              <FooterArt />
             </div>
           </section>
         )}
@@ -150,6 +155,7 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
             <ShieldCheck size={13} /> © 2026 Calyx Protocol · Testnet software, not audited for mainnet.
           </span>
           <span className="sf-bottom-links">
+            <Link href="/docs">Docs</Link>
             <Link href="/brand">Brand guidelines</Link>
             <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer">
               GitHub

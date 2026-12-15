@@ -30,9 +30,12 @@ Both chains used the same deployer nonce, so they share deterministic addresses:
 | Contract | Address |
 | --- | --- |
 | `CalyxEscrow` | `0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD` |
-| Mock `tUSD` token | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
+| USDG (Robinhood session token, allowlisted) | `0x7E955252E15c84f5768B83c41a71F9eba181802F` |
+| Mock `tUSD` token (Giwa; legacy Robinhood sessions) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
 | `VerifierRegistry` | `0xAf4eA8c491DE15FC42ce652eC418Af53a2208f52` |
 
+- **Robinhood** sessions use the canonical testnet **USDG** token (6 decimals), which is allowlisted on the escrow alongside legacy mock tUSD. USDG can be claimed from the Paxos faucet where available; testnet ETH for gas comes from the official Robinhood faucet.
+- **Giwa** sessions use the test-only mock tUSD token with the in-app faucet.
 - Robinhood explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD).
 - Giwa explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x6404d5E2D7b9D64168b06A77e61c9A36Cbd1c3fD).
 

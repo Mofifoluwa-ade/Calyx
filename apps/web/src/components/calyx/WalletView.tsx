@@ -14,9 +14,10 @@ import {
 } from 'lucide-react';
 import { formatToken } from '@/lib/session';
 import type { OnChainSession } from '@/lib/session';
+import { getTokenMeta } from '@/lib/contracts';
 import { useCalyx } from './CalyxProvider';
 import { EmptyState, StatCard } from './CalyxBits';
-import { STATUS_LABEL, STATUS_TONE, expiryLabel, shortAddress, shortId } from './utils';
+import { STATUS_LABEL, STATUS_TONE, expiryLabel, faucetLabel, shortAddress, shortId } from './utils';
 
 function stateFor(session: OnChainSession) {
   if (session.state === 2) return { status: 'settled' as const, label: STATUS_LABEL.settled };
@@ -96,7 +97,7 @@ export function WalletView() {
             <>
               {data?.contractsReady && (
                 <button type="button" className="cx-btn cx-btn-mint" onClick={() => void requestFaucet()} disabled={faucetLoading || needsNetworkSwitch}>
-                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : chainId === 42431 ? 'Fund test wallet' : `Get 1,000 ${symbol}`}
+                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
                 </button>
               )}
               <button type="button" className="cx-btn cx-btn-ghost" onClick={() => void refresh()} disabled={loading}>
@@ -189,6 +190,7 @@ export function WalletView() {
             <div className="cx-activity">
               {sessions.map((session) => {
                 const state = stateFor(session);
+                const meta = getTokenMeta(chainId, session.token);
                 return (
                   <Link
                     key={session.sessionId}
@@ -208,7 +210,7 @@ export function WalletView() {
                       </span>
                     </span>
                     <span className="cx-activity-amount">
-                      {formatToken(session.maxDeposit, decimals, symbol)}
+                      {formatToken(session.maxDeposit, meta?.decimals ?? decimals, meta?.symbol ?? symbol)}
                     </span>
                   </Link>
                 );

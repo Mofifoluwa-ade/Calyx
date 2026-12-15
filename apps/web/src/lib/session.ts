@@ -463,6 +463,9 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
   if (!chain?.testnet) throw new Error('Calyx test-token faucet is testnet-only.');
   const contracts = getContracts(chainId);
   if (!contracts?.token) throw new Error(`Test token is not configured on ${chain.name} yet.`);
+  if (chainId === 46630) {
+    throw new Error('Robinhood uses testnet USDG from the Paxos faucet. Open https://faucet.paxos.com/?network=robinhood to claim it.');
+  }
   const tokenAddress = contracts.token;
 
   const currentHex = await ethereum.request({ method: 'eth_chainId' });

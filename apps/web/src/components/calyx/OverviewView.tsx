@@ -14,12 +14,14 @@ import {
 } from 'lucide-react';
 import { formatToken } from '@/lib/session';
 import type { OnChainSession } from '@/lib/session';
+import { getTokenMeta } from '@/lib/contracts';
 import { useCalyx } from './CalyxProvider';
 import { EmptyState, SessionTicket, StatCard } from './CalyxBits';
 import {
   STATUS_LABEL,
   STATUS_TONE,
   expiryLabel,
+  faucetLabel,
   shortAddress,
   shortId,
 } from './utils';
@@ -45,6 +47,7 @@ function WalletSessionRow({
   symbol: string;
 }) {
   const state = walletStatus(session);
+  const meta = getTokenMeta(chainId, session.token);
   return (
     <Link href={`/app/work/${session.sessionId}?chain=${chainId}`} className="cx-activity-row">
       <span className="cx-activity-icon" aria-hidden="true">
@@ -58,7 +61,7 @@ function WalletSessionRow({
         </span>
       </span>
       <span className="cx-activity-amount">
-        {formatToken(session.maxDeposit, decimals, symbol)}
+        {formatToken(session.maxDeposit, meta?.decimals ?? decimals, meta?.symbol ?? symbol)}
       </span>
     </Link>
   );
@@ -272,7 +275,7 @@ export function OverviewView() {
             <div className="cx-stack">
               {contractsReady && address && (
                 <button type="button" className="cx-btn cx-btn-ghost cx-btn-block" onClick={() => void requestFaucet()} disabled={faucetLoading}>
-                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : chainId === 42431 ? 'Fund test wallet' : `Get 1,000 ${symbol}`}
+                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
                 </button>
               )}
               {explorer && (

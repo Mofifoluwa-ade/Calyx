@@ -59,12 +59,44 @@
 
 .sf-cta {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) auto;
+  grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.75fr);
   gap: 32px;
-  align-items: flex-end;
-  padding-bottom: 36px;
-  margin-bottom: 34px;
+  align-items: center;
+  padding-bottom: 34px;
+  margin-bottom: 32px;
   border-bottom: 1px dashed rgba(183, 239, 200, 0.22);
+}
+
+.sf-cta-copy {
+  min-width: 0;
+}
+
+.sf-cta-art {
+  min-width: 0;
+}
+
+.sf-art-svg {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  margin-left: auto;
+}
+
+.sf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 11px 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 }
 
 .sf-eyebrow {
@@ -79,10 +111,10 @@
 
 .sf-cta h2 {
   margin: 0;
-  max-width: 680px;
+  max-width: 620px;
   color: #f4f7f4;
   font-family: 'Playfair Display', serif;
-  font-size: clamp(32px, 4.4vw, 52px);
+  font-size: clamp(32px, 3.8vw, 46px);
   font-weight: 600;
   line-height: 1.02;
   letter-spacing: -0.04em;
@@ -97,7 +129,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 9px;
-  justify-content: flex-end;
+  margin-top: 24px;
+  justify-content: flex-start;
 }
 
 .sf-btn {
@@ -406,6 +439,11 @@
   .sf-main {
     grid-template-columns: 1fr;
     gap: 30px;
+  }
+
+  .sf-art-svg {
+    margin: 0 auto;
+    max-width: 420px;
   }
 }
 
