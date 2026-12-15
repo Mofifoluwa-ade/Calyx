@@ -6,6 +6,7 @@ import {
   ADMIN_SESSION_TTL_SECONDS,
   adminCookieBase,
   allowRateLimit,
+  appendLegacyAdminCookieClear,
   clientKey,
   encodeAdminCookie,
   isAdminAddress,
@@ -76,6 +77,7 @@ export async function POST(request: NextRequest) {
     { headers: { 'cache-control': 'no-store' } },
   );
   response.cookies.set(ADMIN_CHALLENGE_COOKIE, '', { ...adminCookieBase, maxAge: 0 });
+  appendLegacyAdminCookieClear(response.headers, ADMIN_CHALLENGE_COOKIE);
   response.cookies.set(ADMIN_SESSION_COOKIE, token, {
     ...adminCookieBase,
     maxAge: ADMIN_SESSION_TTL_SECONDS,

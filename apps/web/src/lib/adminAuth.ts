@@ -121,8 +121,13 @@ export const adminCookieBase = {
   httpOnly: true,
   sameSite: 'lax' as const,
   secure: process.env.NODE_ENV === 'production',
-  path: '/api/admin',
+  path: '/',
 };
+
+export function appendLegacyAdminCookieClear(headers: Headers, name: string) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  headers.append('set-cookie', `${name}=; Path=/api/admin; Max-Age=0; HttpOnly; SameSite=Lax${secure}`);
+}
 
 export function isAllowedOrigin(request: NextRequest) {
   const origin = request.headers.get('origin');

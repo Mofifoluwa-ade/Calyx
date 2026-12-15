@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   ADMIN_SESSION_COOKIE,
   adminCookieBase,
+  appendLegacyAdminCookieClear,
   isAllowedOrigin,
   readSessionCookie,
 } from '@/lib/adminAuth';
@@ -17,10 +18,18 @@ export async function GET(request: NextRequest) {
       { status: 401, headers: { 'cache-control': 'no-store' } },
     );
   }
-  return NextResponse.json(
+  const response = NextResponse.json(
     { authenticated: true, address: session.address, expiresAt: session.exp },
     { headers: { 'cache-control': 'no-store' } },
   );
+  // Re-issue the session cookie at path=/ so it is also sent to /api/activity.
+  // This migrates sessions created before the site-activity view shared cookies.
+  const rawToken = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
+  if (rawToken) {
+    const maxAge = Math.max(1, Math.floor((session.exp - Date.now()) / 1000));
+    response.cookies.set(ADMIN_SESSION_COOKIE, rawToken, { ...adminCookieBase, maxAge });
+  }
+  return response;
 }
 
 export async function DELETE(request: NextRequest) {
@@ -29,5 +38,6 @@ export async function DELETE(request: NextRequest) {
   }
   const response = NextResponse.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
   response.cookies.set(ADMIN_SESSION_COOKIE, '', { ...adminCookieBase, maxAge: 0 });
+  appendLegacyAdminCookieClear(response.headers, ADMIN_SESSION_COOKIE);
   return response;
 }
