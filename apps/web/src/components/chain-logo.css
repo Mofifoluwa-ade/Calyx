@@ -1,0 +1,64 @@
+/* Official network marks, rendered compactly from local brand assets. */
+
+.chain-logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  vertical-align: middle;
+  line-height: 0;
+}
+
+.chain-logo img,
+.chain-logo svg {
+  display: block;
+}
+
+/* Tempo — official favicon T mark (black square, white T). */
+.chain-logo-tempo {
+  border-radius: 22%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+.chain-logo-tempo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Robinhood Chain — official feather symbol on approved Robin Neon. */
+.chain-logo-robinhood {
+  border-radius: 26%;
+  background: #ccff00;
+}
+
+.chain-logo-robinhood img {
+  width: 56%;
+  height: 72%;
+  object-fit: contain;
+}
+
+/* GIWA — official red roof-tile symbol on white. */
+.chain-logo-giwa {
+  border-radius: 24%;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(18, 53, 46, 0.1);
+}
+
+.chain-logo-giwa img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Elysium — official colorized logomark (includes its own disc). */
+.chain-logo-elysium {
+  border-radius: 50%;
+}
+
+.chain-logo-elysium img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
