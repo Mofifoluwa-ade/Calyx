@@ -69,6 +69,58 @@ export function decodeAdminCookie<T>(value: string | undefined | null): T | null
   }
 }
 
+export type ParsedAdminMessage = {
+  host: string;
+  address: Address;
+  uri: string;
+  nonce: string;
+  issuedAt: number;
+  expirationTime: number;
+};
+
+/**
+ * Parse and validate the exact SIWE-style admin sign-in message template.
+ * This prevents signatures from other apps / arbitrary personal_sign text
+ * from being replayed as an admin session.
+ */
+export function parseAdminMessage(message: unknown): ParsedAdminMessage | null {
+  if (typeof message !== 'string') return null;
+  const lines = message.split('\n');
+  if (lines.length !== 7 || lines[1] !== '') return null;
+
+  const first = lines[0].match(/^(.+) wants you to sign in with your wallet to the Calyx admin console\.$/);
+  if (!first) return null;
+  const host = first[1];
+  if (!host || /[\r\n]/.test(host)) return null;
+
+  if (!lines[2].startsWith('Address: ') || !lines[3].startsWith('URI: ') || !lines[4].startsWith('Nonce: ')
+    || !lines[5].startsWith('Issued At: ') || !lines[6].startsWith('Expiration Time: ')) {
+    return null;
+  }
+
+  const address = lines[2].slice('Address: '.length);
+  if (!ADDRESS_RE.test(address)) return null;
+
+  const uri = lines[3].slice('URI: '.length);
+  try {
+    const parsedUri = new URL(uri);
+    if (parsedUri.protocol !== 'http:' && parsedUri.protocol !== 'https:') return null;
+  } catch {
+    return null;
+  }
+
+  const nonce = lines[4].slice('Nonce: '.length);
+  if (!/^[0-9a-f]{32}$/.test(nonce)) return null;
+
+  const issuedAt = Date.parse(lines[5].slice('Issued At: '.length));
+  const expirationTime = Date.parse(lines[6].slice('Expiration Time: '.length));
+  if (!Number.isFinite(issuedAt) || !Number.isFinite(expirationTime)) return null;
+  if (expirationTime <= issuedAt) return null;
+  if (expirationTime - issuedAt > ADMIN_SESSION_TTL_SECONDS * 1000 + 60_000) return null;
+
+  return { host, address: address as Address, uri, nonce, issuedAt, expirationTime };
+}
+
 export function createChallenge(address: Address, origin: string, host: string) {
   const nonceBytes = new Uint8Array(16);
   crypto.getRandomValues(nonceBytes);
@@ -105,6 +157,11 @@ export async function readSessionCookie(request: NextRequest): Promise<AdminSess
   if (typeof session.exp !== 'number' || session.exp <= Date.now()) return null;
   if (typeof session.message !== 'string' || typeof session.signature !== 'string') return null;
   if (!isAdminAddress(session.address)) return null;
+  const parsed = parseAdminMessage(session.message);
+  if (!parsed) return null;
+  if (parsed.address.toLowerCase() !== session.address.toLowerCase()) return null;
+  if (parsed.expirationTime <= Date.now()) return null;
+  if (session.exp > parsed.expirationTime + 60_000) return null;
   try {
     const valid = await verifyMessage({
       address: session.address,
