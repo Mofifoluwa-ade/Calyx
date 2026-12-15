@@ -12,6 +12,8 @@ import {
 } from 'react';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { getContracts } from '@/lib/contracts';
+import { ensureWalletChain } from '@/lib/chainSwitch';
+import { trackActivity } from '@/lib/activityClient';
 import type { MarketFeed } from '@/lib/market';
 import {
   connectInstalledWallet,
@@ -213,8 +215,27 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
       setWalletAddress(account);
       const nextWalletChainId = await readWalletChainId();
       setWalletChainId(nextWalletChainId);
+      trackActivity('wallet_connected', {
+        wallet: account,
+        chainId: nextWalletChainId && getChain(nextWalletChainId) ? nextWalletChainId : chainId,
+      });
       if (nextWalletChainId && getChain(nextWalletChainId)) {
         setChainId(nextWalletChainId);
+        await refresh(account);
+      } else if (nextWalletChainId) {
+        // Wallet is on a network Calyx does not support; prompt to switch or add the selected testnet.
+        const provider = getWalletProvider();
+        const target = getChain(chainId) ?? getChain(DEFAULT_CHAIN.id);
+        if (target) {
+          try {
+            await ensureWalletChain(target.id, provider);
+            setWalletChainId(await readWalletChainId());
+            setChainId(target.id);
+            setNotice(`Wallet switched to ${target.name}.`);
+          } catch (switchError) {
+            setActionError(walletErrorMessage(switchError));
+          }
+        }
         await refresh(account);
       } else {
         await refresh(account);
@@ -224,9 +245,10 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     } finally {
       setConnecting(false);
     }
-  }, [refresh, setChainId]);
+  }, [chainId, refresh, setChainId]);
 
   const disconnect = useCallback(() => {
+    if (walletAddress) trackActivity('wallet_disconnected', { wallet: walletAddress, chainId });
     disconnectWallet();
     setWalletAddress(null);
     setWalletChainId(null);
@@ -235,7 +257,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     setData((previous) => previous
       ? { ...previous, address: null, tokenBalance: null, sessions: [] }
       : previous);
-  }, []);
+  }, [chainId, walletAddress]);
 
   const switchNetwork = useCallback(async (targetChainId?: number) => {
     const targetId = targetChainId ?? chainId;
@@ -252,36 +274,22 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
 
     setActionError(null);
     setSwitching(true);
-    const switchParams = [{ chainId: `0x${target.id.toString(16)}` }];
     try {
-      try {
-        await provider.request({ method: 'wallet_switchEthereumChain', params: switchParams });
-      } catch (error) {
-        if ((error as { code?: number })?.code !== 4902) throw error;
-        await provider.request({
-          method: 'wallet_addEthereumChain',
-          params: [{
-            chainId: `0x${target.id.toString(16)}`,
-            chainName: target.name,
-            nativeCurrency: target.nativeCurrency,
-            rpcUrls: target.rpcUrls.default.http,
-            blockExplorerUrls: target.blockExplorers ? [target.blockExplorers.default.url] : undefined,
-          }],
-        });
-        await provider.request({ method: 'wallet_switchEthereumChain', params: switchParams });
-      }
+      await ensureWalletChain(targetId, provider);
       const activeChainId = await readWalletChainId();
       setWalletChainId(activeChainId);
       if (activeChainId === targetId) {
         setChainId(targetId);
-        setNotice(`Wallet switched to ${target.name}.`);
+        setNotice(`Wallet is on ${target.name}.`);
+        trackActivity('network_switched', { wallet: walletAddress, chainId: targetId, label: target.name });
       }
     } catch (error) {
+      setWalletChainId(await readWalletChainId());
       setActionError(walletErrorMessage(error));
     } finally {
       setSwitching(false);
     }
-  }, [chainId, setChainId]);
+  }, [chainId, setChainId, walletAddress]);
 
   /** Change the network the app reads, and take the wallet with it when connected. */
   const selectNetwork = useCallback(async (nextChainId: number) => {

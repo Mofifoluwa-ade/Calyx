@@ -302,7 +302,7 @@ export function NewSessionView() {
 
                 {needsNetworkSwitch && (
                   <button type="button" className="cx-btn cx-btn-ghost" onClick={() => void switchNetwork(chainId)} disabled={switching}>
-                    {switching ? 'Switching…' : `Switch wallet to ${chain?.name ?? 'this testnet'}`}
+                    {switching ? 'Switching…' : `Add or switch to ${chain?.name ?? 'this testnet'}`}
                   </button>
                 )}
               </div>

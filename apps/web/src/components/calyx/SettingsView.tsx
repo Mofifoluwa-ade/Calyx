@@ -120,7 +120,7 @@ export function SettingsView() {
               onClick={() => void switchNetwork(chainId)}
               disabled={!address || switching || !needsNetworkSwitch}
             >
-              {switching ? 'Switching…' : needsNetworkSwitch ? 'Switch wallet' : 'Wallet matches'}
+              {switching ? 'Switching…' : needsNetworkSwitch ? 'Add / switch network' : 'Wallet matches'}
             </button>
           </div>
         </section>

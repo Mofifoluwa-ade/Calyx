@@ -90,6 +90,58 @@ export const calyxEscrowAbi = [
     outputs: [{ name: '', type: 'bytes32' }],
   },
   {
+    type: 'function',
+    name: 'owner',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'feeRecipient',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'protocolFeeBps',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint16' }],
+  },
+  {
+    type: 'function',
+    name: 'supportedTokens',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'address' }],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
+    name: 'setSupportedToken',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'token', type: 'address' },
+      { name: 'supported', type: 'bool' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'setFeeRecipient',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: '_newRecipient', type: 'address' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'setProtocolFeeBps',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: '_newFeeBps', type: 'uint16' }],
+    outputs: [],
+  },
+  {
     type: 'event',
     name: 'SessionWorkerAssigned',
     inputs: [
@@ -166,10 +218,73 @@ export const erc20Abi = [
   },
   {
     type: 'function',
+    name: 'symbol',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'string' }],
+  },
+  {
+    type: 'function',
+    name: 'name',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'string' }],
+  },
+  {
+    type: 'function',
     name: 'decimals',
     stateMutability: 'view',
     inputs: [],
     outputs: [{ name: '', type: 'uint8' }],
+  },
+] as const satisfies Abi;
+
+/** VerifierRegistry minimal ABI for admin reads and status changes. */
+export const verifierRegistryAbi = [
+  {
+    type: 'function',
+    name: 'owner',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'getVerifiersCount',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'verifierAddresses',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'uint256' }],
+    outputs: [{ name: '', type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'verifiers',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'address' }],
+    outputs: [
+      { name: 'verifierAddress', type: 'address' },
+      { name: 'capabilityURI', type: 'string' },
+      { name: 'endpointUrl', type: 'string' },
+      { name: 'isActive', type: 'bool' },
+      { name: 'registeredAt', type: 'uint256' },
+      { name: 'totalVerificationsExecuted', type: 'uint256' },
+    ],
+  },
+  {
+    type: 'function',
+    name: 'setVerifierStatus',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'verifierAddr', type: 'address' },
+      { name: 'isActive', type: 'bool' },
+    ],
+    outputs: [],
   },
 ] as const satisfies Abi;
 
