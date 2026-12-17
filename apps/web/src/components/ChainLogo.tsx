@@ -5,6 +5,7 @@ const CHAIN_LOGOS: Record<number, { src: string; slug: string; label: string }> 
   46630: { src: '/chains/robinhood-feather.svg', slug: 'robinhood', label: 'Robinhood Chain' },
   91342: { src: '/chains/giwa.svg', slug: 'giwa', label: 'GIWA' },
   99801: { src: '/chains/elysium.svg', slug: 'elysium', label: 'Elysium' },
+  97: { src: '/chains/bnb.svg', slug: 'bnb', label: 'BNB Smart Chain' },
 };
 
 export function ChainLogo({

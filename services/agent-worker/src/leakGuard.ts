@@ -1,0 +1,118 @@
+import diagnostics from 'node:diagnostics_channel';
+import type { Socket } from 'node:net';
+
+export type GuardPhase = 'setup' | 'app' | 'baseline';
+
+export interface ConnectionRecord {
+  phase: GuardPhase;
+  host: string;
+  port?: number;
+}
+
+export interface GuardResult {
+  ok: boolean;
+  mechanism: string;
+  nodeVersion: string;
+  setupHosts: string[];
+  appConnections: ConnectionRecord[];
+  bypass: ConnectionRecord[];
+  limits: string[];
+}
+
+export function supportsBypassCheck(version = process.versions.node): boolean {
+  const [major, minor] = version.split('.').map((part) => Number.parseInt(part, 10));
+  if (!Number.isFinite(major) || !Number.isFinite(minor)) return false;
+  if (major === 22) return minor >= 17;
+  if (major === 24) return minor >= 2;
+  return major >= 25;
+}
+
+/**
+ * Node.js bypass check from the Nym Routing Report guidance.
+ *
+ * Subscribes to net.client.socket before setupMixTunnel(). Every TCP client
+ * connection (native fetch, WebSocket, node:http/https) opens through
+ * node:net, so a socket opened during the app phase to a host that was not
+ * part of tunnel setup means a request went around the mixnet.
+ *
+ * The check detects rather than prevents; callers must fail the run when
+ * result().ok is false.
+ */
+export class RoutingBypassGuard {
+  private connections: ConnectionRecord[] = [];
+  private phase: GuardPhase = 'setup';
+  private subscribed = false;
+  private readonly onSocket = (message: unknown) => {
+    const { socket } = message as { socket?: Socket };
+    if (!socket) return;
+    const openedIn = this.phase;
+    let host: string | undefined;
+    let recorded = false;
+    socket.once('lookup', (_error: Error | null, _address: string, _family: number, name?: string) => {
+      if (name) host = name;
+    });
+    socket.on('connectionAttempt', (ip: string, port: number) => {
+      if (recorded) return;
+      recorded = true;
+      this.connections.push({ phase: openedIn, host: host ?? ip, port });
+    });
+  };
+
+  start(): void {
+    if (this.subscribed) return;
+    if (!supportsBypassCheck()) {
+      throw new Error(
+        `Node.js ${process.versions.node} does not publish every socket on net.client.socket. ` +
+          'Use Node.js 22.17.0+, 24.2.0+ or 25+ for the routing bypass check.',
+      );
+    }
+    diagnostics.subscribe('net.client.socket', this.onSocket as never);
+    this.subscribed = true;
+  }
+
+  setPhase(phase: GuardPhase): void {
+    this.phase = phase;
+  }
+
+  stop(): void {
+    if (!this.subscribed) return;
+    diagnostics.unsubscribe('net.client.socket', this.onSocket as never);
+    this.subscribed = false;
+  }
+
+  result(): GuardResult {
+    const setupHosts = [
+      ...new Set(
+        this.connections
+          .filter((connection) => connection.phase === 'setup')
+          .map((connection) => connection.host),
+      ),
+    ];
+    const setupSet = new Set(setupHosts);
+    const appConnections = this.connections.filter((connection) => connection.phase === 'app');
+    const bypass = appConnections.filter((connection) => !setupSet.has(connection.host));
+    return {
+      ok: bypass.length === 0,
+      mechanism: 'node:diagnostics_channel net.client.socket (started before Nym tunnel setup)',
+      nodeVersion: process.versions.node,
+      setupHosts,
+      appConnections,
+      bypass,
+      limits: [
+        'Sees new TCP connections only; reused keep-alive sockets and UDP/QUIC or OS DNS lookups do not appear.',
+        'Allows hosts contacted during tunnel setup after setup completes; direct app requests to those hosts must be listed in outbound flows manually.',
+        'Sees one thread only; worker threads and child processes need their own subscriber.',
+        'Detects rather than blocks: commands fail when a bypass is recorded.',
+      ],
+    };
+  }
+
+  assertNoBypass(): GuardResult {
+    const result = this.result();
+    if (!result.ok) {
+      const hosts = [...new Set(result.bypass.map((item) => item.host))].join(', ');
+      throw new Error(`Routing bypass detected during app phase: direct TCP connection(s) to ${hosts}.`);
+    }
+    return result;
+  }
+}
