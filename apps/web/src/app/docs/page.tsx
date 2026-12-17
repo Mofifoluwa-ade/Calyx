@@ -428,7 +428,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">testnet.bscscan.com</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">BNB Smart Chain Testnet sessions use tBNB for gas and Tidepool testnet USDC (no value, 6 decimals, plain transfer). The in-app faucet calls USDC&apos;s <code>faucet()</code> function for 100 test USDC. This is the network used by Nym Private Agent Mode.</p>
+                  <p className="dc-net-note">BNB Smart Chain Testnet sessions use tBNB for gas and Tidepool testnet USDC (no value, 6 decimals, plain transfer). The in-app faucet calls USDC&apos;s <code>faucet()</code> function for 100 test USDC; Tidepool&apos;s <a href="https://app.usetidepool.tech/faucet" target="_blank" rel="noreferrer">faucet</a> also drips 100 test USDC + 100 test USDT. This is the network used by Nym Private Agent Mode.</p>
                 </article>
 
                 <article className="dc-net">
@@ -549,7 +549,7 @@ Live testnets. <em>One escrow model.</em>
               <h3>Faucets</h3>
               <ul className="dc-list">
                 <li>
-                  <strong>Tempo:</strong> press <em>Fund test wallet</em> in the app, or call <code>tempo_fundAddress</code>. Tempo has no native gas token; fees are paid in test stablecoins, so the faucet funds both OUSD and gas.
+                  <strong>Tempo:</strong> press <em>Fund test wallet</em> in the app, or call <code>tempo_fundAddress</code> (see the <a href="https://tempo.com/developers/docs/quickstart/faucet" target="_blank" rel="noreferrer" className="dc-link">Tempo faucet guide</a>). Tempo has no native gas token; fees are paid in test stablecoins, so the faucet funds both OUSD and gas.
                 </li>
                 <li>
                   <strong>Robinhood:</strong> the <a href="https://faucet.testnet.chain.robinhood.com" target="_blank" rel="noreferrer" className="dc-link">official faucet</a> sends 0.01 testnet ETH and sample stock tokens (Cloudflare + Google sign-in). The in-app faucet button opens the <a href="https://faucet.paxos.com/?network=robinhood" target="_blank" rel="noreferrer" className="dc-link">Paxos USDG faucet</a> for testnet USDG.
@@ -558,10 +558,10 @@ Live testnets. <em>One escrow model.</em>
                   <strong>Giwa:</strong> use the <a href="https://faucet.lambda256.io/" target="_blank" rel="noreferrer" className="dc-link">Nodit faucet</a> or <a href="https://faucet.giwa.io/" target="_blank" rel="noreferrer" className="dc-link">official Giwa faucet</a> for testnet ETH, then the in-app faucet for 1,000 mock tUSD.
                 </li>
                 <li>
-                  <strong>Elysium:</strong> bridge HYPE from HyperEVM testnet (998) to Elysium testnet (99801) using the official bridge to pay gas. Sessions use bridged testnet USDC: claim test USDC on HyperEVM testnet from <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="dc-link">Circle&apos;s faucet</a>, then bridge it to Elysium. Legacy mock tUSD is also allowlisted.
+                  <strong>Elysium:</strong> get test HYPE from the <a href="https://testnet.elysium.kinetiq.xyz/faucet" target="_blank" rel="noreferrer" className="dc-link">official Elysium faucet</a> or bridge HYPE from HyperEVM testnet (998) with the <a href="https://testnet.elysium.kinetiq.xyz/bridge" target="_blank" rel="noreferrer" className="dc-link">official bridge</a> to pay gas. Sessions use bridged testnet USDC: claim test USDC on HyperEVM testnet from <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="dc-link">Circle&apos;s faucet</a>, then bridge it to Elysium. Legacy mock tUSD sessions remain readable on earlier contracts.
                 </li>
                 <li>
-                  <strong>BNB Smart Chain Testnet:</strong> get tBNB for gas from the <a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer" className="dc-link">official BNB Chain faucet</a>, then use the in-app faucet for 100 Tidepool testnet USDC (no value).
+                  <strong>BNB Smart Chain Testnet:</strong> get tBNB for gas from the <a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer" className="dc-link">official BNB Chain faucet</a>, then use the in-app faucet or the <a href="https://app.usetidepool.tech/faucet" target="_blank" rel="noreferrer" className="dc-link">Tidepool faucet</a> for 100 test USDC + 100 test USDT (no value).
                 </li>
               </ul>
             </section>
@@ -669,7 +669,7 @@ Live testnets. <em>One escrow model.</em>
                 <details>
                   <summary>Which token is used for budgets?</summary>
                   <div className="dc-faq-body">
-                    <p>Tempo uses <strong>OUSD</strong>, Tempo&apos;s recommended testnet stablecoin. Robinhood uses canonical testnet <strong>USDG</strong> (6 decimals) and allowlists legacy mock tUSD. Giwa uses the test-only <strong>mock tUSD</strong> minted by the in-app faucet. Elysium uses canonical bridged testnet <strong>USDC</strong> (6 decimals) and allowlists legacy mock tUSD.</p>
+                    <p>Tempo uses official testnet <strong>OUSD</strong>. Robinhood uses canonical testnet <strong>USDG</strong> (6 decimals). Giwa uses the existing test-only <strong>mock tUSD</strong> minted by the in-app faucet. Elysium uses canonical bridged testnet <strong>USDC</strong> (6 decimals). BNB Smart Chain Testnet uses <strong>Tidepool test USDC</strong> (no value, 6 decimals).</p>
                   </div>
                 </details>
                 <details>

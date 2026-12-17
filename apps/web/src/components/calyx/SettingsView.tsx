@@ -23,6 +23,69 @@ import { useCalyx } from './CalyxProvider';
 import { NetworkSwitcher } from './NetworkSwitcher';
 import { faucetLabel, shortAddress, shortId } from './utils';
 
+const TEST_TOKEN_LINKS: Array<{
+  chainId: number;
+  name: string;
+  gas: string;
+  token: string;
+  note: string;
+  links: Array<{ label: string; href: string }>;
+}> = [
+  {
+    chainId: 42431,
+    name: 'Tempo Moderato',
+    gas: 'USD gas + OUSD',
+    token: 'In-app faucet',
+    note: 'The button calls tempo_fundAddress, funding OUSD and test gas together.',
+    links: [{ label: 'Tempo faucet guide', href: 'https://tempo.com/developers/docs/quickstart/faucet' }],
+  },
+  {
+    chainId: 46630,
+    name: 'Robinhood Chain',
+    gas: 'ETH',
+    token: 'USDG',
+    note: 'Claim USDG from Paxos and testnet ETH from the official Robinhood faucet.',
+    links: [
+      { label: 'Robinhood ETH faucet', href: 'https://faucet.testnet.chain.robinhood.com' },
+      { label: 'Paxos USDG faucet', href: 'https://faucet.paxos.com/?network=robinhood' },
+    ],
+  },
+  {
+    chainId: 91342,
+    name: 'Giwa Sepolia',
+    gas: 'ETH',
+    token: 'Mock tUSD',
+    note: 'Mock tUSD is minted by the in-app faucet through the test-only MockTIP20 _mint function.',
+    links: [
+      { label: 'Official Giwa faucet', href: 'https://faucet.giwa.io/' },
+      { label: 'Nodit faucet', href: 'https://faucet.lambda256.io/' },
+    ],
+  },
+  {
+    chainId: 99801,
+    name: 'Elysium Testnet',
+    gas: 'HYPE',
+    token: 'Bridged USDC',
+    note: 'Get test HYPE from Elysium, claim USDC on HyperEVM testnet from Circle, then bridge it.',
+    links: [
+      { label: 'Elysium HYPE faucet', href: 'https://testnet.elysium.kinetiq.xyz/faucet' },
+      { label: 'HyperEVM → Elysium bridge', href: 'https://testnet.elysium.kinetiq.xyz/bridge' },
+      { label: 'Circle USDC faucet', href: 'https://faucet.circle.com/' },
+    ],
+  },
+  {
+    chainId: 97,
+    name: 'BNB Smart Chain Testnet',
+    gas: 'tBNB',
+    token: 'Tidepool test USDC',
+    note: 'Tidepool drips 100 test USDC and 100 test USDT; the in-app faucet calls USDC faucet().',
+    links: [
+      { label: 'tBNB faucet', href: 'https://www.bnbchain.org/en/testnet-faucet' },
+      { label: 'Tidepool faucet', href: 'https://app.usetidepool.tech/faucet' },
+    ],
+  },
+];
+
 export function SettingsView() {
   const {
     address,
@@ -170,6 +233,47 @@ export function SettingsView() {
         </section>
 
         <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
+          <div className="cx-setting-copy" style={{ minWidth: 0, flex: 1 }}>
+            <span className="cx-setting-icon"><Globe size={17} /></span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h2>Test token links by network</h2>
+              <p style={{ marginBottom: 10 }}>
+                External faucets and bridges for gas and session tokens on every supported testnet.
+              </p>
+              <div className="cx-faucet-list">
+                {TEST_TOKEN_LINKS.map((item) => (
+                  <div className="cx-faucet-row" key={item.chainId}>
+                    <div className="cx-faucet-chain">
+                      <ChainLogo chainId={item.chainId} size={18} />
+                      <div>
+                        <strong>{item.name}</strong>
+                        <small>{item.gas} · {item.token}</small>
+                      </div>
+                    </div>
+                    <div className="cx-faucet-row-body">
+                      <p>{item.note}</p>
+                      <div className="cx-faucet-links">
+                        {item.links.map((link) => (
+                          <a
+                            key={link.href}
+                            href={link.href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="cx-faucet-link"
+                          >
+                            {link.label} <ExternalLink size={11} />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
           <div className="cx-setting-copy">
             <span className="cx-setting-icon" style={{ background: 'var(--cx-violet)', color: 'var(--cx-violet-ink)' }}>
               <FileText size={17} />
@@ -232,8 +336,9 @@ export function SettingsView() {
             <div>
               <h2>Testnet boundaries</h2>
               <p>
-                Calyx only supports configured testnets. Settlement is requester-authorized; the escrow
-                does not check a verifier attestation. Mainnet transactions are intentionally unavailable.
+                Calyx only supports configured testnets. The requester signs vouchers and only the worker
+                can submit a partial voucher below the full budget; the escrow does not check a verifier
+                attestation. Mainnet transactions are intentionally unavailable.
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 10 }}>
                 <Link href="/docs" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
