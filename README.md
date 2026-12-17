@@ -54,10 +54,10 @@ Every configured network has the same escrow stack deployed and verified. Sessio
 
 | Network | Chain ID | Gas token | Session token | Escrow | Verifier registry |
 | --- | ---: | --- | --- | --- | --- |
-| **Tempo Moderato** | 42431 | USD (faucet-funded) | OUSD `0x20c0000000000000000000006a37DA5C996874BE` | `0x5F0F85041e2822583A12285570e84B698Fd13509` | `0x606a905BDce497cFa7500BA79b505032Fe9956Fb` |
-| **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x25D210AC73F25D23238e7eb41970d60A8BFf5fa5` | `0x3A4Dd0AC64ae7F7fF1139C86Cb6E861cFcA06cbC` |
-| **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
-| **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0xa458f8c1E315895f66Dd650047681cA5e66f4251` | `0x165EA84875a3461Ceec5Caae1Fb38979cEDE6b01` |
+| **Tempo Moderato** | 42431 | USD (faucet-funded) | OUSD `0x20c0000000000000000000006a37DA5C996874BE` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` | `0x1eE90d3c9C1E79C36F1cFDA95072F53adecAb730` |
+| **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` |
+| **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0x12De14eD27921819985f8703490EE4F555BCCDBe` | `0x3A133a13364C3c871CB3046468E919120F734778` |
+| **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB` | `0xcDfc656f21A011C296A5DeE89E30eE5269FA1674` |
 
 - **Tempo** uses official testnet OUSD and Tempo's `tempo_fundAddress` faucet, which also funds test gas. OUSD's memo entry point reverts on the predeploy, so it is allowlisted as plain transfer (`memoSupport = false`).
 - **Robinhood** uses canonical testnet USDG with plain transfer; legacy mock tUSD is also allowlisted with TIP-20 memo support.
@@ -80,7 +80,7 @@ The single working app. It adapts to desktop sidebar or mobile navigation and le
 - **Overview** — read wallet balance, locked/released totals, open sessions and live activity for the selected network.
 - **New session** — reserve a work budget in the approved testnet stablecoin and open an escrow session from your wallet.
 - **Work board** — browse sessions read directly from chain state, with statuses derived from open, claimed, expired, settled and refunded states.
-- **Session detail** — claim an open session, settle a claimed session by signing a release voucher, or refund an expired one.
+- **Session detail** — claim an open session, settle a claimed session by signing a release voucher, refund an expired one, cancel before claim or a stale claim, reset a stale claim, or release a worker claim. Wallet shows/withdraws any pull-payment `claimable` balance for the selected token.
 - **Wallet** — inspect token balance, request test funds from the right faucet for each network, and add/switch networks in your wallet.
 - **Settings** — view the active network, contract addresses, token metadata, faucet links and theme.
 
@@ -110,12 +110,13 @@ A custom "Void route" ticket page that keeps lost links inside the Calyx world a
 
 ## What is actually on-chain
 
-**`CalyxEscrow`** is a non-upgradeable Solidity contract hardened by the 2026-12-15 self-audit:
+**`CalyxEscrow`** is a non-upgradeable Solidity contract hardened by the 2026-12-15 self-audit and 2026-12-16 second-pass review:
 
 - Holds one session per `bytes32 sessionId` with requester, worker, token, max deposit, claimed amount, expiry, state, task hash, snapshotted fee rate and fee recipient, generation and claim time.
 - `openSession` verifies the escrow balance increased by exactly the deposit (rejects fee-on-transfer/short deliveries), snapshots fee recipient, and supports reusing a terminal `sessionId` with an incremented generation.
-- Workers claim before expiry; `releaseClaim` gives up a claim; `cancelSession` refunds before claim; `resetStaleClaim` clears a claim after 7 days with no settlement.
+- Workers claim before expiry; `releaseClaim` gives up a claim; `cancelSession` atomically refunds before claim or once a claim is stale (7 days with no settlement), closing the squatter re-claim loop; `resetStaleClaim` clears a stale claim separately.
 - `settleSession` verifies an **EIP-712** cumulative voucher bound to `(sessionId, generation, worker, cumulativeAmount, isFinal, memoHash)`, pays only the new delta, takes the fee on that delta, closes/refunds only when final or full, and uses EIP-1271 for smart-account requesters.
+- Payout legs are measured by the escrow's own balance delta (`_attemptPay`), not the token's return value: a token that moves funds but returns false cannot also mint a `claimable` credit, and partial delivery credits only the shortfall. `withdrawClaimable` uses the same measurement.
 - Settlement is allowed until expiry + `SETTLEMENT_GRACE` (3 days); `refundExpiredSession` returns the unclaimed remainder after that window.
 - Failed payout legs credit `claimable[token][account]`, collected via `withdrawClaimable` / `withdrawClaimableTo` instead of blocking other legs.
 - Token memo support is an explicit owner-set flag (`tokenMemoSupport`); memo-flagged tokens get exactly one `transferWithMemo` attempt and no plain-transfer retry.
@@ -161,5 +162,5 @@ Dark mode is first-class across the landing page, app, docs, brand guidelines, a
 - **The owner key is a testnet admin key.** Contract ownership sits with the deployer wallet; both contracts support two-step ownership transfer. Do not reuse that key for anything valuable.
 - **Admin writes need the owner wallet.** The admin console authenticates with a signed session, but real authority comes from `onlyOwner` on-chain. A stolen session cookie cannot move funds or change the protocol.
 - **Calyx never asks for a seed phrase or private key.** All user actions are signed in the wallet.
-- **Audit-fixed contracts:** the live addresses above were redeployed from the 2026-12-15 audit fixes. Older contracts remain on-chain with their historical sessions but are no longer used by the app.
+- **Audit-fixed contracts:** the live addresses above were redeployed from the 2026-12-15/16 audit and second-pass fixes. Older contracts remain on-chain with their historical sessions but are no longer used by the app.
 - **Session data is public.** Balances, sessions and events live on public testnets; presence analytics use a random browser id and are stored on the server (local file, or Vercel KV / Upstash Redis when configured). Without durable storage configured on a serverless host, presence falls back to in-memory and resets on cold start.

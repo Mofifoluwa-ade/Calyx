@@ -115,6 +115,51 @@ export function sessionAction(
   return null;
 }
 
+export type SecondaryAction = {
+  kind: 'cancel' | 'reset' | 'releaseClaim';
+  label: string;
+  note: string;
+};
+
+/**
+ * Remedy actions beside the primary one: requester cancel (before claim,
+ * or once a claim is stale with no settlement), requester reset of a
+ * stale claim, worker release of their own claim. Availability mirrors
+ * the contract checks; the chain is the final word.
+ */
+export function secondaryActions(
+  session: MarketSessionJson,
+  address?: string | null,
+): SecondaryAction[] {
+  if (!address) return [];
+  const actions: SecondaryAction[] = [];
+  const unsettled = BigInt(session.releasedRaw) === 0n;
+  if (isRequester(session, address) && unsettled && session.cancel.available) {
+    actions.push({
+      kind: 'cancel',
+      label: 'Cancel and refund',
+      note: session.worker
+        ? 'The claim produced no settlement within 7 days. Cancelling refunds the full budget in one transaction.'
+        : 'No worker has claimed yet. Cancelling refunds the full budget.',
+    });
+  }
+  if (isRequester(session, address) && session.resetStaleClaim.available) {
+    actions.push({
+      kind: 'reset',
+      label: 'Reset stale claim',
+      note: 'Clears the worker so the session can be claimed again. The budget stays locked.',
+    });
+  }
+  if (isWorker(session, address) && unsettled && (session.state === 'claimed' || session.state === 'open')) {
+    actions.push({
+      kind: 'releaseClaim',
+      label: 'Release claim',
+      note: 'Gives up the claim before any settlement. The session opens to another worker.',
+    });
+  }
+  return actions;
+}
+
 export function actionHint(session: MarketSessionJson, address?: string | null) {
   if (!address) return 'Connect a wallet to claim, settle, or refund this session.';
   const role = roleFor(session, address);

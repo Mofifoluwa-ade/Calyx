@@ -49,6 +49,68 @@ export const calyxEscrowAbi = [
   },
   {
     type: 'function',
+    name: 'cancelSession',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'sessionId', type: 'bytes32' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'releaseClaim',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'sessionId', type: 'bytes32' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'resetStaleClaim',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'sessionId', type: 'bytes32' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'withdrawClaimable',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'token', type: 'address' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'withdrawClaimableTo',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'token', type: 'address' },
+      { name: 'to', type: 'address' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'claimable',
+    stateMutability: 'view',
+    inputs: [
+      { name: '', type: 'address' },
+      { name: '', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'CLAIM_TIMEOUT',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint64' }],
+  },
+  {
+    type: 'function',
+    name: 'SETTLEMENT_GRACE',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint64' }],
+  },
+  {
+    type: 'function',
     name: 'getVoucherHash',
     stateMutability: 'view',
     inputs: [
@@ -172,6 +234,42 @@ export const calyxEscrowAbi = [
     inputs: [
       { name: 'sessionId', type: 'bytes32', indexed: true },
       { name: 'worker', type: 'address', indexed: true },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'SessionClaimReleased',
+    inputs: [
+      { name: 'sessionId', type: 'bytes32', indexed: true },
+      { name: 'worker', type: 'address', indexed: true },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'SessionCancelled',
+    inputs: [
+      { name: 'sessionId', type: 'bytes32', indexed: true },
+      { name: 'requester', type: 'address', indexed: true },
+      { name: 'refundedAmount', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'ClaimableCredited',
+    inputs: [
+      { name: 'token', type: 'address', indexed: true },
+      { name: 'account', type: 'address', indexed: true },
+      { name: 'amount', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'ClaimableWithdrawn',
+    inputs: [
+      { name: 'token', type: 'address', indexed: true },
+      { name: 'account', type: 'address', indexed: true },
+      { name: 'to', type: 'address', indexed: true },
+      { name: 'amount', type: 'uint256', indexed: false },
     ],
   },
   {
