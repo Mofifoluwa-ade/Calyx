@@ -1,0 +1,108 @@
+# Calyx Private Agent Mode — Nym mixnet
+
+Calyx's escrow sessions coordinate work on testnets. Private Agent Mode protects the **network metadata** of the agent worker that discovers and claims that work: its IP address, which BSC testnet RPC methods it calls, and which Calyx API endpoints it fetches.
+
+It does **not** claim onchain privacy. Escrow sessions, balances, addresses and voucher settlements remain public on BNB Smart Chain Testnet, as with every Calyx testnet deployment. The privacy boundary is the agent's network traffic.
+
+## What Private Agent Mode does
+
+- `@nymproject/mix-fetch` routes every agent RPC call and API request through the Nym mixnet.
+- The worker's viem clients use a transport-backed EIP-1193 provider, so contract reads, transaction broadcasts and receipt polling all go through the same mixnet tunnel. No second HTTP client is created behind the scenes.
+- Private mode **fails closed**. If the tunnel cannot be established, the command exits with an error; there is no silent clearnet fallback.
+- A Node.js bypass guard subscribes to `net.client.socket` before tunnel setup. Any app-phase TCP connection to a host that was not part of tunnel setup fails the run.
+- Direct mode (`CALYX_AGENT_MODE=direct` or `--mode direct`) exists only for documented latency baselines and non-private local runs.
+
+## Outbound flow model
+
+| Flow | Route | Notes |
+| --- | --- | --- |
+| BSC testnet JSON-RPC reads (`eth_chainId`, `eth_blockNumber`, `eth_getBalance`, `eth_call`, session reads) | mixnet | Carried by `mixFetch` inside the tunnel |
+| BSC testnet transaction broadcast and receipt polling | mixnet | Signed locally by the worker/requester; raw RPC calls use the same provider |
+| Calyx session feed `GET /api/sessions?chainId=97` | mixnet | Same transport as RPC calls |
+| Nym topology / exit discovery (`validator.nymtech.net`) | clearnet | Tunnel bootstrap: the client needs topology before it can build Sphinx packets |
+| Nym entry gateway WebSocket | clearnet | Carries the encrypted mixnet packets; the gateway sees the client IP, not destinations |
+| Direct latency baseline | clearnet | Only while the bypass-guard phase is explicitly set to `baseline` in the routing report; never used by worker commands |
+
+The browser `/app` workspace and injected wallet extensions are intentionally outside this privacy boundary. Injected wallets make their own RPC calls from the extension context, which a web page cannot route through mix-fetch.
+
+## Running the agent worker
+
+Requirements:
+
+- Node.js **22.17.0+**, **24.2.0+** or **25+** for the `net.client.socket` bypass check (Node 22 or later is required by `@nymproject/mix-fetch`).
+- A BSC testnet worker key with a small amount of tBNB for gas.
+- The BSC testnet `CalyxEscrow` address and the allowlisted session token address.
+
+Build:
+
+```sh
+npm install
+npm run build --workspace @calyx/agent-worker
+```
+
+Claim work over the mixnet (default mode is private):
+
+```sh
+export CALYX_BSC_TESTNET_ESCROW=0x...
+export CALYX_WORKER_PRIVATE_KEY=0x...
+node services/agent-worker/dist/cli.js worker
+```
+
+Run the full approve → open → claim → settle E2E flow through one mixnet tunnel:
+
+```sh
+export CALYX_TESTNET_CHAIN_ID=97
+export CALYX_TESTNET_RPC_URL=https://data-seed-prebsc-1-s1.bnbchain.org:8545
+export CALYX_ESCROW_ADDRESS=0x...
+export CALYX_TEST_TOKEN_ADDRESS=0x...
+export CALYX_REQUESTER_PRIVATE_KEY=0x...
+export CALYX_WORKER_PRIVATE_KEY=0x...
+export CALYX_TEST_BUDGET=10
+export CALYX_TEST_CUMULATIVE=6
+node services/agent-worker/dist/cli.js e2e
+```
+
+Use `--mode direct` only when you explicitly want a clearnet baseline. Never use real mainnet keys.
+
+## Generating the Routing Report
+
+The Nym track asks for four pieces of evidence: outbound flows, source-IP comparison, bypass detection and latency for at least three real flows. The worker ships a script that runs all four and writes sanitized Markdown + JSON:
+
+```sh
+node services/agent-worker/dist/cli.js routing-report \
+  --runs 3 \
+  --escrow 0x... \
+  --out-dir docs/privacy
+```
+
+Outputs:
+
+- `docs/privacy/ROUTING_REPORT.md`
+- `docs/privacy/ROUTING_REPORT.json`
+
+The direct client IP is never written to the report; it is replaced with the documentation address `203.0.113.7` while the report records that the two paths differed. Before the BSC testnet escrow deployment, the `eth_call` flow targets Multicall3 so the report can still be rehearsed; after deployment it targets `CalyxEscrow.getSessionCount()`.
+
+## Threat model and limits
+
+Protected:
+
+- Local network observers / ISP cannot see which RPC host or API endpoint the agent contacts.
+- BSC RPC providers see a Nym exit gateway IP and tunneled requests, not the agent operator's IP.
+- The Calyx session feed sees a Nym exit gateway IP, not the agent operator's IP.
+
+Not protected:
+
+- Onchain data: requester/worker addresses, amounts, task hashes, transaction timing and settlement events are public on BSC testnet.
+- Traffic analysis against the mixnet itself; Nym's guarantees and limits are documented at `nym.com/docs/network`.
+- Application-layer contents, if a destination endpoint is observed at the exit or by the destination itself.
+- Browser wallet traffic outside the worker process.
+- UDP/QUIC/OS DNS and reused keep-alive sockets are not visible to the Node `net.client.socket` guard; see the limits section emitted in every routing report.
+
+## Files
+
+- `services/agent-worker/src/transport.ts` — mix-fetch transport, fail-closed setup, direct baseline transport.
+- `services/agent-worker/src/leakGuard.ts` — Node bypass guard and version gate.
+- `services/agent-worker/src/auditFetch.ts` — audited JSON-RPC/fetch and EIP-1193 provider.
+- `services/agent-worker/src/agent.ts` — session discovery and claim worker.
+- `services/agent-worker/src/e2e.ts` — testnet E2E lifecycle through the selected transport.
+- `services/agent-worker/src/routingReport.ts` — routing report generator.

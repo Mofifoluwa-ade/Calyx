@@ -37,11 +37,21 @@ export const elysiumTestnet: Chain = {
   testnet: true,
 };
 
+export const bscTestnet: Chain = {
+  id: 97,
+  name: 'BNB Smart Chain Testnet',
+  nativeCurrency: { name: 'Test BNB', symbol: 'tBNB', decimals: 18 },
+  rpcUrls: { default: { http: ['https://data-seed-prebsc-1-s1.bnbchain.org:8545'] } },
+  blockExplorers: { default: { name: 'BscScan Testnet', url: 'https://testnet.bscscan.com' } },
+  testnet: true,
+};
+
 export const SUPPORTED_CHAINS = [
   tempoModerato,
   robinhoodTestnet,
   giwaSepolia,
   elysiumTestnet,
+  bscTestnet,
 ] as const;
 
 export type SupportedChainId = (typeof SUPPORTED_CHAINS)[number]['id'];

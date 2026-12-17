@@ -151,7 +151,9 @@ export function SettingsView() {
                     ? 'Open the Paxos USDG faucet in a new tab, claim testnet USDG to this wallet, then return and refresh. Use the official Robinhood faucet for testnet ETH.'
                     : chainId === 99801
                       ? 'Elysium uses bridged testnet USDC. Claim test USDC on HyperEVM testnet from Circle, bridge it to Elysium, then refresh. The button opens the faucet.'
-                      : `Request 1,000 ${symbol} from the test-only mint on ${chain?.name ?? 'this network'}. The faucet is unavailable when no token contract is configured.`}
+                      : chainId === 97
+                        ? 'Request 1,000 mock tUSD from the test-only mint on BNB Smart Chain Testnet. Get tBNB for gas from the official BNB Chain faucet. The faucet is unavailable when no token contract is configured.'
+                        : `Request 1,000 ${symbol} from the test-only mint on ${chain?.name ?? 'this network'}. The faucet is unavailable when no token contract is configured.`}
               </p>
             </div>
           </div>

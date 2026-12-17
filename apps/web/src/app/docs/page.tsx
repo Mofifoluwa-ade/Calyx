@@ -292,10 +292,10 @@ voucherHash = keccak256(abi.encodePacked(
             <section className="dc-section" id="networks">
               <p className="dc-eyebrow">03 — Networks &amp; addresses</p>
               <h2>
-                Four live testnets. <em>One escrow model.</em>
+Live testnets. <em>One escrow model.</em>
               </h2>
               <p className="dc-lead">
-                The same contracts are deployed across supported testnets. Token allowlisting is per-escrow, and the app reads each network independently.
+                The same contracts are deployed across supported testnets. Token allowlisting is per-escrow, and the app reads each network independently. BNB Smart Chain Testnet (chain ID 97) is wired into the app and testnet-only deploy script; its verified contract addresses are added after the testnet deployment.
               </p>
 
               <div className="dc-net-grid">
@@ -511,6 +511,12 @@ voucherHash = keccak256(abi.encodePacked(
                       <td><code>https://testnet-rpc.elysium.kinetiq.xyz</code></td>
                       <td>HYPE</td>
                     </tr>
+                    <tr>
+                      <td><strong>BNB Smart Chain Testnet</strong></td>
+                      <td><code>97</code></td>
+                      <td><code>https://data-seed-prebsc-1-s1.bnbchain.org:8545</code></td>
+                      <td>tBNB</td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -528,6 +534,9 @@ voucherHash = keccak256(abi.encodePacked(
                 </li>
                 <li>
                   <strong>Elysium:</strong> bridge HYPE from HyperEVM testnet (998) to Elysium testnet (99801) using the official bridge to pay gas. Sessions use bridged testnet USDC: claim test USDC on HyperEVM testnet from <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="dc-link">Circle&apos;s faucet</a>, then bridge it to Elysium. Legacy mock tUSD is also allowlisted.
+                </li>
+                <li>
+                  <strong>BNB Smart Chain Testnet:</strong> get tBNB for gas from the <a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer" className="dc-link">official BNB Chain faucet</a>, then use the in-app faucet for 1,000 mock tUSD.
                 </li>
               </ul>
             </section>
@@ -588,6 +597,19 @@ voucherHash = keccak256(abi.encodePacked(
                 <li>Share the session link or let a worker claim it from <Link href="/app/work" className="dc-link">/app/work</Link>.</li>
                 <li>The requester settles from the session page; after expiry, refund the locked budget if needed.</li>
               </ol>
+
+              <h3>Private Agent Mode (Nym)</h3>
+              <div className="dc-prose">
+                <p>
+                  The agent worker in <code>services/agent-worker</code> routes every BSC testnet RPC call and Calyx API request through the Nym mixnet by default using <code>@nymproject/mix-fetch</code>. It fails closed when the tunnel cannot start, and a <code>net.client.socket</code> bypass guard fails the run if an app-phase TCP connection goes around the tunnel.
+                </p>
+                <p>
+                  Private Agent Mode protects agent network metadata — operator IP and RPC/API destinations. It does not hide onchain addresses, amounts or settlements, and browser wallet extensions are outside the worker privacy boundary. Only the Nym topology fetch and entry gateway WebSocket stay on clearnet as tunnel bootstrap.
+                </p>
+                <p>
+                  Run <code>node services/agent-worker/dist/cli.js routing-report --runs 3</code> to produce the sanitized Nym Routing Report. Full threat model and commands live in <code>docs/privacy/README.md</code> and <code>services/agent-worker/README.md</code>.
+                </p>
+              </div>
             </section>
 
             <section className="dc-section" id="security">
@@ -601,6 +623,7 @@ voucherHash = keccak256(abi.encodePacked(
                 <li><strong>Owner controls.</strong> The deployer owns the escrow and registry and can allowlist tokens (with a per-token TIP-20 memo flag), set the fee recipient and set the protocol fee (max 10%). Ownership transfer is two-step through <code>transferOwnership</code> / <code>acceptOwnership</code>.</li>
                 <li><strong>Local briefs.</strong> Titles and descriptions are stored in browser local storage, not on-chain and not synced between devices.</li>
                 <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Giwa and legacy Robinhood/Elysium sessions) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
+                <li><strong>Nym privacy scope.</strong> Private Agent Mode hides agent network metadata (IP and RPC/API destinations), not onchain addresses, amounts or sessions. Browser wallet traffic stays outside the worker boundary.</li>
                 <li><strong>Not audited.</strong> This is testnet software. Treat it as a prototype, not production custody.</li>
               </ul>
             </section>
@@ -615,7 +638,7 @@ voucherHash = keccak256(abi.encodePacked(
                 <details open>
                   <summary>Is Calyx available on mainnet?</summary>
                   <div className="dc-faq-body">
-                    <p>No. Calyx currently supports configured testnets only: Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia and Elysium Testnet. Mainnet transactions are not enabled.</p>
+                    <p>No. Calyx currently supports configured testnets only: Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia and Elysium Testnet, with BNB Smart Chain Testnet (97) wired into the app and deploy script. Mainnet transactions are not enabled.</p>
                   </div>
                 </details>
                 <details>

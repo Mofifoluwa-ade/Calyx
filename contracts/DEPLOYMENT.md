@@ -8,6 +8,7 @@ Calyx is configured for testnets only. The supported chain IDs are:
 | Tempo Moderato | 42431 | `tempo_testnet` |
 | Giwa Sepolia | 91342 | `giwa_sepolia` |
 | Elysium Testnet | 99801 | `elysium_testnet` |
+| BNB Smart Chain Testnet | 97 | `bsc_testnet` |
 
 ## Live deployment
 
@@ -65,6 +66,20 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 - Sessions use canonical bridged testnet USDC (6 decimals); legacy mock tUSD is also allowlisted.
 - Verified on-chain with an EIP-712 approve → open → settle flow using USDC.
 - Explorer: [escrow](https://elysium.kinetiq.xyz/testnet-explorer/address/0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB).
+
+### BNB Smart Chain Testnet (chain ID 97) — pending deployment
+
+BNB Smart Chain Testnet support is enabled in the deploy script and web app config (`NEXT_PUBLIC_CALYX_BSC_TESTNET_ESCROW` / `NEXT_PUBLIC_CALYX_BSC_TESTNET_TOKEN`). The deployer `0x0ECD411c781A1917899F0b7a5F26823a22cace4e` needs tBNB from the BNB Chain faucet before broadcasting. Once deployed, populate this section and the verified defaults in `apps/web/src/lib/deployments.ts`.
+
+Deployment command (from `contracts/`, after `source ../.env`):
+
+```sh
+forge script script/DeployCalyx.s.sol:DeployCalyx \
+  --rpc-url bsc_testnet \
+  --broadcast
+```
+
+The script deploys the test-only `MockTIP20` (`tUSD`, 6 decimals, memo enabled), `CalyxEscrow` and `VerifierRegistry`, with the same owner/fee recipient (`0x0ECD…ce4e`) and 150 bps fee as the other testnets.
 
 ### Common configuration
 
@@ -129,7 +144,7 @@ Set-Location contracts
 forge script script/DeployCalyx.s.sol:DeployCalyx --rpc-url robinhood_testnet --broadcast
 ```
 
-Use `tempo_testnet`, `giwa_sepolia`, or `elysium_testnet` instead of `robinhood_testnet` for the other supported networks.
+Use `tempo_testnet`, `giwa_sepolia`, `elysium_testnet`, or `bsc_testnet` instead of `robinhood_testnet` for the other supported networks.
 
 The script deploys a test-only `MockTIP20`, `CalyxEscrow`, and `VerifierRegistry`, then explicitly allowlists the mock token in the escrow. The escrow rejects every token that is not allowlisted by its owner. The mock token has six decimals and an unrestricted mint function. It is a faucet-style test asset and must never be deployed to mainnet.
 

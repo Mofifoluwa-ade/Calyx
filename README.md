@@ -65,6 +65,7 @@ Every configured network has the same escrow stack deployed and verified. Sessio
 - **Elysium** uses canonical bridged testnet USDC (plain transfer); legacy mock tUSD is also allowlisted with TIP-20 memo support.
 - **Per-token memo flag:** memo support is set explicitly by the owner at allowlist time (`setSupportedToken(token, supported, memoSupport)`). Memo-flagged tokens get exactly one `transferWithMemo` attempt and never a plain-transfer retry (audit H4).
 - **Owner and fee recipient:** `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
+- **BNB Smart Chain Testnet (chain ID 97)** is wired into the app chain config, testnet-only deployment script and Nym Private Agent Mode. Its escrow/token/registry addresses are published here after the testnet deployment is funded and verified.
 - Full deployment notes, faucet guidance and verification details live in [`contracts/DEPLOYMENT.md`](contracts/DEPLOYMENT.md).
 
 ## The product
@@ -99,6 +100,12 @@ A wallet-gated control room for the protocol owner. It is hidden from navigation
 - **Admin actions:** update protocol fee / fee recipient, allowlist or revoke tokens, and activate or deactivate verifiers. Transactions are signed by the connected owner wallet and enforced by `onlyOwner`; the server never holds a private key.
 - **Sessions:** live session table with CSV export and links into the app.
 - **Audit log:** local browser trail of submitted admin transactions.
+
+### Private Agent Mode — Nym mixnet
+
+The agent worker (`services/agent-worker`) can route every BSC testnet RPC call and Calyx API request through the Nym mixnet. It uses `@nymproject/mix-fetch` with a transport-backed viem provider, fails closed when the tunnel cannot start, and runs a `net.client.socket` bypass guard that fails the command if an app-phase TCP connection goes around the tunnel. Only the two Nym tunnel bootstrap flows (topology discovery and the entry gateway WebSocket) stay on clearnet.
+
+Private Agent Mode protects network metadata (operator IP, RPC/API destinations) for the agent worker. It does not hide onchain addresses, amounts or settlements, and it does not cover injected browser wallets. See [`docs/privacy/README.md`](docs/privacy/README.md) for the threat model, flow table, commands and Routing Report instructions.
 
 ### `/brand` — identity system
 
@@ -140,7 +147,8 @@ Binding the generation, worker, final flag, memo, escrow address and chain ID me
 | `contracts` | Foundry project: `CalyxEscrow.sol`, `VerifierRegistry.sol`, `MockTIP20`, deployment script, tests and `DEPLOYMENT.md`. |
 | `packages/sdk` | TypeScript `SessionEngine` for computing voucher hashes, signing cumulative vouchers and verifying them off-chain. |
 | `services/verifier` | Reference verifier runner that evaluates a proposed patch and signs a verification proof. |
-| `services/agent-worker` | Agent worker helpers and live testnet E2E script for the full approve → open → claim → settle flow. |
+| `services/agent-worker` | BSC testnet agent worker with Nym Private Agent Mode, bypass guard, E2E lifecycle and routing-report generator. |
+| `docs/privacy` | Private Agent Mode threat model, outbound-flow coverage, Routing Report and limits. |
 
 Useful deeper reads:
 
@@ -157,10 +165,11 @@ Dark mode is first-class across the landing page, app, docs, brand guidelines, a
 
 ## Testnet boundaries & security notes
 
-- **No mainnet support.** Chain definitions and deployment scripts only include the four testnets above; the deployment script rejects other chain IDs, including local Anvil and mainnets.
+- **No mainnet support.** Chain definitions and deployment scripts only include the supported testnets above plus BNB Smart Chain Testnet (97); the deployment script rejects other chain IDs, including local Anvil and mainnets.
 - **Mock tUSD is a test faucet asset.** It has an unrestricted test mint and must never be treated as real money.
 - **The owner key is a testnet admin key.** Contract ownership sits with the deployer wallet; both contracts support two-step ownership transfer. Do not reuse that key for anything valuable.
 - **Admin writes need the owner wallet.** The admin console authenticates with a signed session, but real authority comes from `onlyOwner` on-chain. A stolen session cookie cannot move funds or change the protocol.
 - **Calyx never asks for a seed phrase or private key.** All user actions are signed in the wallet.
 - **Audit-fixed contracts:** the live addresses above were redeployed from the 2026-12-15/16 audit and second-pass fixes. Older contracts remain on-chain with their historical sessions but are no longer used by the app.
 - **Session data is public.** Balances, sessions and events live on public testnets; presence analytics use a random browser id and are stored on the server (local file, or Vercel KV / Upstash Redis when configured). Without durable storage configured on a serverless host, presence falls back to in-memory and resets on cold start.
+- **Nym privacy scope.** Private Agent Mode hides agent network metadata (IP and RPC/API destinations) by carrying all agent flows over the Nym mixnet. It does not provide onchain address or amount privacy; onchain sessions remain public.

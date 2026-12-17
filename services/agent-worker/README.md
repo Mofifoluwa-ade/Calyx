@@ -1,0 +1,77 @@
+# Calyx Agent Worker
+
+Agent worker for Calyx escrow sessions, with **Nym Private Agent Mode** as the default transport on BNB Smart Chain Testnet (chain ID 97).
+
+The worker routes every RPC call and API request through `@nymproject/mix-fetch`, fails closed if the mixnet tunnel cannot start, and runs a `net.client.socket` bypass guard so accidental clearnet requests fail the command.
+
+## Requirements
+
+- Node.js 22.17.0+, 24.2.0+ or 25+ (the bypass check requires a Node release that publishes every socket on `net.client.socket`).
+- Testnet-only configuration. Mainnet chains are rejected.
+
+## Build and test
+
+```sh
+npm install
+npm run build --workspace @calyx/agent-worker
+npm test --workspace @calyx/agent-worker
+```
+
+Tests cover the bypass guard, fail-closed transport, flow audit and routing report formatting. They do not need network access or funds.
+
+## Commands
+
+```sh
+# Claim an open session on BSC testnet over the Nym mixnet
+CALYX_BSC_TESTNET_ESCROW=0x... \
+CALYX_WORKER_PRIVATE_KEY=0x... \
+node services/agent-worker/dist/cli.js worker
+
+# Claim a specific session
+node services/agent-worker/dist/cli.js worker --session 0x<32-byte-hex>
+
+# Full approve -> open -> claim -> settle lifecycle on a testnet
+CALYX_TESTNET_CHAIN_ID=97 \
+CALYX_TESTNET_RPC_URL=https://data-seed-prebsc-1-s1.bnbchain.org:8545 \
+CALYX_ESCROW_ADDRESS=0x... \
+CALYX_TEST_TOKEN_ADDRESS=0x... \
+CALYX_REQUESTER_PRIVATE_KEY=0x... \
+CALYX_WORKER_PRIVATE_KEY=0x... \
+node services/agent-worker/dist/cli.js e2e
+
+# Routing report for the Nym track
+node services/agent-worker/dist/cli.js routing-report --runs 3 --escrow 0x...
+```
+
+Every command defaults to `--mode private`. Use `CALYX_AGENT_MODE=direct` or `--mode direct` only for an intentional clearnet latency baseline or local debugging; direct mode records flows as `clearnet` and prints no mixnet bypass guarantee.
+
+## Environment
+
+| Variable | Purpose |
+| --- | --- |
+| `CALYX_AGENT_MODE` | `private` (default) or `direct` |
+| `CALYX_BSC_TESTNET_RPC_URL` | BSC testnet RPC, defaults to `https://data-seed-prebsc-1-s1.bnbchain.org:8545` |
+| `CALYX_API_BASE` | Calyx app origin, defaults to `https://calyx-pay.vercel.app` |
+| `CALYX_BSC_TESTNET_ESCROW` | `CalyxEscrow` address on BSC testnet |
+| `CALYX_BSC_TESTNET_TOKEN` | Session token address (optional for reads) |
+| `CALYX_WORKER_PRIVATE_KEY` | Worker EOA key; signs `claimSession` |
+| `CALYX_AGENT_USE_FEED` | Set to `0` to skip the session feed API call in `worker` |
+| `CALYX_TESTNET_CHAIN_ID` | Testnet chain ID for `e2e` (97 for BSC testnet) |
+| `CALYX_TESTNET_RPC_URL` | RPC URL for `e2e` |
+| `CALYX_ESCROW_ADDRESS` | Escrow address for `e2e` and `routing-report` |
+| `CALYX_TEST_TOKEN_ADDRESS` | MockTIP20 / ERC20 address for `e2e` |
+| `CALYX_REQUESTER_PRIVATE_KEY` | Requester EOA key for `e2e` |
+| `CALYX_WORKER_ADDRESS` | Alternative to `CALYX_WORKER_PRIVATE_KEY`: pre-assign a worker at `openSession` (claims are skipped) |
+| `CALYX_TEST_BUDGET` / `CALYX_TEST_CUMULATIVE` | Token amounts in whole units (default `10` / `6`, 6 decimals) |
+| `CALYX_SKIP_MINT` | Set to `1` for an existing token instead of minting `MockTIP20` |
+
+## Routing Report
+
+`routing-report` runs the same four evidence sections required by the Nym BNB Chain Privacy Hackathon track:
+
+1. Outbound flow list, with the two clearnet Nym bootstrap exceptions explained.
+2. Source-IP comparison using an echo service through the mixnet and directly (direct IP redacted).
+3. Bypass check result from `net.client.socket` with its limits.
+4. Median latency over at least three real flows (BSC JSON-RPC + Calyx API), plus one-time tunnel setup.
+
+Reports are written to `docs/privacy/ROUTING_REPORT.md` and `.json` by default. See `docs/privacy/README.md` for the threat model and scope.

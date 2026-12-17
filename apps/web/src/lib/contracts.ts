@@ -457,6 +457,12 @@ export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
     tokenSymbol: 'USDC',
     decimals: 6,
   },
+  97: {
+    escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_BSC_TESTNET_ESCROW) ?? deployed(97, 'escrow'),
+    token: envAddress(process.env.NEXT_PUBLIC_CALYX_BSC_TESTNET_TOKEN) ?? deployed(97, 'token'),
+    tokenSymbol: 'tUSD',
+    decimals: 6,
+  },
 };
 
 export function getContracts(chainId: number): ChainContracts | null {

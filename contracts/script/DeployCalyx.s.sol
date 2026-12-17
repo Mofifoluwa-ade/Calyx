@@ -11,7 +11,7 @@ contract DeployCalyx is Script {
     function run() external {
         uint256 chainId = block.chainid;
         require(
-            chainId == 46630 || chainId == 42431 || chainId == 91342 || chainId == 99801,
+            chainId == 46630 || chainId == 42431 || chainId == 91342 || chainId == 99801 || chainId == 97,
             "Calyx deployments are testnet-only"
         );
 
