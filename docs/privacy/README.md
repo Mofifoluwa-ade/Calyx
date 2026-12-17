@@ -72,7 +72,7 @@ The Nym track asks for four pieces of evidence: outbound flows, source-IP compar
 ```sh
 node services/agent-worker/dist/cli.js routing-report \
   --runs 3 \
-  --escrow 0x... \
+  --escrow 0xc013F269b365E6C41C66E0f25Ad5d9F32C588638 \
   --out-dir docs/privacy
 ```
 
@@ -83,7 +83,7 @@ Outputs:
 
 A live full-lifecycle Private Agent Mode run on BSC testnet (approve → open → claim → settle, all RPC calls over the mixnet) is recorded in [`BSC_E2E_EVIDENCE.md`](BSC_E2E_EVIDENCE.md).
 
-The committed report was generated while PR #23 was still unmerged, before the production website accepted the new chain in `/api/sessions`; its session-feed flow therefore uses `chainId=42431` while RPC/escrow flows target BSC testnet. Re-run `routing-report --runs 3 --escrow 0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` after the app deploys to record the default `chainId=97` feed flow.
+The committed report targets the third-pass BSC testnet escrow `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` and records the live `/api/sessions?chainId=97` feed flow.
 
 The direct client IP is never written to the report; it is replaced with the documentation address `203.0.113.7` while the report records that the two paths differed. Before the BSC testnet escrow deployment, the `eth_call` flow targets Multicall3 so the report can still be rehearsed; after deployment it targets `CalyxEscrow.getSessionCount()`.
 

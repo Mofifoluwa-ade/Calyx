@@ -310,7 +310,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0xB1d9bC127b0c58fabFaA43525030586de953441b" /></dd>
+                      <dd><CopyInline value="0x559fF006D3A8A3459e932e35918B86531FD99C76" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -318,7 +318,7 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x1eE90d3c9C1E79C36F1cFDA95072F53adecAb730" /></dd>
+                      <dd><CopyInline value="0x65E21b5EDc6AfB1546c73464AEa85E9cf5135D78" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -343,19 +343,15 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x74a8125F35eA852F4946D5156F91bC5a4026113D" /></dd>
+                      <dd><CopyInline value="0x618671989e6175e49ce3389b189bB38e4C133426" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
                       <dd>USDG <CopyInline value="0x7E955252E15c84f5768B83c41a71F9eba181802F" /></dd>
                     </div>
                     <div>
-                      <dt>Legacy</dt>
-                      <dd>Mock tUSD allowlisted <CopyInline value="0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7" /></dd>
-                    </div>
-                    <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xB1d9bC127b0c58fabFaA43525030586de953441b" /></dd>
+                      <dd><CopyInline value="0xb0b911a45974b0988Efe74E5015cBC28c48eA22c" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -366,7 +362,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://explorer.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">explorer.testnet.chain.robinhood.com</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Sessions use canonical testnet USDG (6 decimals). The in-app faucet button opens the <a href="https://faucet.paxos.com/?network=robinhood" target="_blank" rel="noreferrer">Paxos USDG faucet</a>; get testnet ETH from the <a href="https://faucet.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">official Robinhood faucet</a>. Legacy mock tUSD stays allowlisted for earlier test sessions.</p>
+                  <p className="dc-net-note">Sessions use canonical testnet USDG (6 decimals). The in-app faucet button opens the <a href="https://faucet.paxos.com/?network=robinhood" target="_blank" rel="noreferrer">Paxos USDG faucet</a>; get testnet ETH from the <a href="https://faucet.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">official Robinhood faucet</a>. Legacy mock tUSD sessions remain readable on earlier contracts.</p>
                 </article>
 
                 <article className="dc-net">
@@ -380,7 +376,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x12De14eD27921819985f8703490EE4F555BCCDBe" /></dd>
+                      <dd><CopyInline value="0x1529378b39034737A63058e6823BCF07D73e766C" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -388,7 +384,7 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x3A133a13364C3c871CB3046468E919120F734778" /></dd>
+                      <dd><CopyInline value="0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -413,15 +409,15 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8" /></dd>
+                      <dd><CopyInline value="0xc013F269b365E6C41C66E0f25Ad5d9F32C588638" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
-                      <dd>Mock tUSD <CopyInline value="0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2" /></dd>
+                      <dd>Tidepool test USDC <CopyInline value="0x38d81431B9f76d9699AF7517040D5221D9dEA252" /></dd>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x8c59fa73F59CE1F6cf631b202861233043d7C982" /></dd>
+                      <dd><CopyInline value="0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -432,7 +428,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">testnet.bscscan.com</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">BNB Smart Chain Testnet sessions use tBNB for gas and the test-only mock tUSD token minted by the in-app faucet. This is the network used by Nym Private Agent Mode.</p>
+                  <p className="dc-net-note">BNB Smart Chain Testnet sessions use tBNB for gas and Tidepool testnet USDC (no value, 6 decimals, plain transfer). The in-app faucet calls USDC&apos;s <code>faucet()</code> function for 100 test USDC; Tidepool&apos;s <a href="https://app.usetidepool.tech/faucet" target="_blank" rel="noreferrer">faucet</a> also drips 100 test USDC + 100 test USDT. This is the network used by Nym Private Agent Mode.</p>
                 </article>
 
                 <article className="dc-net">
@@ -446,19 +442,15 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB" /></dd>
+                      <dd><CopyInline value="0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
                       <dd>USDC <CopyInline value="0x7D29d8047B905000459c0E80c34a26CeedcB47b2" /></dd>
                     </div>
                     <div>
-                      <dt>Legacy</dt>
-                      <dd>Mock tUSD allowlisted <CopyInline value="0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2" /></dd>
-                    </div>
-                    <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xcDfc656f21A011C296A5DeE89E30eE5269FA1674" /></dd>
+                      <dd><CopyInline value="0x74a8125F35eA852F4946D5156F91bC5a4026113D" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -469,7 +461,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://elysium.kinetiq.xyz/testnet-explorer" target="_blank" rel="noreferrer">elysium.kinetiq.xyz/testnet-explorer</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Sessions use canonical bridged testnet USDC (6 decimals, bridged from HyperEVM testnet). HYPE is the native gas token; bridge it from HyperEVM testnet. The faucet button opens Circle&apos;s testnet faucet for HyperEVM USDC; bridge it to Elysium. Legacy mock tUSD stays allowlisted.</p>
+                  <p className="dc-net-note">Sessions use canonical bridged testnet USDC (6 decimals, bridged from HyperEVM testnet). HYPE is the native gas token; bridge it from HyperEVM testnet. The faucet button opens Circle&apos;s testnet faucet for HyperEVM USDC; bridge it to Elysium. Legacy mock tUSD sessions remain readable on earlier contracts.</p>
                 </article>
               </div>
 
@@ -557,7 +549,7 @@ Live testnets. <em>One escrow model.</em>
               <h3>Faucets</h3>
               <ul className="dc-list">
                 <li>
-                  <strong>Tempo:</strong> press <em>Fund test wallet</em> in the app, or call <code>tempo_fundAddress</code>. Tempo has no native gas token; fees are paid in test stablecoins, so the faucet funds both OUSD and gas.
+                  <strong>Tempo:</strong> press <em>Fund test wallet</em> in the app, or call <code>tempo_fundAddress</code> (see the <a href="https://tempo.com/developers/docs/quickstart/faucet" target="_blank" rel="noreferrer" className="dc-link">Tempo faucet guide</a>). Tempo has no native gas token; fees are paid in test stablecoins, so the faucet funds both OUSD and gas.
                 </li>
                 <li>
                   <strong>Robinhood:</strong> the <a href="https://faucet.testnet.chain.robinhood.com" target="_blank" rel="noreferrer" className="dc-link">official faucet</a> sends 0.01 testnet ETH and sample stock tokens (Cloudflare + Google sign-in). The in-app faucet button opens the <a href="https://faucet.paxos.com/?network=robinhood" target="_blank" rel="noreferrer" className="dc-link">Paxos USDG faucet</a> for testnet USDG.
@@ -566,10 +558,10 @@ Live testnets. <em>One escrow model.</em>
                   <strong>Giwa:</strong> use the <a href="https://faucet.lambda256.io/" target="_blank" rel="noreferrer" className="dc-link">Nodit faucet</a> or <a href="https://faucet.giwa.io/" target="_blank" rel="noreferrer" className="dc-link">official Giwa faucet</a> for testnet ETH, then the in-app faucet for 1,000 mock tUSD.
                 </li>
                 <li>
-                  <strong>Elysium:</strong> bridge HYPE from HyperEVM testnet (998) to Elysium testnet (99801) using the official bridge to pay gas. Sessions use bridged testnet USDC: claim test USDC on HyperEVM testnet from <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="dc-link">Circle&apos;s faucet</a>, then bridge it to Elysium. Legacy mock tUSD is also allowlisted.
+                  <strong>Elysium:</strong> get test HYPE from the <a href="https://testnet.elysium.kinetiq.xyz/faucet" target="_blank" rel="noreferrer" className="dc-link">official Elysium faucet</a> or bridge HYPE from HyperEVM testnet (998) with the <a href="https://testnet.elysium.kinetiq.xyz/bridge" target="_blank" rel="noreferrer" className="dc-link">official bridge</a> to pay gas. Sessions use bridged testnet USDC: claim test USDC on HyperEVM testnet from <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="dc-link">Circle&apos;s faucet</a>, then bridge it to Elysium. Legacy mock tUSD sessions remain readable on earlier contracts.
                 </li>
                 <li>
-                  <strong>BNB Smart Chain Testnet:</strong> get tBNB for gas from the <a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer" className="dc-link">official BNB Chain faucet</a>, then use the in-app faucet for 1,000 mock tUSD.
+                  <strong>BNB Smart Chain Testnet:</strong> get tBNB for gas from the <a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer" className="dc-link">official BNB Chain faucet</a>, then use the in-app faucet or the <a href="https://app.usetidepool.tech/faucet" target="_blank" rel="noreferrer" className="dc-link">Tidepool faucet</a> for 100 test USDC + 100 test USDT (no value).
                 </li>
               </ul>
             </section>
@@ -677,7 +669,7 @@ Live testnets. <em>One escrow model.</em>
                 <details>
                   <summary>Which token is used for budgets?</summary>
                   <div className="dc-faq-body">
-                    <p>Tempo uses <strong>OUSD</strong>, Tempo&apos;s recommended testnet stablecoin. Robinhood uses canonical testnet <strong>USDG</strong> (6 decimals) and allowlists legacy mock tUSD. Giwa uses the test-only <strong>mock tUSD</strong> minted by the in-app faucet. Elysium uses canonical bridged testnet <strong>USDC</strong> (6 decimals) and allowlists legacy mock tUSD.</p>
+                    <p>Tempo uses official testnet <strong>OUSD</strong>. Robinhood uses canonical testnet <strong>USDG</strong> (6 decimals). Giwa uses the existing test-only <strong>mock tUSD</strong> minted by the in-app faucet. Elysium uses canonical bridged testnet <strong>USDC</strong> (6 decimals). BNB Smart Chain Testnet uses <strong>Tidepool test USDC</strong> (no value, 6 decimals).</p>
                   </div>
                 </details>
                 <details>

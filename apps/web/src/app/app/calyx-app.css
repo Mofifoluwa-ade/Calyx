@@ -2772,6 +2772,84 @@ html[data-theme="dark"] .cx-toast button:hover {
   color: #a45134;
 }
 
+.cx-faucet-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  border-top: 1px solid var(--cx-line);
+}
+
+.cx-faucet-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-faucet-row:last-child {
+  border-bottom: 0;
+}
+
+.cx-faucet-chain {
+  display: flex;
+  min-width: 190px;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.cx-faucet-chain strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.cx-faucet-chain small {
+  display: block;
+  margin-top: 2px;
+  color: var(--cx-faint);
+  font-family: 'DM Mono', monospace;
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.cx-faucet-row-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.cx-faucet-row-body p {
+  max-width: none;
+  margin: 0 0 6px;
+  color: var(--cx-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.cx-faucet-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.cx-faucet-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cx-green);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.cx-faucet-link:hover {
+  text-decoration: underline;
+}
+
 .cx-note-item {
   display: flex;
   align-items: flex-start;
@@ -3202,6 +3280,12 @@ html[data-theme="dark"] .cx-activity-sub { color: var(--cx-faint); }
 
 html[data-theme="dark"] .cx-setting-icon { background: #143326; color: #86e0a8; }
 html[data-theme="dark"] .cx-setting-copy p { color: var(--cx-muted); }
+html[data-theme="dark"] .cx-faucet-row { border-bottom-color: var(--cx-line); }
+html[data-theme="dark"] .cx-faucet-link { color: #86e0a8; }
+@media (max-width: 640px) {
+  .cx-faucet-row { flex-direction: column; gap: 6px; }
+  .cx-faucet-chain { min-width: 0; }
+}
 html[data-theme="dark"] .cx-danger-zone { border-color: #3d2822; background: #1c1513; }
 html[data-theme="dark"] .cx-danger-zone .cx-setting-icon { background: #3a2019; color: #f0a08b; }
 html[data-theme="dark"] .cx-danger-btn { border-color: #4a2a22; background: #241511; color: #f0a08b; }

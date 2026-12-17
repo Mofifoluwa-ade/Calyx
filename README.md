@@ -54,19 +54,19 @@ Every configured network has the same escrow stack deployed and verified. Sessio
 
 | Network | Chain ID | Gas token | Session token | Escrow | Verifier registry |
 | --- | ---: | --- | --- | --- | --- |
-| **Tempo Moderato** | 42431 | USD (faucet-funded) | OUSD `0x20c0000000000000000000006a37DA5C996874BE` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` | `0x1eE90d3c9C1E79C36F1cFDA95072F53adecAb730` |
-| **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` |
-| **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0x12De14eD27921819985f8703490EE4F555BCCDBe` | `0x3A133a13364C3c871CB3046468E919120F734778` |
-| **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB` | `0xcDfc656f21A011C296A5DeE89E30eE5269FA1674` |
-| **BNB Smart Chain Testnet** | 97 | tBNB | Mock tUSD `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
+| **Tempo Moderato** | 42431 | USD (faucet-funded) | OUSD `0x20c0000000000000000000006a37DA5C996874BE` | `0x559fF006D3A8A3459e932e35918B86531FD99C76` | `0x65E21b5EDc6AfB1546c73464AEa85E9cf5135D78` |
+| **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x618671989e6175e49ce3389b189bB38e4C133426` | `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c` |
+| **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0x1529378b39034737A63058e6823BCF07D73e766C` | `0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8` |
+| **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` |
+| **BNB Smart Chain Testnet** | 97 | tBNB | Tidepool test USDC `0x38d81431B9f76d9699AF7517040D5221D9dEA252` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
 
 - **Tempo** uses official testnet OUSD and Tempo's `tempo_fundAddress` faucet, which also funds test gas. OUSD's memo entry point reverts on the predeploy, so it is allowlisted as plain transfer (`memoSupport = false`).
-- **Robinhood** uses canonical testnet USDG with plain transfer; legacy mock tUSD is also allowlisted with TIP-20 memo support.
-- **Giwa** uses the test-only mock tUSD faucet token with TIP-20 memo support.
-- **Elysium** uses canonical bridged testnet USDC (plain transfer); legacy mock tUSD is also allowlisted with TIP-20 memo support.
+- **Robinhood** uses canonical testnet USDG with plain transfer (`memoSupport = false`). Legacy mock tUSD sessions remain readable on earlier contracts but the token is not allowlisted on the new escrow.
+- **Giwa** uses the existing test-only mock tUSD faucet token with TIP-20 memo support; no new mock token was deployed in the third-pass redeploy.
+- **Elysium** uses canonical bridged testnet USDC (plain transfer, `memoSupport = false`). Legacy mock tUSD sessions remain readable on earlier contracts but the token is not allowlisted on the new escrow.
 - **Per-token memo flag:** memo support is set explicitly by the owner at allowlist time (`setSupportedToken(token, supported, memoSupport)`). Memo-flagged tokens get exactly one `transferWithMemo` attempt and never a plain-transfer retry (audit H4).
 - **Owner and fee recipient:** `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
-- **BNB Smart Chain Testnet (chain ID 97)** uses testnet tBNB for gas and the test-only mock tUSD faucet token (6 decimals, memo enabled, minted by the in-app faucet). It was deployed from the audit-fixed stack on 2026-12-17 and is the home of Nym Private Agent Mode.
+- **BNB Smart Chain Testnet (chain ID 97)** uses testnet tBNB for gas and **Tidepool testnet USDC (no value)** (`0x38d81431B9f76d9699AF7517040D5221D9dEA252`, 6 decimals, plain transfer) as the session token. The in-app faucet calls USDC's `faucet()` function for 100 test USDC. It was redeployed from the third-pass audit-fixed stack on 2026-12-17 and is the home of Nym Private Agent Mode; no mock USD token is used on BSC testnet.
 - Full deployment notes, faucet guidance and verification details live in [`contracts/DEPLOYMENT.md`](contracts/DEPLOYMENT.md).
 
 ## The product
@@ -118,7 +118,7 @@ A custom "Void route" ticket page that keeps lost links inside the Calyx world a
 
 ## What is actually on-chain
 
-**`CalyxEscrow`** is a non-upgradeable Solidity contract hardened by the 2026-12-15 self-audit and 2026-12-16 second-pass review:
+**`CalyxEscrow`** is a non-upgradeable Solidity contract hardened by the 2026-12-15 self-audit, the 2026-12-16 second-pass review and the 2026-12-17 third-pass fix (only the worker may settle a partial voucher):
 
 - Holds one session per `bytes32 sessionId` with requester, worker, token, max deposit, claimed amount, expiry, state, task hash, snapshotted fee rate and fee recipient, generation and claim time.
 - `openSession` verifies the escrow balance increased by exactly the deposit (rejects fee-on-transfer/short deliveries), snapshots fee recipient, and supports reusing a terminal `sessionId` with an incremented generation.
@@ -171,6 +171,7 @@ Dark mode is first-class across the landing page, app, docs, brand guidelines, a
 - **The owner key is a testnet admin key.** Contract ownership sits with the deployer wallet; both contracts support two-step ownership transfer. Do not reuse that key for anything valuable.
 - **Admin writes need the owner wallet.** The admin console authenticates with a signed session, but real authority comes from `onlyOwner` on-chain. A stolen session cookie cannot move funds or change the protocol.
 - **Calyx never asks for a seed phrase or private key.** All user actions are signed in the wallet.
-- **Audit-fixed contracts:** the live addresses above were redeployed from the 2026-12-15/16 audit and second-pass fixes. Older contracts remain on-chain with their historical sessions but are no longer used by the app.
+- **Audit-fixed contracts:** the live addresses above were redeployed from the 2026-12-15/16 audit and second-pass fixes plus the 2026-12-17 third-pass fix (worker-only partial settlement). Older contracts remain on-chain with their historical sessions but are no longer used by the app.
+- **Settlement submitter (third-pass fix).** Only the assigned worker can submit a voucher below the full budget; the requester or anyone else can submit only a full-budget voucher. This prevents a requester from undercutting a voucher already handed to the worker.
 - **Session data is public.** Balances, sessions and events live on public testnets; presence analytics use a random browser id and are stored on the server (local file, or Vercel KV / Upstash Redis when configured). Without durable storage configured on a serverless host, presence falls back to in-memory and resets on cold start.
 - **Nym privacy scope.** Private Agent Mode hides agent network metadata (IP and RPC/API destinations) by carrying all agent flows over the Nym mixnet. It does not provide onchain address or amount privacy; onchain sessions remain public.

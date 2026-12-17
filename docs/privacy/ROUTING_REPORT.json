@@ -1,11 +1,11 @@
 {
   "ok": true,
-  "generatedAt": "2026-12-17T20:48:25.363Z",
+  "generatedAt": "2026-12-17T21:19:17.676Z",
   "nodeVersion": "24.22.2",
   "chainId": 97,
   "rpcDestination": "bsc-testnet-rpc.publicnode.com",
   "apiDestination": "calyx-pay.vercel.app/",
-  "tunnelSetupMs": 34062,
+  "tunnelSetupMs": 33299,
   "runsPerFlow": 3,
   "outboundFlows": [
     {
@@ -34,7 +34,7 @@
     },
     {
       "id": "api_sessions",
-      "label": "Calyx session feed GET /api/sessions?chainId=42431",
+      "label": "Calyx session feed GET /api/sessions?chainId=97",
       "method": "GET",
       "destination": "calyx-pay.vercel.app/api/sessions",
       "route": "mixnet",
@@ -57,7 +57,7 @@
   ],
   "sourceIp": {
     "echoService": "https://api.ipify.org",
-    "mixnetIp": "185.246.188.205",
+    "mixnetIp": "176.65.134.28",
     "directIp": "203.0.113.7",
     "directIpRedacted": true,
     "differ": true
@@ -68,7 +68,7 @@
     "nodeVersion": "24.22.2",
     "setupHosts": [
       "validator.nymtech.net",
-      "exit-node.finland-21.nym.cat"
+      "bwnymalpha.gutss.website"
     ],
     "appConnections": [],
     "bypass": [],
@@ -86,72 +86,72 @@
       "label": "BSC RPC eth_blockNumber",
       "destination": "bsc-testnet-rpc.publicnode.com",
       "mixnetRunsMs": [
-        14118.4,
-        737.5,
-        910.4
+        16474.8,
+        1028,
+        867.6
       ],
       "directRunsMs": [
-        2797.7,
-        1156.1,
-        183.8
+        876.8,
+        967.3,
+        238.9
       ],
-      "mixnetMedianMs": 910.4,
-      "directMedianMs": 1156.1,
-      "overheadMs": -245.7
+      "mixnetMedianMs": 1028,
+      "directMedianMs": 876.8,
+      "overheadMs": 151.2
     },
     {
       "id": "eth_getBalance",
       "label": "BSC RPC eth_getBalance",
       "destination": "bsc-testnet-rpc.publicnode.com",
       "mixnetRunsMs": [
-        988.1,
-        718.6,
-        581.8
+        974.4,
+        1638.8,
+        1102.3
       ],
       "directRunsMs": [
-        226.6,
-        313.1,
-        374.6
+        221.3,
+        217.5,
+        845.1
       ],
-      "mixnetMedianMs": 718.6,
-      "directMedianMs": 313.1,
-      "overheadMs": 405.5
+      "mixnetMedianMs": 1102.3,
+      "directMedianMs": 221.3,
+      "overheadMs": 881
     },
     {
       "id": "eth_call_calyx",
       "label": "CalyxEscrow.getSessionCount() eth_call",
       "destination": "bsc-testnet-rpc.publicnode.com",
       "mixnetRunsMs": [
-        894.5,
-        723.1,
-        576.1
+        952.5,
+        723.6,
+        4799.2
       ],
       "directRunsMs": [
-        216,
-        214.2,
-        388.8
+        260.2,
+        231.3,
+        210.5
       ],
-      "mixnetMedianMs": 723.1,
-      "directMedianMs": 216,
-      "overheadMs": 507.1
+      "mixnetMedianMs": 952.5,
+      "directMedianMs": 231.3,
+      "overheadMs": 721.2
     },
     {
       "id": "api_sessions",
-      "label": "Calyx session feed GET /api/sessions?chainId=42431",
+      "label": "Calyx session feed GET /api/sessions?chainId=97",
       "destination": "calyx-pay.vercel.app/api/sessions",
       "mixnetRunsMs": [
-        6891.2,
-        1999.8,
-        2798.2
+        10902.4,
+        1488.9,
+        1740.6
       ],
       "directRunsMs": [
-        1435,
-        818.2,
-        594.1
+        1108.9,
+        410.5,
+        617.4
       ],
-      "mixnetMedianMs": 2798.2,
-      "directMedianMs": 818.2,
-      "overheadMs": 1980
+      "mixnetMedianMs": 1740.6,
+      "directMedianMs": 617.4,
+      "overheadMs": 1123.2
     }
   ]
 }

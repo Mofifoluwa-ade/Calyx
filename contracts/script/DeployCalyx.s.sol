@@ -22,6 +22,8 @@ contract DeployCalyx is Script {
         address deployer = vm.addr(deployerPrivateKey);
         address existingToken = vm.envOr("CALYX_EXISTING_TOKEN", address(0));
         require(existingToken == address(0) || existingToken.code.length > 0, "Invalid existing token");
+        // BNB Smart Chain Testnet already has canonical testnet USDC; never deploy a mock USD token there.
+        require(chainId != 97 || existingToken != address(0), "Set CALYX_EXISTING_TOKEN to BSC testnet USDC");
         console.log("Deploying Calyx to testnet chain:", chainId);
         console.log("Deployer:", deployer);
 

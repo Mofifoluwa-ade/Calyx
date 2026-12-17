@@ -513,6 +513,31 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
 
   await ensureWalletChain(chainId, ethereum);
 
+  // BSC testnet uses Tidepool's test USDC, whose faucet() drips 100 test USDC.
+  if (chainId === 97) {
+    const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
+    const [account] = await walletClient.requestAddresses();
+    if (!account) throw new Error('Wallet returned no account.');
+    const usdcFaucetAbi = [{
+      type: 'function',
+      name: 'faucet',
+      stateMutability: 'nonpayable',
+      inputs: [],
+      outputs: [],
+    }] as const;
+    const hash = await walletClient.writeContract({
+      address: tokenAddress,
+      abi: usdcFaucetAbi,
+      functionName: 'faucet',
+      account,
+      chain,
+    });
+    const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+    await publicClient.waitForTransactionReceipt({ hash });
+    trackActivity('faucet_requested', { wallet: account, chainId });
+    return hash;
+  }
+
   const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
   const [account] = await walletClient.requestAddresses();
   if (!account) throw new Error('Wallet returned no account.');

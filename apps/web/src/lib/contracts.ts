@@ -460,7 +460,7 @@ export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
   97: {
     escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_BSC_TESTNET_ESCROW) ?? deployed(97, 'escrow'),
     token: envAddress(process.env.NEXT_PUBLIC_CALYX_BSC_TESTNET_TOKEN) ?? deployed(97, 'token'),
-    tokenSymbol: 'tUSD',
+    tokenSymbol: 'USDC',
     decimals: 6,
   },
 };
@@ -488,6 +488,9 @@ export const TOKEN_META: Partial<Record<SupportedChainId, Record<string, TokenMe
     '0x7d29d8047b905000459c0e80c34a26ceedcb47b2': { symbol: 'USDC', decimals: 6 },
   },
   97: {
+    '0x38d81431b9f76d9699af7517040d5221d9dea252': { symbol: 'USDC', decimals: 6 },
+    // Historical tokens from earlier BSC testnet runs; revoked on the current escrow.
+    '0xec1c60d64a06896df296438c12edd14e974fde47': { symbol: 'USDC', decimals: 6 },
     '0x4e9103fe69309afddc3b8da7db05fba1567112a2': { symbol: 'tUSD', decimals: 6 },
   },
 };

@@ -6,7 +6,7 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 - A requester opens an escrow session and reserves a test-token budget. The fee recipient is snapshotted when the session opens.
 - The session is public. Read it from the feed below. Do not scrape the website for sample cards.
 - A worker claims an unassigned open session with `claimSession(sessionId)` before expiry. A worker can `releaseClaim`; a requester can atomically cancel + refund with `cancelSession` before claim or after 7 days with no settlement, or `resetStaleClaim` separately.
-- Settlement uses EIP-712 cumulative vouchers bound to `(sessionId, generation, worker, cumulativeAmount, isFinal, memoHash)` and the `CalyxEscrow` v1 domain. `settleSession` pays only the delta above what was already claimed; a final voucher (or the full budget) closes the session and refunds the unused remainder.
+- Settlement uses EIP-712 cumulative vouchers bound to `(sessionId, generation, worker, cumulativeAmount, isFinal, memoHash)` and the `CalyxEscrow` v1 domain. Only the assigned worker can submit a voucher below the full budget; the requester or anyone else can submit only a full-budget voucher. `settleSession` pays only the delta above what was already claimed; a final voucher (or the full budget) closes the session and refunds the unused remainder.
 - Payout legs are measured by the escrow's balance delta rather than the token return value; undelivered portions credit pull-payment `claimable` balances collected with `withdrawClaimable` / `withdrawClaimableTo`.
 - Settlement is allowed until expiry plus a 3-day `SETTLEMENT_GRACE` window. After that, `refundExpiredSession(sessionId)` returns the unclaimed remainder to the requester.
 - Token memo support is an owner-set flag per token (`tokenMemoSupport`). Memo-flagged tokens get exactly one `transferWithMemo` attempt and no plain-transfer retry.
@@ -29,7 +29,7 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 - A testnet with no escrow address configured returns `configured: false` and an empty list.
 - The feed returns the latest 40 sessions.
 - Mainnet transactions are not enabled.
-- Settlement is requester-authorized. The escrow does not check a verifier attestation; `VerifierRegistry` records are self-reported events, and new verifiers start inactive until the owner approves them.
+- Settlement is requester-signed. Only the assigned worker can submit a voucher below the full budget; the requester or anyone else can submit only a full-budget voucher. The escrow does not check a verifier attestation; `VerifierRegistry` records are self-reported events, and new verifiers start inactive until the owner approves them.
 
 ## Pages
 - App: https://calyx-inky.vercel.app/app
@@ -42,25 +42,23 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 - Repository: https://github.com/Mofifoluwa-ade/Calyx
 
 ## Live testnet deployment
-Second-pass audit-fixed redeploy (2026-12-16, PR #22). Old contracts remain on-chain with historical sessions.
+Third-pass audit-fixed redeploy (2026-12-17, PR #24): only the worker may settle a partial voucher, building on PR #22/#18 fixes. Old contracts remain on-chain with historical sessions.
 
-- Tempo Moderato (42431) escrow: `0xB1d9bC127b0c58fabFaA43525030586de953441b`
+- Tempo Moderato (42431) escrow: `0x559fF006D3A8A3459e932e35918B86531FD99C76`
 - Tempo Moderato token (OUSD, 6 decimals, plain transfer — memo not supported by predeploy): `0x20c0000000000000000000006a37DA5C996874BE`
-- Tempo Moderato verifier registry: `0x1eE90d3c9C1E79C36F1cFDA95072F53adecAb730`
-- Robinhood Chain Testnet (46630) escrow: `0x74a8125F35eA852F4946D5156F91bC5a4026113D`
+- Tempo Moderato verifier registry: `0x65E21b5EDc6AfB1546c73464AEa85E9cf5135D78`
+- Robinhood Chain Testnet (46630) escrow: `0x618671989e6175e49ce3389b189bB38e4C133426`
 - Robinhood Chain Testnet session token (USDG, 6 decimals, plain transfer): `0x7E955252E15c84f5768B83c41a71F9eba181802F`
-- Robinhood Chain Testnet legacy mock tUSD (6 decimals, allowlisted with TIP-20 memo): `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7`
-- Robinhood Chain Testnet verifier registry: `0xB1d9bC127b0c58fabFaA43525030586de953441b`
-- Giwa Sepolia (91342) escrow: `0x12De14eD27921819985f8703490EE4F555BCCDBe`
-- Giwa Sepolia session token (mock tUSD, 6 decimals, allowlisted with TIP-20 memo): `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7`
-- Giwa Sepolia verifier registry: `0x3A133a13364C3c871CB3046468E919120F734778`
-- Elysium Testnet (99801) escrow: `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB`
+- Robinhood Chain Testnet verifier registry: `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c`
+- Giwa Sepolia (91342) escrow: `0x1529378b39034737A63058e6823BCF07D73e766C`
+- Giwa Sepolia session token (existing mock tUSD, 6 decimals, allowlisted with TIP-20 memo): `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7`
+- Giwa Sepolia verifier registry: `0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8`
+- Elysium Testnet (99801) escrow: `0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF`
 - Elysium Testnet session token (bridged USDC, 6 decimals, plain transfer): `0x7D29d8047B905000459c0E80c34a26CeedcB47b2`
-- Elysium Testnet legacy mock tUSD (6 decimals, allowlisted with TIP-20 memo): `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2`
-- Elysium Testnet verifier registry: `0xcDfc656f21A011C296A5DeE89E30eE5269FA1674`
-- BNB Smart Chain Testnet (97) escrow: `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8`
-- BNB Smart Chain Testnet (97) session token (mock tUSD, 6 decimals, allowlisted with TIP-20 memo): `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2`
-- BNB Smart Chain Testnet (97) verifier registry: `0x8c59fa73F59CE1F6cf631b202861233043d7C982`
+- Elysium Testnet verifier registry: `0x74a8125F35eA852F4946D5156F91bC5a4026113D`
+- BNB Smart Chain Testnet (97) escrow: `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638`
+- BNB Smart Chain Testnet (97) session token (Tidepool testnet USDC, no value, 6 decimals, plain transfer): `0x38d81431B9f76d9699AF7517040D5221D9dEA252`
+- BNB Smart Chain Testnet (97) verifier registry: `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0`
 - Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`; protocol fee 150 bps.
 - Tempo OUSD and gas tokens come from the official faucet (`tempo_fundAddress`); no mock token is used on Tempo.
 - Elysium uses native HYPE for gas; test HYPE can be bridged from HyperEVM testnet 998.
