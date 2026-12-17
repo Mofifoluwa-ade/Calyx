@@ -1,0 +1,157 @@
+{
+  "ok": true,
+  "generatedAt": "2026-12-17T20:48:25.363Z",
+  "nodeVersion": "24.22.2",
+  "chainId": 97,
+  "rpcDestination": "bsc-testnet-rpc.publicnode.com",
+  "apiDestination": "calyx-pay.vercel.app/",
+  "tunnelSetupMs": 34062,
+  "runsPerFlow": 3,
+  "outboundFlows": [
+    {
+      "id": "eth_blockNumber",
+      "label": "BSC RPC eth_blockNumber",
+      "method": "eth_blockNumber",
+      "destination": "bsc-testnet-rpc.publicnode.com",
+      "route": "mixnet",
+      "reason": null
+    },
+    {
+      "id": "eth_getBalance",
+      "label": "BSC RPC eth_getBalance",
+      "method": "eth_getBalance",
+      "destination": "bsc-testnet-rpc.publicnode.com",
+      "route": "mixnet",
+      "reason": null
+    },
+    {
+      "id": "eth_call_calyx",
+      "label": "CalyxEscrow.getSessionCount() eth_call",
+      "method": "eth_call",
+      "destination": "bsc-testnet-rpc.publicnode.com",
+      "route": "mixnet",
+      "reason": null
+    },
+    {
+      "id": "api_sessions",
+      "label": "Calyx session feed GET /api/sessions?chainId=42431",
+      "method": "GET",
+      "destination": "calyx-pay.vercel.app/api/sessions",
+      "route": "mixnet",
+      "reason": null
+    }
+  ],
+  "clearnetExceptions": [
+    {
+      "id": "nym-topology",
+      "method": "HTTPS topology / exit discovery",
+      "destination": "validator.nymtech.net (nym-api)",
+      "reason": "The Nym client must fetch network topology and exit gateway information before it can build Sphinx packets."
+    },
+    {
+      "id": "nym-gateway",
+      "method": "WebSocket tunnel",
+      "destination": "entry gateway (wss://<gateway>:9001)",
+      "reason": "All mixnet packets travel inside this single encrypted gateway connection. The gateway sees the client IP address, not request destinations."
+    }
+  ],
+  "sourceIp": {
+    "echoService": "https://api.ipify.org",
+    "mixnetIp": "185.246.188.205",
+    "directIp": "203.0.113.7",
+    "directIpRedacted": true,
+    "differ": true
+  },
+  "bypassCheck": {
+    "ok": true,
+    "mechanism": "node:diagnostics_channel net.client.socket (started before Nym tunnel setup)",
+    "nodeVersion": "24.22.2",
+    "setupHosts": [
+      "validator.nymtech.net",
+      "exit-node.finland-21.nym.cat"
+    ],
+    "appConnections": [],
+    "bypass": [],
+    "limits": [
+      "Sees new TCP connections only; reused keep-alive sockets and UDP/QUIC or OS DNS lookups do not appear.",
+      "Allows hosts contacted during tunnel setup after setup completes; direct app requests to those hosts must be listed in outbound flows manually.",
+      "Sees one thread only; worker threads and child processes need their own subscriber.",
+      "Detects rather than blocks: commands fail when a bypass is recorded."
+    ],
+    "result": "PASS"
+  },
+  "latency": [
+    {
+      "id": "eth_blockNumber",
+      "label": "BSC RPC eth_blockNumber",
+      "destination": "bsc-testnet-rpc.publicnode.com",
+      "mixnetRunsMs": [
+        14118.4,
+        737.5,
+        910.4
+      ],
+      "directRunsMs": [
+        2797.7,
+        1156.1,
+        183.8
+      ],
+      "mixnetMedianMs": 910.4,
+      "directMedianMs": 1156.1,
+      "overheadMs": -245.7
+    },
+    {
+      "id": "eth_getBalance",
+      "label": "BSC RPC eth_getBalance",
+      "destination": "bsc-testnet-rpc.publicnode.com",
+      "mixnetRunsMs": [
+        988.1,
+        718.6,
+        581.8
+      ],
+      "directRunsMs": [
+        226.6,
+        313.1,
+        374.6
+      ],
+      "mixnetMedianMs": 718.6,
+      "directMedianMs": 313.1,
+      "overheadMs": 405.5
+    },
+    {
+      "id": "eth_call_calyx",
+      "label": "CalyxEscrow.getSessionCount() eth_call",
+      "destination": "bsc-testnet-rpc.publicnode.com",
+      "mixnetRunsMs": [
+        894.5,
+        723.1,
+        576.1
+      ],
+      "directRunsMs": [
+        216,
+        214.2,
+        388.8
+      ],
+      "mixnetMedianMs": 723.1,
+      "directMedianMs": 216,
+      "overheadMs": 507.1
+    },
+    {
+      "id": "api_sessions",
+      "label": "Calyx session feed GET /api/sessions?chainId=42431",
+      "destination": "calyx-pay.vercel.app/api/sessions",
+      "mixnetRunsMs": [
+        6891.2,
+        1999.8,
+        2798.2
+      ],
+      "directRunsMs": [
+        1435,
+        818.2,
+        594.1
+      ],
+      "mixnetMedianMs": 2798.2,
+      "directMedianMs": 818.2,
+      "overheadMs": 1980
+    }
+  ]
+}

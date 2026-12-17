@@ -360,11 +360,20 @@ export async function runRoutingReport(options: RoutingReportOptions = {}): Prom
     // Source IP first through the mixnet, on the same echo service chosen for both paths.
     const echo = await pickEchoService(mixTransport, timeoutMs);
 
+    const runFlow = async (route: 'mixnet' | 'direct', flow: ReportFlow, transport: HttpTransport) => {
+      try {
+        return await timed(() => flow.run(transport));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`${route} flow ${flow.id} failed: ${message}`);
+      }
+    };
+
     const mixnetRuns = new Map<string, number[]>();
     for (const flow of flows) {
       const times: number[] = [];
       for (let index = 0; index < runs; index += 1) {
-        const { ms } = await timed(() => flow.run(mixTransport as HttpTransport));
+        const { ms } = await runFlow('mixnet', flow, mixTransport as HttpTransport);
         times.push(ms);
       }
       mixnetRuns.set(flow.id, times);
@@ -372,13 +381,19 @@ export async function runRoutingReport(options: RoutingReportOptions = {}): Prom
 
     // Baseline phase is explicitly excluded from the bypass check.
     guard.setPhase('baseline');
-    const directSource = await fetchSourceIp(directTransport, echo.url, Math.min(timeoutMs, 30_000));
+    let directSource: { ip: string };
+    try {
+      directSource = await fetchSourceIp(directTransport, echo.url, Math.min(timeoutMs, 30_000));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`direct source-IP echo failed: ${message}`);
+    }
 
     const directRuns = new Map<string, number[]>();
     for (const flow of flows) {
       const times: number[] = [];
       for (let index = 0; index < runs; index += 1) {
-        const { ms } = await timed(() => flow.run(directTransport));
+        const { ms } = await runFlow('direct', flow, directTransport);
         times.push(ms);
       }
       directRuns.set(flow.id, times);

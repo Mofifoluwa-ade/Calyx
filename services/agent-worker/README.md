@@ -32,7 +32,7 @@ node services/agent-worker/dist/cli.js worker --session 0x<32-byte-hex>
 
 # Full approve -> open -> claim -> settle lifecycle on a testnet
 CALYX_TESTNET_CHAIN_ID=97 \
-CALYX_TESTNET_RPC_URL=https://data-seed-prebsc-1-s1.bnbchain.org:8545 \
+CALYX_TESTNET_RPC_URL=https://bsc-testnet-rpc.publicnode.com \
 CALYX_ESCROW_ADDRESS=0x... \
 CALYX_TEST_TOKEN_ADDRESS=0x... \
 CALYX_REQUESTER_PRIVATE_KEY=0x... \
@@ -50,12 +50,14 @@ Every command defaults to `--mode private`. Use `CALYX_AGENT_MODE=direct` or `--
 | Variable | Purpose |
 | --- | --- |
 | `CALYX_AGENT_MODE` | `private` (default) or `direct` |
-| `CALYX_BSC_TESTNET_RPC_URL` | BSC testnet RPC, defaults to `https://data-seed-prebsc-1-s1.bnbchain.org:8545` |
+| `CALYX_BSC_TESTNET_RPC_URL` | BSC testnet RPC, defaults to `https://bsc-testnet-rpc.publicnode.com` |
 | `CALYX_API_BASE` | Calyx app origin, defaults to `https://calyx-pay.vercel.app` |
 | `CALYX_BSC_TESTNET_ESCROW` | `CalyxEscrow` address on BSC testnet |
 | `CALYX_BSC_TESTNET_TOKEN` | Session token address (optional for reads) |
 | `CALYX_WORKER_PRIVATE_KEY` | Worker EOA key; signs `claimSession` |
 | `CALYX_AGENT_USE_FEED` | Set to `0` to skip the session feed API call in `worker` |
+| `CALYX_NYM_COVER_TRAFFIC` | Set to `1` to enable optional Nym cover/Poisson decoy traffic (disabled by default for WASM fetch reliability) |
+| `CALYX_AGENT_TRACE` | Set to `1` to log each RPC/API flow with duration to stderr |
 | `CALYX_TESTNET_CHAIN_ID` | Testnet chain ID for `e2e` (97 for BSC testnet) |
 | `CALYX_TESTNET_RPC_URL` | RPC URL for `e2e` |
 | `CALYX_ESCROW_ADDRESS` | Escrow address for `e2e` and `routing-report` |

@@ -1,7 +1,7 @@
 import type { Address, Chain, Hex } from 'viem';
 
 export const BSC_TESTNET_CHAIN_ID = 97;
-export const DEFAULT_BSC_TESTNET_RPC = 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
+export const DEFAULT_BSC_TESTNET_RPC = 'https://bsc-testnet-rpc.publicnode.com';
 export const DEFAULT_API_BASE = 'https://calyx-pay.vercel.app';
 export const MULTICALL3_ADDRESS: Address = '0xcA11bde05977b3631167028862bE2a173976CA11';
 export const BURN_ADDRESS: Address = '0x000000000000000000000000000000000000dEaD';
@@ -18,6 +18,10 @@ export const DEFAULT_NYM_SETUP_OPTIONS = {
   connectTimeoutMs: 30_000,
   iprAttemptTimeoutMs: 20_000,
   iprMaxAttempts: 4,
+  // The Nym quickstart uses this option for request/response fetch clients.
+  // Set CALYX_NYM_COVER_TRAFFIC=1 to keep optional cover/Poisson decoys on.
+  disableCoverTraffic: process.env.CALYX_NYM_COVER_TRAFFIC !== '1',
+  disablePoissonTraffic: process.env.CALYX_NYM_COVER_TRAFFIC !== '1',
 } as const;
 
 export const bscTestnet: Chain = {

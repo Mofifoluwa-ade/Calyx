@@ -106,7 +106,7 @@ A wallet-gated control room for the protocol owner. It is hidden from navigation
 
 The agent worker (`services/agent-worker`) can route every BSC testnet RPC call and Calyx API request through the Nym mixnet. It uses `@nymproject/mix-fetch` with a transport-backed viem provider, fails closed when the tunnel cannot start, and runs a `net.client.socket` bypass guard that fails the command if an app-phase TCP connection goes around the tunnel. Only the two Nym tunnel bootstrap flows (topology discovery and the entry gateway WebSocket) stay on clearnet.
 
-Private Agent Mode protects network metadata (operator IP, RPC/API destinations) for the agent worker. It does not hide onchain addresses, amounts or settlements, and it does not cover injected browser wallets. See [`docs/privacy/README.md`](docs/privacy/README.md) for the threat model, flow table, commands and Routing Report instructions.
+Private Agent Mode protects network metadata (operator IP, RPC/API destinations) for the agent worker. It does not hide onchain addresses, amounts or settlements, and it does not cover injected browser wallets. See [`docs/privacy/README.md`](docs/privacy/README.md) for the threat model, flow table, commands and Routing Report instructions; the generated Nym report is in [`docs/privacy/ROUTING_REPORT.md`](docs/privacy/ROUTING_REPORT.md) and the live BSC testnet lifecycle evidence is in [`docs/privacy/BSC_E2E_EVIDENCE.md`](docs/privacy/BSC_E2E_EVIDENCE.md).
 
 ### `/brand` — identity system
 
