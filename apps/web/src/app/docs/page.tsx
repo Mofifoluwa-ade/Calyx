@@ -295,7 +295,7 @@ voucherHash = keccak256(abi.encodePacked(
 Live testnets. <em>One escrow model.</em>
               </h2>
               <p className="dc-lead">
-                The same contracts are deployed across supported testnets. Token allowlisting is per-escrow, and the app reads each network independently. BNB Smart Chain Testnet (chain ID 97) is wired into the app and testnet-only deploy script; its verified contract addresses are added after the testnet deployment.
+                The same contracts are deployed across supported testnets. Token allowlisting is per-escrow, and the app reads each network independently.
               </p>
 
               <div className="dc-net-grid">
@@ -400,6 +400,39 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                   </dl>
                   <p className="dc-net-note">Uses the test-only mock tUSD token minted by the in-app faucet. Get testnet ETH from a Giwa faucet to pay gas.</p>
+                </article>
+
+                <article className="dc-net">
+                  <div className="dc-net-head">
+                    <div>
+                      <h3 className="dc-net-title"><ChainLogo chainId={97} size={18} /> BNB Smart Chain Testnet</h3>
+                      <span>Chain ID 97</span>
+                    </div>
+                    <span className="dc-status-pill">Live</span>
+                  </div>
+                  <dl>
+                    <div>
+                      <dt>Escrow</dt>
+                      <dd><CopyInline value="0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8" /></dd>
+                    </div>
+                    <div>
+                      <dt>Token</dt>
+                      <dd>Mock tUSD <CopyInline value="0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2" /></dd>
+                    </div>
+                    <div>
+                      <dt>Registry</dt>
+                      <dd><CopyInline value="0x8c59fa73F59CE1F6cf631b202861233043d7C982" /></dd>
+                    </div>
+                    <div>
+                      <dt>RPC</dt>
+                      <dd><a href="https://data-seed-prebsc-1-s1.bnbchain.org:8545" target="_blank" rel="noreferrer">data-seed-prebsc-1-s1.bnbchain.org</a></dd>
+                    </div>
+                    <div>
+                      <dt>Explorer</dt>
+                      <dd><a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">testnet.bscscan.com</a></dd>
+                    </div>
+                  </dl>
+                  <p className="dc-net-note">BNB Smart Chain Testnet sessions use tBNB for gas and the test-only mock tUSD token minted by the in-app faucet. This is the network used by Nym Private Agent Mode.</p>
                 </article>
 
                 <article className="dc-net">
@@ -638,7 +671,7 @@ Live testnets. <em>One escrow model.</em>
                 <details open>
                   <summary>Is Calyx available on mainnet?</summary>
                   <div className="dc-faq-body">
-                    <p>No. Calyx currently supports configured testnets only: Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia and Elysium Testnet, with BNB Smart Chain Testnet (97) wired into the app and deploy script. Mainnet transactions are not enabled.</p>
+                    <p>No. Calyx currently supports configured testnets only: Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia, Elysium Testnet and BNB Smart Chain Testnet (97). Mainnet transactions are not enabled.</p>
                   </div>
                 </details>
                 <details>

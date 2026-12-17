@@ -487,6 +487,9 @@ export const TOKEN_META: Partial<Record<SupportedChainId, Record<string, TokenMe
     '0x4e9103fe69309afddc3b8da7db05fba1567112a2': { symbol: 'tUSD', decimals: 6 },
     '0x7d29d8047b905000459c0e80c34a26ceedcb47b2': { symbol: 'USDC', decimals: 6 },
   },
+  97: {
+    '0x4e9103fe69309afddc3b8da7db05fba1567112a2': { symbol: 'tUSD', decimals: 6 },
+  },
 };
 
 export function getTokenMeta(chainId: number, token?: string | null): TokenMeta | null {

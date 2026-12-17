@@ -14,7 +14,7 @@ Calyx is configured for testnets only. The supported chain IDs are:
 
 ### Audit + second-pass redeployments (2026-12-15 / 2026-12-16)
 
-All four testnets now run the second-pass audit-fixed stack from PR #22: atomic stale-claim cancellation, escrow-balance-delta payout measurement, plus the PR #18 fixes (H1–H4, M1–M6, L1/L3/L4/L5). Previous contracts remain on-chain with their historical sessions, but the app, SDK and docs point at these new addresses.
+All five testnets now run the second-pass audit-fixed stack from PR #22: atomic stale-claim cancellation, escrow-balance-delta payout measurement, plus the PR #18 fixes (H1–H4, M1–M6, L1/L3/L4/L5). The four original testnets were redeployed on 2026-12-16; BNB Smart Chain Testnet was deployed from the same stack on 2026-12-17. Previous contracts remain on-chain with their historical sessions, but the app, SDK and docs point at these new addresses.
 
 ### Tempo Moderato (chain ID 42431)
 
@@ -67,19 +67,28 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 - Verified on-chain with an EIP-712 approve → open → settle flow using USDC.
 - Explorer: [escrow](https://elysium.kinetiq.xyz/testnet-explorer/address/0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB).
 
-### BNB Smart Chain Testnet (chain ID 97) — pending deployment
+### BNB Smart Chain Testnet (chain ID 97)
 
-BNB Smart Chain Testnet support is enabled in the deploy script and web app config (`NEXT_PUBLIC_CALYX_BSC_TESTNET_ESCROW` / `NEXT_PUBLIC_CALYX_BSC_TESTNET_TOKEN`). The deployer `0x0ECD411c781A1917899F0b7a5F26823a22cace4e` needs tBNB from the BNB Chain faucet before broadcasting. Once deployed, populate this section and the verified defaults in `apps/web/src/lib/deployments.ts`.
+Deployed 2026-12-17 from the audit-fixed stack with testnet tBNB gas (`MockTIP20` `tUSD`, 6 decimals, memo enabled).
 
-Deployment command (from `contracts/`, after `source ../.env`):
+| Contract | Address |
+| --- | --- |
+| `CalyxEscrow` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` |
+| Mock `tUSD` (test-only, allowlisted with TIP-20 memo) | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
+| `VerifierRegistry` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
+
+- Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`; protocol fee 150 bps; token allowlisted with `memoSupport = true`; deployer registered and activated as verifier.
+- Get tBNB for gas from the official BNB Chain faucet, then mint 1,000 mock tUSD from the in-app faucet.
+- Explorer: [escrow](https://testnet.bscscan.com/address/0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8).
+- This is the network used by the Nym Private Agent Mode worker and routing report.
+- Deployment command (from `contracts/`, after `source ../.env`):
 
 ```sh
 forge script script/DeployCalyx.s.sol:DeployCalyx \
   --rpc-url bsc_testnet \
-  --broadcast
+  --broadcast \
+  --slow
 ```
-
-The script deploys the test-only `MockTIP20` (`tUSD`, 6 decimals, memo enabled), `CalyxEscrow` and `VerifierRegistry`, with the same owner/fee recipient (`0x0ECD…ce4e`) and 150 bps fee as the other testnets.
 
 ### Common configuration
 

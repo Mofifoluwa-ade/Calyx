@@ -15,7 +15,7 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 ## Agent feed
 - List: https://calyx-inky.vercel.app/api/sessions?chainId=42431
 - One session: https://calyx-inky.vercel.app/api/sessions?chainId=42431&sessionId=0x…
-- `chainId` defaults to Tempo Moderato (42431). Other configured testnets: Robinhood Chain 46630, Giwa Sepolia 91342, Elysium 99801. BNB Smart Chain Testnet (97) is wired into the chain config and deploy script; its escrow/token addresses are published after deployment.
+- `chainId` defaults to Tempo Moderato (42431). Other configured testnets: Robinhood Chain 46630, Giwa Sepolia 91342, Elysium 99801, BNB Smart Chain Testnet 97.
 - Each session includes `claim`, `settle`, `refund`, `cancel`, and `resetStaleClaim` with the contract address, function, and arguments. `available` is true only when that call can succeed now.
 - Titles typed in the browser are kept locally for the person who posted. They are not in this feed.
 
@@ -58,6 +58,9 @@ Second-pass audit-fixed redeploy (2026-12-16, PR #22). Old contracts remain on-c
 - Elysium Testnet session token (bridged USDC, 6 decimals, plain transfer): `0x7D29d8047B905000459c0E80c34a26CeedcB47b2`
 - Elysium Testnet legacy mock tUSD (6 decimals, allowlisted with TIP-20 memo): `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2`
 - Elysium Testnet verifier registry: `0xcDfc656f21A011C296A5DeE89E30eE5269FA1674`
+- BNB Smart Chain Testnet (97) escrow: `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8`
+- BNB Smart Chain Testnet (97) session token (mock tUSD, 6 decimals, allowlisted with TIP-20 memo): `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2`
+- BNB Smart Chain Testnet (97) verifier registry: `0x8c59fa73F59CE1F6cf631b202861233043d7C982`
 - Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`; protocol fee 150 bps.
 - Tempo OUSD and gas tokens come from the official faucet (`tempo_fundAddress`); no mock token is used on Tempo.
 - Elysium uses native HYPE for gas; test HYPE can be bridged from HyperEVM testnet 998.

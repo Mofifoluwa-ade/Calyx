@@ -42,6 +42,12 @@ export const VERIFIED_DEPLOYMENTS: Partial<Record<SupportedChainId, VerifiedDepl
     verifier: '0xcDfc656f21A011C296A5DeE89E30eE5269FA1674',
     owner: OWNER,
   },
+  97: {
+    escrow: '0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8',
+    token: '0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2',
+    verifier: '0x8c59fa73F59CE1F6cf631b202861233043d7C982',
+    owner: OWNER,
+  },
 };
 
 export function verifiedDeployment(chainId: number): VerifiedDeployment | null {

@@ -29,12 +29,13 @@ export async function jsonRpc<T = unknown>(
   const id = rpcId++;
   const flowId = options.flowId ?? `rpc:${method}`;
   const destination = safeDestination(rpcUrl);
+  const trace = process.env.CALYX_AGENT_TRACE === '1';
   try {
     const response = await transport.fetch(rpcUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 90_000),
     });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} from ${destination}`);
@@ -43,23 +44,27 @@ export async function jsonRpc<T = unknown>(
     if (payload.error) {
       throw new Error(`${payload.error.message ?? 'JSON-RPC error'} (${payload.error.code ?? 'unknown'})`);
     }
+    const durationMs = performance.now() - started;
+    if (trace) console.error(`[calyx-flow] ${method} ${destination} ok ${Math.round(durationMs)}ms`);
     options.audit?.record({
       id: flowId,
       method,
       destination,
       route: transport.route,
-      durationMs: performance.now() - started,
+      durationMs,
       ok: true,
     });
     return payload.result as T;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const durationMs = performance.now() - started;
+    if (trace) console.error(`[calyx-flow] ${method} ${destination} ERR ${Math.round(durationMs)}ms: ${message}`);
     options.audit?.record({
       id: flowId,
       method,
       destination,
       route: transport.route,
-      durationMs: performance.now() - started,
+      durationMs,
       ok: false,
       error: message,
     });
@@ -75,29 +80,34 @@ export async function auditedFetch(
   options: RpcCallOptions = {},
 ): Promise<Response> {
   const started = performance.now();
+  const trace = process.env.CALYX_AGENT_TRACE === '1';
   try {
     const response = await transport.fetch(url, {
       ...init,
-      signal: init.signal ?? AbortSignal.timeout(options.timeoutMs ?? 60_000),
+      signal: init.signal ?? AbortSignal.timeout(options.timeoutMs ?? 90_000),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status} from ${safeDestination(url, true)}`);
+    const durationMs = performance.now() - started;
+    if (trace) console.error(`[calyx-flow] ${init.method ?? 'GET'} ${safeDestination(url, true)} ok ${Math.round(durationMs)}ms`);
     options.audit?.record({
       id: options.flowId ?? 'api:fetch',
       method: init.method ?? 'GET',
       destination: safeDestination(url, true),
       route: transport.route,
-      durationMs: performance.now() - started,
+      durationMs,
       ok: true,
     });
     return response;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const durationMs = performance.now() - started;
+    if (trace) console.error(`[calyx-flow] ${init.method ?? 'GET'} ${safeDestination(url, true)} ERR ${Math.round(durationMs)}ms: ${message}`);
     options.audit?.record({
       id: options.flowId ?? 'api:fetch',
       method: init.method ?? 'GET',
       destination: safeDestination(url, true),
       route: transport.route,
-      durationMs: performance.now() - started,
+      durationMs,
       ok: false,
       error: message,
     });

@@ -26,7 +26,7 @@ const networks = [
   { id: 46630, name: 'Robinhood Chain', status: 'live' as const },
   { id: 91342, name: 'Giwa Sepolia', status: 'live' as const },
   { id: 99801, name: 'Elysium Testnet', status: 'live' as const },
-  { id: 97, name: 'BNB Smart Chain', status: 'soon' as const },
+  { id: 97, name: 'BNB Smart Chain', status: 'live' as const },
 ];
 
 const flow = [

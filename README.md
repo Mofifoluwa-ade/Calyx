@@ -58,6 +58,7 @@ Every configured network has the same escrow stack deployed and verified. Sessio
 | **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` |
 | **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0x12De14eD27921819985f8703490EE4F555BCCDBe` | `0x3A133a13364C3c871CB3046468E919120F734778` |
 | **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB` | `0xcDfc656f21A011C296A5DeE89E30eE5269FA1674` |
+| **BNB Smart Chain Testnet** | 97 | tBNB | Mock tUSD `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
 
 - **Tempo** uses official testnet OUSD and Tempo's `tempo_fundAddress` faucet, which also funds test gas. OUSD's memo entry point reverts on the predeploy, so it is allowlisted as plain transfer (`memoSupport = false`).
 - **Robinhood** uses canonical testnet USDG with plain transfer; legacy mock tUSD is also allowlisted with TIP-20 memo support.
@@ -65,7 +66,7 @@ Every configured network has the same escrow stack deployed and verified. Sessio
 - **Elysium** uses canonical bridged testnet USDC (plain transfer); legacy mock tUSD is also allowlisted with TIP-20 memo support.
 - **Per-token memo flag:** memo support is set explicitly by the owner at allowlist time (`setSupportedToken(token, supported, memoSupport)`). Memo-flagged tokens get exactly one `transferWithMemo` attempt and never a plain-transfer retry (audit H4).
 - **Owner and fee recipient:** `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
-- **BNB Smart Chain Testnet (chain ID 97)** is wired into the app chain config, testnet-only deployment script and Nym Private Agent Mode. Its escrow/token/registry addresses are published here after the testnet deployment is funded and verified.
+- **BNB Smart Chain Testnet (chain ID 97)** uses testnet tBNB for gas and the test-only mock tUSD faucet token (6 decimals, memo enabled, minted by the in-app faucet). It was deployed from the audit-fixed stack on 2026-12-17 and is the home of Nym Private Agent Mode.
 - Full deployment notes, faucet guidance and verification details live in [`contracts/DEPLOYMENT.md`](contracts/DEPLOYMENT.md).
 
 ## The product
