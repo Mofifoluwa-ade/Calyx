@@ -58,7 +58,7 @@ Every configured network has the same escrow stack deployed and verified. Sessio
 | **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x618671989e6175e49ce3389b189bB38e4C133426` | `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c` |
 | **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0x1529378b39034737A63058e6823BCF07D73e766C` | `0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8` |
 | **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` |
-| **BNB Smart Chain Testnet** | 97 | tBNB | Testnet USDC `0xEC1C60D64a06896Df296438c12edD14E974FDE47` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
+| **BNB Smart Chain Testnet** | 97 | tBNB | Tidepool test USDC `0x38d81431B9f76d9699AF7517040D5221D9dEA252` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
 
 - **Tempo** uses official testnet OUSD and Tempo's `tempo_fundAddress` faucet, which also funds test gas. OUSD's memo entry point reverts on the predeploy, so it is allowlisted as plain transfer (`memoSupport = false`).
 - **Robinhood** uses canonical testnet USDG with plain transfer (`memoSupport = false`). Legacy mock tUSD sessions remain readable on earlier contracts but the token is not allowlisted on the new escrow.
@@ -66,7 +66,7 @@ Every configured network has the same escrow stack deployed and verified. Sessio
 - **Elysium** uses canonical bridged testnet USDC (plain transfer, `memoSupport = false`). Legacy mock tUSD sessions remain readable on earlier contracts but the token is not allowlisted on the new escrow.
 - **Per-token memo flag:** memo support is set explicitly by the owner at allowlist time (`setSupportedToken(token, supported, memoSupport)`). Memo-flagged tokens get exactly one `transferWithMemo` attempt and never a plain-transfer retry (audit H4).
 - **Owner and fee recipient:** `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
-- **BNB Smart Chain Testnet (chain ID 97)** uses testnet tBNB for gas and canonical BSC testnet **USDC** (`0xEC1C60D64a06896Df296438c12edD14E974FDE47`, 6 decimals) as the session token. The in-app faucet calls USDC's `faucet(uint256)` function. It was redeployed from the third-pass audit-fixed stack on 2026-12-17 and is the home of Nym Private Agent Mode; no mock USD token is used on BSC testnet.
+- **BNB Smart Chain Testnet (chain ID 97)** uses testnet tBNB for gas and **Tidepool testnet USDC (no value)** (`0x38d81431B9f76d9699AF7517040D5221D9dEA252`, 6 decimals, plain transfer) as the session token. The in-app faucet calls USDC's `faucet()` function for 100 test USDC. It was redeployed from the third-pass audit-fixed stack on 2026-12-17 and is the home of Nym Private Agent Mode; no mock USD token is used on BSC testnet.
 - Full deployment notes, faucet guidance and verification details live in [`contracts/DEPLOYMENT.md`](contracts/DEPLOYMENT.md).
 
 ## The product

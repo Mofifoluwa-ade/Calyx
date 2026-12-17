@@ -413,7 +413,7 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Token</dt>
-                      <dd>Testnet USDC <CopyInline value="0xEC1C60D64a06896Df296438c12edD14E974FDE47" /></dd>
+                      <dd>Tidepool test USDC <CopyInline value="0x38d81431B9f76d9699AF7517040D5221D9dEA252" /></dd>
                     </div>
                     <div>
                       <dt>Registry</dt>
@@ -428,7 +428,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://testnet.bscscan.com" target="_blank" rel="noreferrer">testnet.bscscan.com</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">BNB Smart Chain Testnet sessions use tBNB for gas and canonical BSC testnet USDC (6 decimals, plain transfer). The in-app faucet calls USDC&apos;s <code>faucet(uint256)</code> function. This is the network used by Nym Private Agent Mode.</p>
+                  <p className="dc-net-note">BNB Smart Chain Testnet sessions use tBNB for gas and Tidepool testnet USDC (no value, 6 decimals, plain transfer). The in-app faucet calls USDC&apos;s <code>faucet()</code> function for 100 test USDC. This is the network used by Nym Private Agent Mode.</p>
                 </article>
 
                 <article className="dc-net">
@@ -561,7 +561,7 @@ Live testnets. <em>One escrow model.</em>
                   <strong>Elysium:</strong> bridge HYPE from HyperEVM testnet (998) to Elysium testnet (99801) using the official bridge to pay gas. Sessions use bridged testnet USDC: claim test USDC on HyperEVM testnet from <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer" className="dc-link">Circle&apos;s faucet</a>, then bridge it to Elysium. Legacy mock tUSD is also allowlisted.
                 </li>
                 <li>
-                  <strong>BNB Smart Chain Testnet:</strong> get tBNB for gas from the <a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer" className="dc-link">official BNB Chain faucet</a>, then use the in-app faucet for 1,000 testnet USDC.
+                  <strong>BNB Smart Chain Testnet:</strong> get tBNB for gas from the <a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer" className="dc-link">official BNB Chain faucet</a>, then use the in-app faucet for 100 Tidepool testnet USDC (no value).
                 </li>
               </ul>
             </section>

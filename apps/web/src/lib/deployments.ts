@@ -44,7 +44,7 @@ export const VERIFIED_DEPLOYMENTS: Partial<Record<SupportedChainId, VerifiedDepl
   },
   97: {
     escrow: '0xc013F269b365E6C41C66E0f25Ad5d9F32C588638',
-    token: '0xEC1C60D64a06896Df296438c12edD14E974FDE47',
+    token: '0x38d81431B9f76d9699AF7517040D5221D9dEA252',
     verifier: '0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0',
     owner: OWNER,
   },

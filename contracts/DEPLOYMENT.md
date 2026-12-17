@@ -66,23 +66,24 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 
 ### BNB Smart Chain Testnet (chain ID 97)
 
-Deployed 2026-12-17 from the third-pass audit-fixed stack with testnet tBNB gas and canonical BSC testnet **USDC** (6 decimals). No mock token was deployed in this redeployment.
+Deployed 2026-12-17 from the third-pass audit-fixed stack with testnet tBNB gas and **Tidepool testnet USDC (no value, 6 decimals)**. No mock token was deployed in this redeployment.
 
 | Contract | Address |
 | --- | --- |
 | `CalyxEscrow` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` |
-| Testnet USDC (canonical BSC testnet token, 6 decimals, plain transfer) | `0xEC1C60D64a06896Df296438c12edD14E974FDE47` |
+| Tidepool test USDC (no value, 6 decimals, plain transfer) | `0x38d81431B9f76d9699AF7517040D5221D9dEA252` |
 | `VerifierRegistry` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
 
-- Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`; protocol fee 150 bps; USDC allowlisted with `memoSupport = false`; deployer registered and activated as verifier.
-- Get tBNB for gas from the official BNB Chain faucet; the in-app faucet calls USDC's `faucet(uint256)` function for 1,000 testnet USDC.
+- Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`; protocol fee 150 bps; Tidepool USDC allowlisted with `memoSupport = false`; deployer registered and activated as verifier.
+- Get tBNB for gas from the official BNB Chain faucet; the in-app faucet calls Tidepool USDC's `faucet()` function for 100 test USDC. Tidepool also exposes test USDT (`0xC15Cf5600225302675604310094f134e88705E62`) for manual wallet import; Calyx sessions use USDC.
 - The earlier generic deploy run on BSC created a test-only `MockTIP20` (`0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2`) for the previous escrow (`0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8`); it was revoked there and is not used by the app. The deploy script now requires `CALYX_EXISTING_TOKEN` on chain 97.
+- Earlier BSC runs on this escrow allowlisted canonical testnet USDC (`0xEC1C60D6…`); that token has since been revoked from the allowlist, leaving Tidepool test USDC as the session token.
 - Explorer: [escrow](https://testnet.bscscan.com/address/0xc013F269b365E6C41C66E0f25Ad5d9F32C588638).
 - This is the network used by the Nym Private Agent Mode worker and routing report.
 - Deployment command (from `contracts/`, after `source ../.env`):
 
 ```sh
-CALYX_EXISTING_TOKEN=0xEC1C60D64a06896Df296438c12edD14E974FDE47 \
+CALYX_EXISTING_TOKEN=0x38d81431B9f76d9699AF7517040D5221D9dEA252 \
 CALYX_TOKEN_MEMO_SUPPORT=false \
 forge script script/DeployCalyx.s.sol:DeployCalyx \
   --rpc-url bsc_testnet \

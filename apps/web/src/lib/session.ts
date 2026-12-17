@@ -513,7 +513,7 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
 
   await ensureWalletChain(chainId, ethereum);
 
-  // BSC testnet uses the canonical testnet USDC faucet(uint256) contract.
+  // BSC testnet uses Tidepool's test USDC, whose faucet() drips 100 test USDC.
   if (chainId === 97) {
     const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
     const [account] = await walletClient.requestAddresses();
@@ -522,15 +522,13 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
       type: 'function',
       name: 'faucet',
       stateMutability: 'nonpayable',
-      inputs: [{ name: 'amount', type: 'uint256' }],
+      inputs: [],
       outputs: [],
     }] as const;
-    const amount = parseUnits('1000', contracts.decimals);
     const hash = await walletClient.writeContract({
       address: tokenAddress,
       abi: usdcFaucetAbi,
       functionName: 'faucet',
-      args: [amount],
       account,
       chain,
     });

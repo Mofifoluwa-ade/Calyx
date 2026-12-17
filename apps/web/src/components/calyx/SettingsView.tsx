@@ -152,7 +152,7 @@ export function SettingsView() {
                     : chainId === 99801
                       ? 'Elysium uses bridged testnet USDC. Claim test USDC on HyperEVM testnet from Circle, bridge it to Elysium, then refresh. The button opens the faucet.'
                       : chainId === 97
-                        ? 'Request 1,000 testnet USDC from the BSC testnet USDC faucet. Get tBNB for gas from the official BNB Chain faucet. The faucet is unavailable when no token contract is configured.'
+                        ? 'Request 100 Tidepool testnet USDC (no value) from the test token faucet. Get tBNB for gas from the official BNB Chain faucet. The faucet is unavailable when no token contract is configured.'
                         : `Request 1,000 ${symbol} from the test-only mint on ${chain?.name ?? 'this network'}. The faucet is unavailable when no token contract is configured.`}
               </p>
             </div>
