@@ -177,7 +177,7 @@ export default function DocsPage() {
                 <article className="dc-step">
                   <span className="dc-step-num">03 / Settle</span>
                   <h3>Release the budget</h3>
-                  <p>The requester signs an EIP-712 cumulative voucher bound to the session generation and worker, then calls <code>settleSession</code>. Only the delta above what was already claimed is paid. A final voucher (or the full budget) closes the session, pays the worker net of the 1.5% fee, and refunds the unused deposit. Payout delivery is measured by the escrow&apos;s balance delta; any undelivered portion falls back to pull-payment <code>claimable</code> balances.</p>
+                  <p>The requester signs an EIP-712 cumulative voucher bound to the session generation and worker, then the voucher is cashed with <code>settleSession</code>. The worker submits partial vouchers; the requester can only submit one for the full budget, so a voucher already handed to the worker can never be undercut. Only the delta above what was already claimed is paid. A final voucher (or the full budget) closes the session, pays the worker net of the 1.5% fee, and refunds the unused deposit. Payout delivery is measured by the escrow&apos;s balance delta; any undelivered portion falls back to pull-payment <code>claimable</code> balances.</p>
                   <span className="dc-step-tag">requester</span>
                 </article>
                 <article className="dc-step">
@@ -251,7 +251,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </tr>
                     <tr>
                       <td><code>settleSession</code></td>
-                      <td><strong>Requester</strong></td>
+                      <td><strong>Worker</strong> (any amount) / <strong>Requester</strong> (full budget only)</td>
                       <td>Verifies the EIP-712 voucher, pays only the new delta (or closes on a final/full voucher), refunds unused deposit and falls back to <code>claimable</code> on failed payout legs.</td>
                     </tr>
                     <tr>

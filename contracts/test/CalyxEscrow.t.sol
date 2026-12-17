@@ -113,6 +113,7 @@ contract CalyxEscrowTest is Test {
         uint256 netWorkerExpected = 60 * 10**6 - feeExpected;
         uint256 refundExpected = 40 * 10**6;
 
+        vm.prank(worker);
         escrow.settleSession(SESSION_ID, cumulativeAmount, true, signature, tip20Memo);
 
         assertEq(token.balanceOf(worker), netWorkerExpected);
@@ -148,6 +149,7 @@ contract CalyxEscrowTest is Test {
         bytes32 digest = escrow.getVoucherHash(SESSION_ID, 0, worker, amount, true, signedMemo);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(requesterPrivateKey, digest);
         vm.expectRevert("Invalid voucher signature");
+        vm.prank(worker);
         escrow.settleSession(SESSION_ID, amount, true, abi.encodePacked(r, s, v), replacedMemo);
     }
 
@@ -171,6 +173,7 @@ contract CalyxEscrowTest is Test {
         uint256 amount = 60 * 10**6;
         bytes32 digest = escrow.getVoucherHash(SESSION_ID, 0, worker, amount, true, memo);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(requesterPrivateKey, digest);
+        vm.prank(worker);
         escrow.settleSession(SESSION_ID, amount, true, abi.encodePacked(r, s, v), memo);
 
         uint256 feeAtOpen = (amount * 150) / 10000;
@@ -193,6 +196,7 @@ contract CalyxEscrowTest is Test {
         uint256 amount = 60 * 10**6;
         bytes32 digest = escrow.getVoucherHash(SESSION_ID, 0, worker, amount, true, memo);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(requesterPrivateKey, digest);
+        vm.prank(worker);
         escrow.settleSession(SESSION_ID, amount, true, abi.encodePacked(r, s, v), memo);
 
         uint256 fee = (amount * 150) / 10000;
@@ -215,6 +219,7 @@ contract CalyxEscrowTest is Test {
         uint256 amount = 60 * 10**6;
         bytes32 digest = escrow.getVoucherHash(SESSION_ID, 0, worker, amount, true, memo);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(requesterPrivateKey, digest);
+        vm.prank(worker);
         escrow.settleSession(SESSION_ID, amount, true, abi.encodePacked(r, s, v), memo);
 
         uint256 fee = (amount * 150) / 10000;

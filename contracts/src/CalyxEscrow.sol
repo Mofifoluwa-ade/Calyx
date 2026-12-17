@@ -27,6 +27,10 @@ interface IERC1271 {
  * re-claiming after resetStaleClaim can no longer renew the lock), and
  * payout legs measured by the escrow's own balance delta so a token that
  * moves funds but returns false cannot also mint a claimable credit.
+ *
+ * Third-pass fix 2026-12-17: only the worker may settle a voucher below the
+ * full budget, so the requester cannot void a larger voucher the worker
+ * already holds by closing first with a smaller final one.
  */
 contract CalyxEscrow {
     enum SessionState { NONE, OPEN, SETTLED, REFUNDED }
@@ -234,7 +238,9 @@ contract CalyxEscrow {
      * @notice Settles the delta between the voucher's cumulative amount and
      * what was already claimed. The session stays open unless the voucher
      * is final or reaches the full budget (H2). Settlement is allowed until
-     * expiry + SETTLEMENT_GRACE (M1).
+     * expiry + SETTLEMENT_GRACE (M1). Only the worker may submit a voucher
+     * below the full budget; anyone may submit a full-budget voucher
+     * (third-pass Medium 1).
      */
     function settleSession(
         bytes32 sessionId,
@@ -252,6 +258,15 @@ contract CalyxEscrow {
         require(session.worker != address(0), "Worker not assigned");
         require(totalCumulativeAmount > session.claimedAmount, "Nothing new to settle");
         require(totalCumulativeAmount <= session.maxDeposit, "Exceeds max deposit");
+        // Third pass, Medium 1: only the worker may choose which voucher to
+        // cash. Anyone else (in practice the requester) may only submit a
+        // voucher for the full budget, which cannot undercut any voucher the
+        // worker holds. Otherwise the requester could close the session with
+        // a small final voucher and void a larger one already handed over.
+        require(
+            msg.sender == session.worker || totalCumulativeAmount == session.maxDeposit,
+            "Only worker can settle partial"
+        );
 
         require(
             _isValidVoucherSigner(
