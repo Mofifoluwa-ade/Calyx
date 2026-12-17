@@ -20,6 +20,7 @@ export type MarketSession = {
   worker: Address;
   maxDeposit: bigint;
   claimedAmount: bigint;
+  claimedAt: bigint;
   expiryTimestamp: bigint;
   state: number;
   taskHash: Hex;
@@ -44,6 +45,7 @@ export type MarketSessionJson = {
   budgetRaw: string;
   released: string;
   releasedRaw: string;
+  claimedAtTimestamp: string;
   expiry: string;
   expiryTimestamp: string;
   state: MarketStatus;
@@ -57,6 +59,8 @@ export type MarketSessionJson = {
     };
   };
   refund: MarketCall;
+  cancel: MarketCall;
+  resetStaleClaim: MarketCall;
 };
 
 export type MarketFeed = {
@@ -79,6 +83,7 @@ function clientFor(chainId: number) {
 }
 
 const SETTLEMENT_GRACE_SECONDS = 3n * 24n * 60n * 60n; // CalyxEscrow.SETTLEMENT_GRACE
+const CLAIM_TIMEOUT_SECONDS = 7n * 24n * 60n * 60n; // CalyxEscrow.CLAIM_TIMEOUT
 
 function statusOf(state: number, worker: Address, expiry: bigint, now = BigInt(Math.floor(Date.now() / 1000))): MarketStatus {
   if (state === 2) return 'settled';
@@ -107,7 +112,7 @@ function emptyFeed(chainId: number, extra: Partial<MarketFeed> = {}): MarketFeed
   };
 }
 
-async function readSession(publicClient: PublicClient, escrow: Address, sessionId: Hex, meta: Omit<MarketSession, 'sessionId' | 'requester' | 'worker' | 'maxDeposit' | 'claimedAmount' | 'expiryTimestamp' | 'state' | 'taskHash' | 'status'>): Promise<MarketSession | null> {
+async function readSession(publicClient: PublicClient, escrow: Address, sessionId: Hex, meta: Omit<MarketSession, 'sessionId' | 'requester' | 'worker' | 'maxDeposit' | 'claimedAmount' | 'claimedAt' | 'expiryTimestamp' | 'state' | 'taskHash' | 'status'>): Promise<MarketSession | null> {
   const raw = (await publicClient.readContract({
     address: escrow,
     abi: calyxEscrowAbi,
@@ -129,6 +134,7 @@ async function readSession(publicClient: PublicClient, escrow: Address, sessionI
     decimals: tokenMeta?.decimals ?? meta.decimals,
     maxDeposit: raw[4],
     claimedAmount: raw[5],
+    claimedAt: BigInt(raw[12]),
     expiryTimestamp,
     state,
     taskHash: raw[8],
@@ -143,6 +149,8 @@ export function toMarketJson(session: MarketSession): MarketSessionJson {
   const claimable = session.status === 'open' && now <= session.expiryTimestamp;
   const settleable = session.status === 'claimed' && now <= graceEnd;
   const refundable = session.status === 'expired' && now > graceEnd;
+  const staleClaim = assigned && session.claimedAmount === 0n && now > session.claimedAt + CLAIM_TIMEOUT_SECONDS;
+  const cancellable = session.state === 1 && session.claimedAmount === 0n && (!assigned || staleClaim);
   return {
     sessionId: session.sessionId,
     requester: session.requester,
@@ -154,6 +162,7 @@ export function toMarketJson(session: MarketSession): MarketSessionJson {
     budgetRaw: session.maxDeposit.toString(),
     released: formatToken(session.claimedAmount, session.decimals),
     releasedRaw: session.claimedAmount.toString(),
+    claimedAtTimestamp: session.claimedAt.toString(),
     expiry: new Date(Number(session.expiryTimestamp) * 1000).toISOString(),
     expiryTimestamp: session.expiryTimestamp.toString(),
     state: session.status,
@@ -171,6 +180,8 @@ export function toMarketJson(session: MarketSession): MarketSessionJson {
       },
     },
     refund: { to: session.escrow, function: 'refundExpiredSession', args: [session.sessionId], available: refundable },
+    cancel: { to: session.escrow, function: 'cancelSession', args: [session.sessionId], available: cancellable },
+    resetStaleClaim: { to: session.escrow, function: 'resetStaleClaim', args: [session.sessionId], available: staleClaim },
   };
 }
 

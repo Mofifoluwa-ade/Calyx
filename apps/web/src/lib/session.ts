@@ -422,6 +422,76 @@ export async function refundSessionOnChain(sessionId: Hex, opts?: { chainId?: nu
   return hash;
 }
 
+async function sessionCallOnChain(
+  functionName: 'cancelSession' | 'releaseClaim' | 'resetStaleClaim',
+  sessionId: Hex,
+  opts?: { chainId?: number },
+): Promise<Hex> {
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const { chain, contracts, walletClient, account, publicClient } = await walletOnChain(chainId);
+  const hash = await walletClient.writeContract({
+    address: contracts.escrow!,
+    abi: calyxEscrowAbi,
+    functionName,
+    args: [sessionId],
+    account,
+    chain,
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+/** Requester cancels before claim, or once a claim is stale with no settlement. Refunds the budget. */
+export async function cancelSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
+  return sessionCallOnChain('cancelSession', sessionId, opts);
+}
+
+/** Worker gives up the claim before any settlement. */
+export async function releaseClaimOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
+  return sessionCallOnChain('releaseClaim', sessionId, opts);
+}
+
+/** Requester resets a claim that produced no settlement within the claim timeout. */
+export async function resetStaleClaimOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
+  return sessionCallOnChain('resetStaleClaim', sessionId, opts);
+}
+
+/** Pull-payment fallback balance owed to an account for a token. */
+export async function readClaimable(
+  token: Address,
+  account: Address,
+  opts?: { chainId?: number },
+): Promise<bigint> {
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const chain = getChain(chainId);
+  if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
+  const contracts = getContracts(chainId);
+  if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
+  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  return (await publicClient.readContract({
+    address: contracts.escrow,
+    abi: calyxEscrowAbi,
+    functionName: 'claimable',
+    args: [token, account],
+  })) as bigint;
+}
+
+/** Withdraw the pull-payment fallback balance for a token to the connected wallet. */
+export async function withdrawClaimableOnChain(token: Address, opts?: { chainId?: number }): Promise<Hex> {
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const { chain, contracts, walletClient, account, publicClient } = await walletOnChain(chainId);
+  const hash = await walletClient.writeContract({
+    address: contracts.escrow!,
+    abi: calyxEscrowAbi,
+    functionName: 'withdrawClaimable',
+    args: [token],
+    account,
+    chain,
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
 
 /** Fund test tokens: Tempo uses its official faucet, other testnets mint the MockTIP20 token. */
 export async function requestTestTokensOnChain(opts?: { chainId?: number }): Promise<string> {

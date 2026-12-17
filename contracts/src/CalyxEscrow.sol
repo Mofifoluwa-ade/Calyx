@@ -22,6 +22,11 @@ interface IERC1271 {
  * per-token memo flag, settlement grace, pull-payment fallback,
  * sessionId reuse with generation, EIP-712 + EIP-1271, two-step ownership
  * and per-session fee-recipient snapshot.
+ *
+ * Second-pass fixes 2026-12-16: atomic cancel of a stale claim (a squatter
+ * re-claiming after resetStaleClaim can no longer renew the lock), and
+ * payout legs measured by the escrow's own balance delta so a token that
+ * moves funds but returns false cannot also mint a claimable credit.
  */
 contract CalyxEscrow {
     enum SessionState { NONE, OPEN, SETTLED, REFUNDED }
@@ -300,12 +305,26 @@ contract CalyxEscrow {
         emit SessionRefunded(sessionId, session.requester, refundAmount);
     }
 
-    /// @notice Requester cancels before any worker is assigned (H3).
+    /**
+     * @notice Requester cancels and refunds the budget in one transaction,
+     * either before any worker is assigned or when the assigned claim is
+     * stale (no settlement within CLAIM_TIMEOUT of claiming). Atomic
+     * reset+cancel closes the squatter re-claim loop: with separate reset
+     * and cancel transactions, a squatter re-claiming between them renewed
+     * the 7-day lock indefinitely (second-pass Medium 1). Once any amount
+     * has settled, cancellation is no longer possible; the requester
+     * force-closes with a final voucher instead.
+     */
     function cancelSession(bytes32 sessionId) external nonReentrant {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
         require(msg.sender == session.requester, "Only requester");
-        require(session.worker == address(0), "Worker already assigned");
+        require(session.claimedAmount == 0, "Already settling");
+        require(
+            session.worker == address(0)
+                || block.timestamp > uint256(session.claimedAt) + CLAIM_TIMEOUT,
+            "Worker already assigned"
+        );
         session.state = SessionState.REFUNDED;
         uint256 refundAmount = session.maxDeposit - session.claimedAmount;
         if (refundAmount > 0) _pay(session.token, session.requester, refundAmount, "CANCELLED_REFUND");
@@ -369,8 +388,14 @@ contract CalyxEscrow {
         uint256 amount = claimable[token][msg.sender];
         require(amount > 0, "Nothing claimable");
         claimable[token][msg.sender] = 0;
-        require(_tryPay(token, to, amount, "CLAIMABLE"), "Transfer failed");
-        emit ClaimableWithdrawn(token, msg.sender, to, amount);
+        uint256 delivered = _attemptPay(token, to, amount, "CLAIMABLE");
+        require(delivered > 0, "Transfer failed");
+        // Partial delivery keeps the remainder claimable instead of
+        // reverting (which would also roll back the part that moved).
+        if (delivered < amount) {
+            claimable[token][msg.sender] = amount - delivered;
+        }
+        emit ClaimableWithdrawn(token, msg.sender, to, delivered);
     }
 
     function _isValidVoucherSigner(address requester, bytes32 digest, bytes memory signature)
@@ -405,13 +430,54 @@ contract CalyxEscrow {
         return ecrecover(digest, v, r, s);
     }
 
-    /// @notice Pay, or credit a claimable balance if the transfer fails so
-    /// one blocked recipient cannot block the other legs (M2).
+    /// @notice Pay, or credit a claimable balance for whatever part of the
+    /// leg did not actually leave the escrow, so one blocked recipient
+    /// cannot block the other legs (M2).
     function _pay(address token, address to, uint256 amount, bytes memory memo) internal {
         if (amount == 0) return;
-        if (!_tryPay(token, to, amount, memo)) {
-            claimable[token][to] += amount;
-            emit ClaimableCredited(token, to, amount);
+        uint256 delivered = _attemptPay(token, to, amount, memo);
+        if (delivered < amount) {
+            uint256 shortfall = amount - delivered;
+            claimable[token][to] += shortfall;
+            emit ClaimableCredited(token, to, shortfall);
+        }
+    }
+
+    /**
+     * @notice One payout attempt, measured by the escrow's own balance
+     * delta rather than the token's return value (second-pass Medium 2).
+     * A token that moves funds but returns false is treated as paid, so it
+     * cannot also mint a claimable credit and drain other sessions; a
+     * token that returns true but moves nothing (or only part) credits
+     * only the shortfall. Measuring the escrow's balance, not the
+     * recipient's, keeps recipient-hook tokens safe (H4): a hook that
+     * forwards the payment onward still shows a full escrow debit, and a
+     * hook that sends funds back into the escrow has genuinely returned
+     * them, so crediting that amount as claimable nets to one payment.
+     * Donating into the escrow mid-call to fake a shortfall likewise nets
+     * out: the credit equals the donation. Returns the amount delivered,
+     * clamped to `amount`. If the token's balanceOf is unreadable, falls
+     * back to trusting the transfer's return value.
+     */
+    function _attemptPay(address token, address to, uint256 amount, bytes memory memo)
+        internal
+        returns (uint256 delivered)
+    {
+        (bool balanceOk, uint256 beforeBalance) = _escrowBalance(token);
+        bool reportedOk = _tryPay(token, to, amount, memo);
+        if (!balanceOk) return reportedOk ? amount : 0;
+        (bool afterOk, uint256 afterBalance) = _escrowBalance(token);
+        if (!afterOk) return reportedOk ? amount : 0;
+        if (afterBalance >= beforeBalance) return 0;
+        uint256 debit = beforeBalance - afterBalance;
+        return debit > amount ? amount : debit;
+    }
+
+    function _escrowBalance(address token) internal view returns (bool ok, uint256 balance) {
+        try ITIP20(token).balanceOf(address(this)) returns (uint256 value) {
+            return (true, value);
+        } catch {
+            return (false, 0);
         }
     }
 
@@ -421,7 +487,8 @@ contract CalyxEscrow {
      * hook cannot manufacture a second payment (H4). A memo-flagged token
      * gets exactly one attempt via transferWithMemo and no plain-transfer
      * retry: a call that moved funds and then reverted must never be
-     * retried. Failure credits the claimable balance instead (M2).
+     * retried. Delivery is measured by _attemptPay, not by this return
+     * value alone.
      */
     function _tryPay(address token, address to, uint256 amount, bytes memory memo) internal returns (bool) {
         if (tokenMemoSupport[token]) {

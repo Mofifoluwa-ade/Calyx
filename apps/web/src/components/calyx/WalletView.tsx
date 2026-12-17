@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import type { Address } from 'viem';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -12,7 +14,7 @@ import {
   Send,
   Wallet,
 } from 'lucide-react';
-import { formatToken } from '@/lib/session';
+import { formatToken, readClaimable, withdrawClaimableOnChain } from '@/lib/session';
 import { ChainLogo } from '@/components/ChainLogo';
 import type { OnChainSession } from '@/lib/session';
 import { getTokenMeta } from '@/lib/contracts';
@@ -60,6 +62,39 @@ export function WalletView() {
   const explorer = chain?.blockExplorers?.default.url;
   const contractsReady = data?.contractsReady ?? Boolean(contracts?.escrow && contracts?.token);
   const ready = Boolean(address && data && !loading);
+  const [claimable, setClaimable] = useState<bigint | null>(null);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [claimableError, setClaimableError] = useState<string | null>(null);
+
+  const loadClaimable = useCallback(async () => {
+    if (!address || !contracts?.escrow || !contracts?.token) {
+      setClaimable(null);
+      return;
+    }
+    try {
+      setClaimable(await readClaimable(contracts.token, address as Address, { chainId }));
+    } catch {
+      setClaimable(null);
+    }
+  }, [address, chainId, contracts?.escrow, contracts?.token]);
+
+  useEffect(() => {
+    void loadClaimable();
+  }, [loadClaimable, data]);
+
+  const withdrawClaimable = async () => {
+    if (!contracts?.token) return;
+    setWithdrawing(true);
+    setClaimableError(null);
+    try {
+      await withdrawClaimableOnChain(contracts.token, { chainId });
+      await Promise.all([loadClaimable(), refreshAll()]);
+    } catch {
+      setClaimableError('The withdrawal did not complete. The balance stays claimable.');
+    } finally {
+      setWithdrawing(false);
+    }
+  };
   const usdBalance = balance != null ? `$${balance}` : null;
 
   return (
@@ -103,6 +138,11 @@ export function WalletView() {
         <div className="cx-wallet-hero-actions">
           {address ? (
             <>
+              {claimable != null && claimable > 0n && (
+                <button type="button" className="cx-btn cx-btn-mint" onClick={() => void withdrawClaimable()} disabled={withdrawing || needsNetworkSwitch}>
+                  <ArrowDownLeft size={14} /> {withdrawing ? 'Withdrawing…' : `Withdraw claimable ${formatToken(claimable, decimals, symbol)}`}
+                </button>
+              )}
               {contractsReady && (
                 <button type="button" className="cx-btn cx-btn-mint" onClick={() => void requestFaucet()} disabled={faucetLoading || needsNetworkSwitch}>
                   <Coins size={14} /> {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
@@ -129,6 +169,12 @@ export function WalletView() {
           )}
         </div>
       </section>
+
+      {claimableError && (
+        <div className="cx-alert" role="alert">
+          <p>{claimableError}</p>
+        </div>
+      )}
 
       {data?.error && data.contractsReady && (
         <div className="cx-alert" role="alert">

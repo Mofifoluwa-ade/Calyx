@@ -22,9 +22,12 @@ import { getChain } from '@/lib/chains';
 import { ChainLogo } from '@/components/ChainLogo';
 import type { MarketSessionJson } from '@/lib/market';
 import {
+  cancelSessionOnChain,
   claimSessionOnChain,
   refundSessionOnChain,
+  releaseClaimOnChain,
   releaseSessionOnChain,
+  resetStaleClaimOnChain,
 } from '@/lib/session';
 import { useCalyx } from './CalyxProvider';
 import { StatusPill } from './CalyxBits';
@@ -37,6 +40,7 @@ import {
   isWorker,
   relativeExpiry,
   roleFor,
+  secondaryActions,
   sessionAction,
   shortAddress,
   shortId,
@@ -153,7 +157,7 @@ export function SessionDetailView() {
     ];
   }, [active, expired]);
 
-  const act = async (kind: 'claim' | 'release' | 'refund') => {
+  const act = async (kind: 'claim' | 'release' | 'refund' | 'cancel' | 'reset' | 'releaseClaim') => {
     if (!active) return;
     setPending(true);
     setActionError(null);
@@ -162,12 +166,21 @@ export function SessionDetailView() {
       if (kind === 'claim') await claimSessionOnChain(active.sessionId as Hex, { chainId });
       if (kind === 'release') await releaseSessionOnChain(active.sessionId as Hex, { chainId });
       if (kind === 'refund') await refundSessionOnChain(active.sessionId as Hex, { chainId });
+      if (kind === 'cancel') await cancelSessionOnChain(active.sessionId as Hex, { chainId });
+      if (kind === 'reset') await resetStaleClaimOnChain(active.sessionId as Hex, { chainId });
+      if (kind === 'releaseClaim') await releaseClaimOnChain(active.sessionId as Hex, { chainId });
       setNotice(
         kind === 'claim'
           ? 'Session claimed. You are now the worker on this session.'
           : kind === 'release'
             ? 'Budget released to the worker.'
-            : 'Budget refunded to the requester.',
+            : kind === 'cancel'
+              ? 'Session cancelled. The budget returned to the requester.'
+              : kind === 'reset'
+                ? 'Stale claim reset. The session can be claimed again.'
+                : kind === 'releaseClaim'
+                  ? 'Claim released. The session is open to another worker.'
+                  : 'Budget refunded to the requester.',
       );
       await Promise.all([load(), refreshAll()]);
     } catch (error) {
@@ -201,6 +214,7 @@ export function SessionDetailView() {
 
   const role = roleFor(active, address);
   const action = sessionAction(active, address);
+  const remedies = secondaryActions(active, address);
   const roleLabel = isRequester(active, address)
     ? 'You opened this'
     : isWorker(active, address)
@@ -344,6 +358,20 @@ export function SessionDetailView() {
                     <ShieldCheck size={14} /> {role === 'worker' && active.state === 'claimed' ? 'Waiting on the requester' : 'No action for this wallet'}
                   </button>
                 )}
+
+                {remedies.map((remedy) => (
+                  <button
+                    key={remedy.kind}
+                    type="button"
+                    className="cx-btn cx-btn-ghost cx-btn-block"
+                    style={{ marginTop: 8 }}
+                    onClick={() => void act(remedy.kind)}
+                    disabled={pending}
+                    title={remedy.note}
+                  >
+                    {pending ? 'Waiting for the wallet…' : remedy.label}
+                  </button>
+                ))}
 
                 {needsNetworkSwitch && (
                   <button
