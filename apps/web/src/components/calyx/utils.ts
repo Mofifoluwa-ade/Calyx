@@ -192,6 +192,6 @@ export function faucetLabel(chainId: number, symbol: string) {
   if (chainId === 42431) return 'Fund test wallet';
   if (chainId === 46630) return 'Get test USDG';
   if (chainId === 99801) return 'Get test USDC';
-  if (chainId === 97) return 'Get test tUSD';
+  if (chainId === 97) return 'Get test USDC';
   return `Get 1,000 ${symbol}`;
 }

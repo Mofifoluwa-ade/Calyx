@@ -12,9 +12,11 @@ Calyx is configured for testnets only. The supported chain IDs are:
 
 ## Live deployment
 
-### Audit + second-pass redeployments (2026-12-15 / 2026-12-16)
+### Third-pass redeployment (2026-12-17, PR #24)
 
-All five testnets now run the second-pass audit-fixed stack from PR #22: atomic stale-claim cancellation, escrow-balance-delta payout measurement, plus the PR #18 fixes (H1–H4, M1–M6, L1/L3/L4/L5). The four original testnets were redeployed on 2026-12-16; BNB Smart Chain Testnet was deployed from the same stack on 2026-12-17. Previous contracts remain on-chain with their historical sessions, but the app, SDK and docs point at these new addresses.
+All five testnets now run the third-pass audit-fixed stack: only the assigned worker may submit a settlement voucher below the full budget (the requester or anyone else may submit only a full-budget voucher), so a requester cannot undercut a voucher already handed to the worker. This builds on the second-pass PR #22 fixes (atomic stale-claim cancellation, escrow-balance-delta payout measurement) and the PR #18 fixes (H1–H4, M1–M6, L1/L3/L4/L5).
+
+Each chain was redeployed with an existing allowlisted token (`CALYX_EXISTING_TOKEN`), so no new mock token was deployed: OUSD on Tempo, USDG on Robinhood, existing mock tUSD on Giwa, canonical bridged USDC on Elysium, and canonical BSC testnet USDC on BNB Smart Chain Testnet. Previous contracts remain on-chain with their historical sessions, but the app, SDK and docs point at these new addresses.
 
 ### Tempo Moderato (chain ID 42431)
 
@@ -22,9 +24,9 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` |
+| `CalyxEscrow` | `0x559fF006D3A8A3459e932e35918B86531FD99C76` |
 | OUSD token (TIP-20, memo disabled) | `0x20c0000000000000000000006a37DA5C996874BE` |
-| `VerifierRegistry` | `0x1eE90d3c9C1E79C36F1cFDA95072F53adecAb730` |
+| `VerifierRegistry` | `0x65E21b5EDc6AfB1546c73464AEa85E9cf5135D78` |
 
 - Verified on-chain with an EIP-712 approve → open → settle flow using OUSD.
 
@@ -32,58 +34,56 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` |
+| `CalyxEscrow` | `0x618671989e6175e49ce3389b189bB38e4C133426` |
 | USDG (session token, allowlisted, memo disabled) | `0x7E955252E15c84f5768B83c41a71F9eba181802F` |
-| Mock `tUSD` (legacy token, allowlisted with TIP-20 memo) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
-| `VerifierRegistry` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` |
+| `VerifierRegistry` | `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c` |
 
-- Robinhood sessions use canonical testnet **USDG** (6 decimals); legacy mock tUSD is also allowlisted. USDG can be claimed from the Paxos faucet where available; testnet ETH for gas comes from the official Robinhood faucet.
-- Verified on-chain with an EIP-712 approve → open → settle flow using the allowlisted legacy mock tUSD.
-- Explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x74a8125F35eA852F4946D5156F91bC5a4026113D).
+- Robinhood sessions use canonical testnet **USDG** (6 decimals, plain transfer). Legacy mock tUSD sessions remain readable on earlier contracts but the legacy token is not allowlisted on this redeployment. USDG can be claimed from the Paxos faucet where available; testnet ETH for gas comes from the official Robinhood faucet.
+- Explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x618671989e6175e49ce3389b189bB38e4C133426).
 
 ### Giwa Sepolia (chain ID 91342)
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x12De14eD27921819985f8703490EE4F555BCCDBe` |
-| Mock `tUSD` (test-only, allowlisted with TIP-20 memo) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
-| `VerifierRegistry` | `0x3A133a13364C3c871CB3046468E919120F734778` |
+| `CalyxEscrow` | `0x1529378b39034737A63058e6823BCF07D73e766C` |
+| Mock `tUSD` (existing test-only token, allowlisted with TIP-20 memo) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
+| `VerifierRegistry` | `0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8` |
 
-- Giwa sessions use the test-only mock tUSD token with the in-app faucet (unrestricted test mint). Memo support is enabled for this token.
-- Verified on-chain with an EIP-712 approve → open → settle flow using mock tUSD.
-- Explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x12De14eD27921819985f8703490EE4F555BCCDBe).
+- Giwa sessions use the existing test-only mock tUSD token (no new mock token was deployed in this redeploy) with the in-app faucet (unrestricted test mint). Memo support is enabled for this token.
+- Explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x1529378b39034737A63058e6823BCF07D73e766C).
 
 ### Elysium Testnet (chain ID 99801)
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB` |
+| `CalyxEscrow` | `0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF` |
 | USDC (bridged, session token, allowlisted, memo disabled) | `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` |
-| Mock `tUSD` (legacy token, allowlisted with TIP-20 memo) | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
-| `VerifierRegistry` | `0xcDfc656f21A011C296A5DeE89E30eE5269FA1674` |
+| `VerifierRegistry` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` |
 
 - HYPE is the native gas token (bridged from HyperEVM testnet 998).
-- Sessions use canonical bridged testnet USDC (6 decimals); legacy mock tUSD is also allowlisted.
-- Verified on-chain with an EIP-712 approve → open → settle flow using USDC.
-- Explorer: [escrow](https://elysium.kinetiq.xyz/testnet-explorer/address/0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB).
+- Sessions use canonical bridged testnet USDC (6 decimals, plain transfer). Legacy mock tUSD sessions remain readable on earlier contracts but the legacy token is not allowlisted on this redeployment.
+- Explorer: [escrow](https://elysium.kinetiq.xyz/testnet-explorer/address/0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF).
 
 ### BNB Smart Chain Testnet (chain ID 97)
 
-Deployed 2026-12-17 from the audit-fixed stack with testnet tBNB gas (`MockTIP20` `tUSD`, 6 decimals, memo enabled).
+Deployed 2026-12-17 from the third-pass audit-fixed stack with testnet tBNB gas and canonical BSC testnet **USDC** (6 decimals). No mock token was deployed in this redeployment.
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8` |
-| Mock `tUSD` (test-only, allowlisted with TIP-20 memo) | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
-| `VerifierRegistry` | `0x8c59fa73F59CE1F6cf631b202861233043d7C982` |
+| `CalyxEscrow` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` |
+| Testnet USDC (canonical BSC testnet token, 6 decimals, plain transfer) | `0xEC1C60D64a06896Df296438c12edD14E974FDE47` |
+| `VerifierRegistry` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
 
-- Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`; protocol fee 150 bps; token allowlisted with `memoSupport = true`; deployer registered and activated as verifier.
-- Get tBNB for gas from the official BNB Chain faucet, then mint 1,000 mock tUSD from the in-app faucet.
-- Explorer: [escrow](https://testnet.bscscan.com/address/0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8).
+- Owner and fee recipient: `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`; protocol fee 150 bps; USDC allowlisted with `memoSupport = false`; deployer registered and activated as verifier.
+- Get tBNB for gas from the official BNB Chain faucet; the in-app faucet calls USDC's `faucet(uint256)` function for 1,000 testnet USDC.
+- The earlier generic deploy run on BSC created a test-only `MockTIP20` (`0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2`) for the previous escrow (`0xE6Fd8A3E53a2b9BE8723e70FAc0D9E906ef84eB8`); it was revoked there and is not used by the app. The deploy script now requires `CALYX_EXISTING_TOKEN` on chain 97.
+- Explorer: [escrow](https://testnet.bscscan.com/address/0xc013F269b365E6C41C66E0f25Ad5d9F32C588638).
 - This is the network used by the Nym Private Agent Mode worker and routing report.
 - Deployment command (from `contracts/`, after `source ../.env`):
 
 ```sh
+CALYX_EXISTING_TOKEN=0xEC1C60D64a06896Df296438c12edD14E974FDE47 \
+CALYX_TOKEN_MEMO_SUPPORT=false \
 forge script script/DeployCalyx.s.sol:DeployCalyx \
   --rpc-url bsc_testnet \
   --broadcast \
@@ -96,6 +96,7 @@ forge script script/DeployCalyx.s.sol:DeployCalyx \
 - Protocol fee: 150 bps (1.5%).
 - Each deploy script run registers the deployer as a verifier and activates it on the new `VerifierRegistry`. New verifiers in the audit-fixed registry start inactive until owner approval.
 - Each new `CalyxEscrow` starts with fresh session state; historical sessions remain on the previous contracts.
+- PR #24 changes (third pass): `settleSession` requires `msg.sender == session.worker` for any voucher below the full budget; anyone may still submit a full-budget voucher. This prevents a requester from closing with a small final voucher and voiding a larger voucher already held by the worker.
 - PR #22 changes: `cancelSession` now atomically refunds before claim or after a stale claim (7 days with no settlement), and payout legs measure the escrow's own balance delta so false-return tokens cannot double-credit `claimable`.
 - The web app uses these as verified defaults in `apps/web/src/lib/deployments.ts`. A matching `NEXT_PUBLIC_CALYX_*` variable still takes precedence, so update any dashboard env vars that point at the old addresses.
 
