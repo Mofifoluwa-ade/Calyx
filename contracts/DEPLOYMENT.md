@@ -11,9 +11,9 @@ Calyx is configured for testnets only. The supported chain IDs are:
 
 ## Live deployment
 
-### Audit-fixed redeployment (2026-12-15)
+### Audit + second-pass redeployments (2026-12-15 / 2026-12-16)
 
-All four testnets now run the audit-fixed stack from PR #18 (H1–H4, M1–M6, plus L1/L3/L4/L5). The previous contracts remain on-chain with their historical sessions, but the app, SDK and docs point at these new addresses.
+All four testnets now run the second-pass audit-fixed stack from PR #22: atomic stale-claim cancellation, escrow-balance-delta payout measurement, plus the PR #18 fixes (H1–H4, M1–M6, L1/L3/L4/L5). Previous contracts remain on-chain with their historical sessions, but the app, SDK and docs point at these new addresses.
 
 ### Tempo Moderato (chain ID 42431)
 
@@ -21,9 +21,9 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x5F0F85041e2822583A12285570e84B698Fd13509` |
+| `CalyxEscrow` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` |
 | OUSD token (TIP-20, memo disabled) | `0x20c0000000000000000000006a37DA5C996874BE` |
-| `VerifierRegistry` | `0x606a905BDce497cFa7500BA79b505032Fe9956Fb` |
+| `VerifierRegistry` | `0x1eE90d3c9C1E79C36F1cFDA95072F53adecAb730` |
 
 - Verified on-chain with an EIP-712 approve → open → settle flow using OUSD.
 
@@ -31,40 +31,40 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x25D210AC73F25D23238e7eb41970d60A8BFf5fa5` |
+| `CalyxEscrow` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` |
 | USDG (session token, allowlisted, memo disabled) | `0x7E955252E15c84f5768B83c41a71F9eba181802F` |
 | Mock `tUSD` (legacy token, allowlisted with TIP-20 memo) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
-| `VerifierRegistry` | `0x3A4Dd0AC64ae7F7fF1139C86Cb6E861cFcA06cbC` |
+| `VerifierRegistry` | `0xB1d9bC127b0c58fabFaA43525030586de953441b` |
 
 - Robinhood sessions use canonical testnet **USDG** (6 decimals); legacy mock tUSD is also allowlisted. USDG can be claimed from the Paxos faucet where available; testnet ETH for gas comes from the official Robinhood faucet.
 - Verified on-chain with an EIP-712 approve → open → settle flow using the allowlisted legacy mock tUSD.
-- Explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x25D210AC73F25D23238e7eb41970d60A8BFf5fa5).
+- Explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x74a8125F35eA852F4946D5156F91bC5a4026113D).
 
 ### Giwa Sepolia (chain ID 91342)
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` |
+| `CalyxEscrow` | `0x12De14eD27921819985f8703490EE4F555BCCDBe` |
 | Mock `tUSD` (test-only, allowlisted with TIP-20 memo) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
-| `VerifierRegistry` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
+| `VerifierRegistry` | `0x3A133a13364C3c871CB3046468E919120F734778` |
 
 - Giwa sessions use the test-only mock tUSD token with the in-app faucet (unrestricted test mint). Memo support is enabled for this token.
 - Verified on-chain with an EIP-712 approve → open → settle flow using mock tUSD.
-- Explorer: [escrow](https://sepolia-explorer.giwa.io/address/0xc013F269b365E6C41C66E0f25Ad5d9F32C588638).
+- Explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x12De14eD27921819985f8703490EE4F555BCCDBe).
 
 ### Elysium Testnet (chain ID 99801)
 
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0xa458f8c1E315895f66Dd650047681cA5e66f4251` |
+| `CalyxEscrow` | `0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB` |
 | USDC (bridged, session token, allowlisted, memo disabled) | `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` |
 | Mock `tUSD` (legacy token, allowlisted with TIP-20 memo) | `0x4e9103FE69309AFdDc3b8dA7db05FBA1567112A2` |
-| `VerifierRegistry` | `0x165EA84875a3461Ceec5Caae1Fb38979cEDE6b01` |
+| `VerifierRegistry` | `0xcDfc656f21A011C296A5DeE89E30eE5269FA1674` |
 
 - HYPE is the native gas token (bridged from HyperEVM testnet 998).
 - Sessions use canonical bridged testnet USDC (6 decimals); legacy mock tUSD is also allowlisted.
 - Verified on-chain with an EIP-712 approve → open → settle flow using USDC.
-- Explorer: [escrow](https://elysium.kinetiq.xyz/testnet-explorer/address/0xa458f8c1E315895f66Dd650047681cA5e66f4251).
+- Explorer: [escrow](https://elysium.kinetiq.xyz/testnet-explorer/address/0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB).
 
 ### Common configuration
 
@@ -72,6 +72,7 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 - Protocol fee: 150 bps (1.5%).
 - Each deploy script run registers the deployer as a verifier and activates it on the new `VerifierRegistry`. New verifiers in the audit-fixed registry start inactive until owner approval.
 - Each new `CalyxEscrow` starts with fresh session state; historical sessions remain on the previous contracts.
+- PR #22 changes: `cancelSession` now atomically refunds before claim or after a stale claim (7 days with no settlement), and payout legs measure the escrow's own balance delta so false-return tokens cannot double-credit `claimable`.
 - The web app uses these as verified defaults in `apps/web/src/lib/deployments.ts`. A matching `NEXT_PUBLIC_CALYX_*` variable still takes precedence, so update any dashboard env vars that point at the old addresses.
 
 ### Tempo deployment gas
@@ -145,14 +146,14 @@ Do not copy addresses from `contracts/broadcast/DeployCalyx.s.sol/4663`: that ar
 
 ## Contract behaviour
 
-- Only owner-allowlisted token contracts can be used to open sessions; adding a token is an explicit privileged operation.\n- State-changing entry points that call token contracts use a reentrancy lock.\n- A requester deposits the maximum budget when opening a session.
-- A session may be created with a zero worker address so it can be claimed by a worker later.
-- A worker must be assigned before settlement; a worker can claim an unassigned session once, and the requester cannot claim their own session.
-- The protocol fee rate is snapshotted when a session opens, so later owner fee changes do not alter an active session.
-- The requester signs a cumulative settlement voucher bound to the session, amount, escrow address, chain ID, and TIP-20 memo.\n- `VerifierRegistry` records verifier registrations and result events, but escrow settlement does not currently enforce registry attestations. Settlement is requester-authorized, not independently verifier-gated.
-- Settlement pays the worker net of the snapshotted protocol fee and returns the unused deposit to the requester.
-- Memo transfers are checked against recipient balance deltas before the standard-transfer fallback is attempted, preventing silent no-op memo calls or duplicate payouts.
-- Unsettled sessions can be refunded after expiry.
-- Voucher signatures reject invalid recovery IDs and high-`s` malleable signatures.
+- Only owner-allowlisted token contracts can open sessions; allowlisting explicitly sets each token's TIP-20 memo flag (`setSupportedToken(token, supported, memoSupport)`).
+- State-changing entry points use a reentrancy lock.
+- `openSession` verifies the exact deposit arrived (rejecting fee-on-transfer/short deliveries), snapshots the fee rate and fee recipient, and supports reusing a terminal sessionId with an incremented generation.
+- A worker must be assigned before settlement; a worker can `releaseClaim`, a requester can atomically cancel/refund before claim or after a stale claim (7 days with no settlement), and `resetStaleClaim` clears a stale claim separately.
+- Settlement uses EIP-712 cumulative vouchers bound to session, generation, worker, cumulative amount, final flag and memo hash, with EIP-1271 support for contract requesters. Only the new delta is paid; a final voucher or full budget closes the session and refunds the unused deposit.
+- Payout legs are measured by the escrow's own balance delta (`_attemptPay`), not the token return value; undelivered portions credit pull-payment `claimable` balances withdrawable with `withdrawClaimable` / `withdrawClaimableTo`.
+- Settlement is allowed until expiry + `SETTLEMENT_GRACE` (3 days); after that `refundExpiredSession` returns the unclaimed remainder.
+- `VerifierRegistry` records self-reported verifier events; new verifiers start inactive until owner approval, re-registering preserves status/counters/registeredAt, and settlement does not enforce verifier attestations.
+- Ownership is two-step (`transferOwnership` / `acceptOwnership`) on both contracts.
 
-The owner controls token allowlisting, fee settings and fee recipient. For any production deployment, transfer ownership to a reviewed multisig rather than a single hot wallet. This is testnet software, not an audited production escrow. The allowlist and reentrancy changes are defense-in-depth, not a substitute for independent audit, fuzzing and invariant testing.
+For any production deployment, transfer ownership to a reviewed multisig rather than a single hot wallet. This is testnet software, not an audited production escrow.

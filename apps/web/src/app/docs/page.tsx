@@ -171,13 +171,13 @@ export default function DocsPage() {
                 <article className="dc-step">
                   <span className="dc-step-num">02 / Claim</span>
                   <h3>Assign a worker</h3>
-                  <p>Any wallet can call <code>claimSession</code> before expiry on an unassigned open session, unless it is the requester. A worker can <code>releaseClaim</code>; a requester can cancel before claim or reset a stale claim after 7 days with no settlement.</p>
+                  <p>Any wallet can call <code>claimSession</code> before expiry on an unassigned open session, unless it is the requester. A worker can <code>releaseClaim</code>; a requester can atomically cancel and refund before claim or once a claim is stale (7 days with no settlement), or reset a stale claim separately.</p>
                   <span className="dc-step-tag">worker</span>
                 </article>
                 <article className="dc-step">
                   <span className="dc-step-num">03 / Settle</span>
                   <h3>Release the budget</h3>
-                  <p>The requester signs an EIP-712 cumulative voucher bound to the session generation and worker, then calls <code>settleSession</code>. Only the delta above what was already claimed is paid. A final voucher (or the full budget) closes the session, pays the worker net of the 1.5% fee, and refunds the unused deposit. Failed payout legs fall back to pull-payment <code>claimable</code> balances.</p>
+                  <p>The requester signs an EIP-712 cumulative voucher bound to the session generation and worker, then calls <code>settleSession</code>. Only the delta above what was already claimed is paid. A final voucher (or the full budget) closes the session, pays the worker net of the 1.5% fee, and refunds the unused deposit. Payout delivery is measured by the escrow&apos;s balance delta; any undelivered portion falls back to pull-payment <code>claimable</code> balances.</p>
                   <span className="dc-step-tag">requester</span>
                 </article>
                 <article className="dc-step">
@@ -257,7 +257,7 @@ voucherHash = keccak256(abi.encodePacked(
                     <tr>
                       <td><code>cancelSession</code></td>
                       <td><strong>Requester</strong></td>
-                      <td>Before any worker claims, closes the session and refunds the budget.</td>
+                      <td>Before any worker claims, or once a claim is stale with no settlement after 7 days, atomically closes the session and refunds the budget.</td>
                     </tr>
                     <tr>
                       <td><code>releaseClaim</code></td>
@@ -277,7 +277,7 @@ voucherHash = keccak256(abi.encodePacked(
                     <tr>
                       <td><code>withdrawClaimable</code></td>
                       <td><strong>Credited account</strong></td>
-                      <td>Withdraws a pull-payment balance credited when a payout failed; <code>withdrawClaimableTo</code> sends to an alternate address.</td>
+                      <td>Withdraws a pull-payment balance credited when a payout leg under-delivered; partial delivery keeps the remainder claimable. <code>withdrawClaimableTo</code> sends to an alternate address.</td>
                     </tr>
                     <tr>
                       <td><code>getVoucherHash</code></td>
@@ -310,7 +310,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x5F0F85041e2822583A12285570e84B698Fd13509" /></dd>
+                      <dd><CopyInline value="0xB1d9bC127b0c58fabFaA43525030586de953441b" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -318,7 +318,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x606a905BDce497cFa7500BA79b505032Fe9956Fb" /></dd>
+                      <dd><CopyInline value="0x1eE90d3c9C1E79C36F1cFDA95072F53adecAb730" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -343,7 +343,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x25D210AC73F25D23238e7eb41970d60A8BFf5fa5" /></dd>
+                      <dd><CopyInline value="0x74a8125F35eA852F4946D5156F91bC5a4026113D" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -355,7 +355,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x3A4Dd0AC64ae7F7fF1139C86Cb6E861cFcA06cbC" /></dd>
+                      <dd><CopyInline value="0xB1d9bC127b0c58fabFaA43525030586de953441b" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -380,7 +380,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0xc013F269b365E6C41C66E0f25Ad5d9F32C588638" /></dd>
+                      <dd><CopyInline value="0x12De14eD27921819985f8703490EE4F555BCCDBe" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -388,7 +388,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0" /></dd>
+                      <dd><CopyInline value="0x3A133a13364C3c871CB3046468E919120F734778" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -413,7 +413,7 @@ voucherHash = keccak256(abi.encodePacked(
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0xa458f8c1E315895f66Dd650047681cA5e66f4251" /></dd>
+                      <dd><CopyInline value="0xE9eb20a94035f13fAEa3B4f4C38aE46748c445BB" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -425,7 +425,7 @@ voucherHash = keccak256(abi.encodePacked(
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x165EA84875a3461Ceec5Caae1Fb38979cEDE6b01" /></dd>
+                      <dd><CopyInline value="0xcDfc656f21A011C296A5DeE89E30eE5269FA1674" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
