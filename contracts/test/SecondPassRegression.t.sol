@@ -127,7 +127,9 @@ contract SecondPassRegressionTest is Test {
         escrow.cancelSession("plain");
 
         open("settling", worker, 1000, 365 days);
-        escrow.settleSession("settling", 100, false, voucher("settling", worker, 100, false), "");
+        bytes memory partialVoucher = voucher("settling", worker, 100, false);
+        vm.prank(worker);
+        escrow.settleSession("settling", 100, false, partialVoucher, "");
         vm.warp(block.timestamp + 30 days);
         vm.prank(requester);
         vm.expectRevert("Already settling");

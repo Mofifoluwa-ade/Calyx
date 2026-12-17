@@ -82,6 +82,14 @@ export async function executeE2E(
   if (workerAddress.toLowerCase() === requester.address.toLowerCase()) {
     throw new Error('Requester and worker must be different addresses.');
   }
+  // The escrow only lets the worker submit a voucher below the full budget
+  // (third-pass audit, Medium 1). Without a worker key, only a full-budget
+  // release from the requester can settle.
+  if (!worker && options.cumulativeAmount !== options.maxDeposit) {
+    throw new Error(
+      'A partial settlement must be submitted by the worker: set CALYX_WORKER_PRIVATE_KEY, or set CALYX_TEST_CUMULATIVE equal to CALYX_TEST_BUDGET.',
+    );
+  }
 
   // Build clients through viem with the transport-backed EIP-1193 provider.
   const pub = createPublicClient({ chain, transport: custom(provider) });
@@ -167,12 +175,14 @@ export async function executeE2E(
     },
   });
 
-  const settleHash = await wallet(requester).writeContract({
+  // The worker cashes the voucher; the requester may only submit a full-budget one.
+  const settler = worker ?? requester;
+  const settleHash = await wallet(settler).writeContract({
     address: options.escrow,
     abi: calyxEscrowAbi,
     functionName: 'settleSession',
     args: [sessionId, options.cumulativeAmount, true, signature, voucherMemo],
-    account: requester,
+    account: settler,
     chain,
   });
   const receipt = await pub.waitForTransactionReceipt({ hash: settleHash });

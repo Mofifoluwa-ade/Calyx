@@ -112,7 +112,9 @@ contract AuditRegressionTest is Test {
     // H2: early voucher settles only its delta; larger later voucher still works
     function test_H2_PartialSettlement() public {
         open("s1", worker, 1000, 7 days);
-        escrow.settleSession("s1", 10, false, voucher("s1", worker, 10, false), "");
+        bytes memory partialVoucher = voucher("s1", worker, 10, false);
+        vm.prank(worker);
+        escrow.settleSession("s1", 10, false, partialVoucher, "");
         assertEq(token.balanceOf(requester), 1_000_000 - 1000); // no refund yet
         escrow.settleSession("s1", 1000, true, voucher("s1", worker, 1000, true), "");
         assertEq(token.balanceOf(worker), 985);
@@ -121,9 +123,12 @@ contract AuditRegressionTest is Test {
     }
     function test_H2_ReplaySmallerVoucherReverts() public {
         open("s1b", worker, 1000, 7 days);
-        escrow.settleSession("s1b", 500, false, voucher("s1b", worker, 500, false), "");
+        bytes memory partialVoucher = voucher("s1b", worker, 500, false);
+        vm.prank(worker);
+        escrow.settleSession("s1b", 500, false, partialVoucher, "");
         bytes memory replay = voucher("s1b", worker, 500, false);
         vm.expectRevert("Nothing new to settle");
+        vm.prank(worker);
         escrow.settleSession("s1b", 500, false, replay, "");
     }
 
@@ -172,7 +177,9 @@ contract AuditRegressionTest is Test {
     }
     function test_M1_RefundAfterGracePaysRemainder() public {
         open("s4b", worker, 1000, 60);
-        escrow.settleSession("s4b", 400, false, voucher("s4b", worker, 400, false), "");
+        bytes memory partialVoucher = voucher("s4b", worker, 400, false);
+        vm.prank(worker);
+        escrow.settleSession("s4b", 400, false, partialVoucher, "");
         vm.warp(block.timestamp + 61 + escrow.SETTLEMENT_GRACE());
         escrow.refundExpiredSession("s4b");
         assertEq(token.balanceOf(requester), 1_000_000 - 400);
@@ -217,6 +224,7 @@ contract AuditRegressionTest is Test {
         escrow.refundExpiredSession("reuse");
         open("reuse", worker, 1000, 7 days);
         vm.expectRevert("Invalid voucher signature");
+        vm.prank(worker);
         escrow.settleSession("reuse", 100, true, oldVoucher, "");
         escrow.settleSession("reuse", 1000, true, voucher("reuse", worker, 1000, true), "");
         assertEq(token.balanceOf(worker), 985);
