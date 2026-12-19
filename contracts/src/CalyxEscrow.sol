@@ -284,7 +284,7 @@ contract CalyxEscrow {
         bytes memory signature,
         bytes memory tip20Memo
     ) external nonReentrant {
-        _settle(sessionId, msg.sender, totalCumulativeAmount, isFinal, signature, tip20Memo);
+        _settle(sessionId, msg.sender, totalCumulativeAmount, isFinal, signature, tip20Memo, false);
     }
 
     /**
@@ -321,7 +321,10 @@ contract CalyxEscrow {
             )
         );
         _useWorkerAuthorization(worker, structHash, nonce, deadline, workerSignature);
-        _settle(sessionId, worker, totalCumulativeAmount, isFinal, voucherSignature, tip20Memo);
+        // The worker's share is credited, not pushed: a relayed worker address
+        // holds no gas, so tokens sent to it would be stuck. The worker moves
+        // the credit with withdrawClaimableBySig to an address of its choice.
+        _settle(sessionId, worker, totalCumulativeAmount, isFinal, voucherSignature, tip20Memo, true);
     }
 
     function _settle(
@@ -330,7 +333,8 @@ contract CalyxEscrow {
         uint256 totalCumulativeAmount,
         bool isFinal,
         bytes memory signature,
-        bytes memory tip20Memo
+        bytes memory tip20Memo,
+        bool creditWorker
     ) internal {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
@@ -370,7 +374,14 @@ contract CalyxEscrow {
         session.claimedAmount = totalCumulativeAmount;
         if (closes) session.state = SessionState.SETTLED;
 
-        _pay(session.token, session.worker, netWorkerAmount, tip20Memo);
+        if (creditWorker) {
+            if (netWorkerAmount > 0) {
+                claimable[session.token][session.worker] += netWorkerAmount;
+                emit ClaimableCredited(session.token, session.worker, netWorkerAmount);
+            }
+        } else {
+            _pay(session.token, session.worker, netWorkerAmount, tip20Memo);
+        }
         if (feeAmount > 0) _pay(session.token, session.feeRecipient, feeAmount, tip20Memo);
         if (refundAmount > 0) _pay(session.token, session.requester, refundAmount, "REFUND");
 

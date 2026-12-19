@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+import { createServer } from 'node:http';
+import { encodeKeyConfigList, gatewayKeyPairFromPrivate, generateGatewayKeyPair } from '@calyx/shield-sdk';
+import { chainsFromEnv, hexFromEnv } from './config.js';
+import { createGatewayHandler } from './gateway.js';
+import { createRelayHandler } from './relay.js';
+import { Relayer } from './relayer.js';
+
+const hex = (bytes: Uint8Array) => `0x${Buffer.from(bytes).toString('hex')}`;
+const port = (fallback: number) => Number(process.env.PORT ?? fallback);
+
+async function main() {
+  const command = process.argv[2];
+  switch (command) {
+    case 'keygen': {
+      const keys = await generateGatewayKeyPair(Number(process.env.CALYX_OHTTP_KEY_ID ?? 1));
+      console.log(JSON.stringify({
+        CALYX_OHTTP_PRIVATE_KEY: hex(keys.privateKey),
+        keyId: keys.keyId,
+        publicKey: hex(keys.publicKey),
+        keyConfigList: hex(encodeKeyConfigList([keys])),
+      }, null, 2));
+      console.error('Keep CALYX_OHTTP_PRIVATE_KEY secret. Give clients the keyConfigList (or let them GET /ohttp-keys).');
+      return;
+    }
+    case 'gateway': {
+      const privateKey = hexFromEnv('CALYX_OHTTP_PRIVATE_KEY', 32);
+      if (!privateKey) throw new Error('Set CALYX_OHTTP_PRIVATE_KEY (run `keygen`).');
+      const keys = await gatewayKeyPairFromPrivate(Buffer.from(privateKey.slice(2), 'hex'), Number(process.env.CALYX_OHTTP_KEY_ID ?? 1));
+      const { rpc, relay } = chainsFromEnv();
+      const relayerKey = hexFromEnv('CALYX_RELAYER_PRIVATE_KEY', 32);
+      const relayer = relayerKey && relay.length
+        ? new Relayer({
+            privateKey: relayerKey,
+            chains: relay,
+            maxDelayMs: Number(process.env.CALYX_RELAYER_MAX_DELAY_MS ?? 15_000),
+          })
+        : undefined;
+      const relayToken = process.env.CALYX_RELAY_TOKEN;
+      if (!relayToken) console.error('warning: CALYX_RELAY_TOKEN is unset, so the gateway accepts requests from anyone, not only your relay.');
+      const handler = createGatewayHandler({ keys, rpc, relayer, relayToken });
+      createServer(handler).listen(port(8788), () => {
+        console.error(`gateway listening on :${port(8788)} chains=${Object.keys(rpc).join(',')} relayer=${relayer ? relayer.account.address : 'off'}`);
+      });
+      return;
+    }
+    case 'relay': {
+      const gatewayUrl = process.env.CALYX_GATEWAY_URL;
+      if (!gatewayUrl) throw new Error('Set CALYX_GATEWAY_URL, e.g. https://gateway.example/gateway');
+      const handler = createRelayHandler({
+        gatewayUrl,
+        gatewayKeysUrl: process.env.CALYX_GATEWAY_KEYS_URL ?? new URL('/ohttp-keys', gatewayUrl).toString(),
+        relayToken: process.env.CALYX_RELAY_TOKEN,
+        trustForwardedFor: process.env.CALYX_TRUST_FORWARDED_FOR === '1',
+      });
+      createServer(handler).listen(port(8787), () => console.error(`relay listening on :${port(8787)} -> ${new URL(gatewayUrl).host}`));
+      return;
+    }
+    default:
+      console.error('usage: calyx-shield-relay <keygen|gateway|relay>');
+      process.exitCode = 2;
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});

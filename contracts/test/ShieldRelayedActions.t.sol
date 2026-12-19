@@ -197,7 +197,9 @@ contract ShieldRelayedActionsTest is Test {
         bytes memory auth = settleAuth(WORKER_KEY, 40e6, false, "", 2, deadline);
         vm.prank(relayer);
         escrow.settleSessionBySig(SID, 40e6, false, v, "", 2, deadline, auth);
-        assertEq(token.balanceOf(worker), 40e6 - 0.6e6);
+        // Credited, not pushed: the relayed worker address holds no gas.
+        assertEq(token.balanceOf(worker), 0);
+        assertEq(escrow.claimable(address(token), worker), 40e6 - 0.6e6);
         assertEq(token.balanceOf(relayer), 0);
     }
 
@@ -272,7 +274,6 @@ contract ShieldRelayedActionsTest is Test {
 
     function test_WithdrawClaimableBySigSendsToChosenAddress() public {
         relayedClaim();
-        token.setBlocked(worker, true);
         bytes memory v = voucher(50e6, false, "");
         uint256 deadline = block.timestamp + 600;
         escrow.settleSessionBySig(SID, 50e6, false, v, "", 2, deadline, settleAuth(WORKER_KEY, 50e6, false, "", 2, deadline));

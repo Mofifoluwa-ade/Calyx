@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import test from 'node:test';
+import { createOhttpFetch, decodeKeyConfigList, generateGatewayKeyPair } from '@calyx/shield-sdk';
+import { checkRpcCall, createGatewayHandler, createRelayHandler, WindowLimiter } from '../dist/index.js';
+
+async function listen(handler) {
+  const server = createServer(handler);
+  const sockets = new Set();
+  server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () => { for (const s of sockets) s.destroy(); server.close(); },
+  };
+}
+
+async function stack({ relayToken = 'tok', rpcHandler } = {}) {
+  const keys = await generateGatewayKeyPair(1);
+  const upstreamSeen = [];
+  const rpc = await listen(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    upstreamSeen.push({ headers: req.headers, body: JSON.parse(body) });
+    const reply = rpcHandler ? rpcHandler(JSON.parse(body)) : { jsonrpc: '2.0', id: 1, result: '0xb626' };
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(reply));
+  });
+  const gatewaySeen = [];
+  const gatewayHandler = createGatewayHandler({ keys, rpc: { 46630: rpc.url }, relayToken });
+  const gateway = await listen((req, res) => {
+    gatewaySeen.push({ headers: { ...req.headers }, remote: req.socket.remoteAddress });
+    return gatewayHandler(req, res);
+  });
+  const relay = await listen(createRelayHandler({
+    gatewayUrl: `${gateway.url}/gateway`,
+    gatewayKeysUrl: `${gateway.url}/ohttp-keys`,
+    relayToken,
+  }));
+  return {
+    keys, rpc, gateway, relay, upstreamSeen, gatewaySeen,
+    close: () => { rpc.close(); gateway.close(); relay.close(); },
+  };
+}
+
+test('a JSON-RPC call goes client -> relay -> gateway -> RPC and back', async () => {
+  const s = await stack();
+  try {
+    const keyConfig = decodeKeyConfigList(new Uint8Array(await (await fetch(`${s.relay.url}/ohttp-keys`)).arrayBuffer()));
+    const ofetch = createOhttpFetch({ relayUrl: `${s.relay.url}/ohttp`, keyConfig, gatewayOrigin: 'https://gateway.calyx.invalid' });
+    const res = await ofetch('https://gateway.calyx.invalid/rpc/46630', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: 'id=me', 'accept-language': 'yo-NG' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).result, '0xb626');
+    // The gateway saw only the relay's fixed headers, never the client's.
+    const seen = s.gatewaySeen.find((r) => r.headers['content-type'] === 'message/ohttp-req');
+    assert.equal(seen.headers['user-agent'], 'calyx-shield-relay');
+    assert.equal(seen.headers['accept-language'], '*');
+    assert.equal(seen.headers.cookie, undefined);
+    assert.equal(seen.headers['x-forwarded-for'], undefined);
+    // The upstream RPC got the call with no cookie and no client identity.
+    assert.equal(s.upstreamSeen[0].headers.cookie, undefined);
+    assert.equal(s.upstreamSeen[0].body.method, 'eth_chainId');
+  } finally {
+    s.close();
+  }
+});
+
+test('the gateway refuses requests that skip the relay', async () => {
+  const s = await stack();
+  try {
+    const res = await fetch(`${s.gateway.url}/gateway`, { method: 'POST', headers: { 'content-type': 'message/ohttp-req' }, body: new Uint8Array(64) });
+    assert.equal(res.status, 403);
+  } finally {
+    s.close();
+  }
+});
+
+test('the relay forwards only ciphertext and rejects other content types', async () => {
+  const s = await stack();
+  try {
+    const plain = await fetch(`${s.relay.url}/ohttp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(plain.status, 415);
+    const garbage = await fetch(`${s.relay.url}/ohttp`, { method: 'POST', headers: { 'content-type': 'message/ohttp-req' }, body: new Uint8Array(80) });
+    assert.equal(garbage.status, 422); // key id 0 is unknown to the gateway
+    assert.equal(await garbage.text(), 'Gateway error.');
+  } finally {
+    s.close();
+  }
+});
+
+test('disallowed RPC methods never reach the upstream', async () => {
+  const s = await stack();
+  try {
+    const keyConfig = s.keys;
+    const ofetch = createOhttpFetch({ relayUrl: `${s.relay.url}/ohttp`, keyConfig, gatewayOrigin: 'https://gateway.calyx.invalid' });
+    for (const method of ['eth_sign', 'eth_accounts', 'debug_traceTransaction', 'eth_newFilter', 'personal_unlockAccount']) {
+      const res = await ofetch('https://gateway.calyx.invalid/rpc/46630', {
+        method: 'POST',
+        body: JSON.stringify({ jsonrpc: '2.0', id: 7, method, params: [] }),
+      });
+      const body = await res.json();
+      assert.equal(body.error.code, -32601, method);
+      assert.equal(body.id, 7);
+    }
+    const unknownChain = await ofetch('https://gateway.calyx.invalid/rpc/1', { method: 'POST', body: '{}' });
+    assert.equal(unknownChain.status, 404);
+    const otherPath = await ofetch('https://gateway.calyx.invalid/anything-else');
+    assert.equal(otherPath.status, 404);
+    assert.equal(s.upstreamSeen.length, 0);
+  } finally {
+    s.close();
+  }
+});
+
+test('eth_getLogs needs a bounded block range', () => {
+  assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{}] }), /numeric/);
+  assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0x0', toBlock: '0x100000' }] }), /too large/);
+  assert.equal(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0x10', toBlock: '0x20' }] }), null);
+  assert.equal(checkRpcCall({ method: 'eth_getLogs', params: [{ blockHash: '0xabc' }] }), null);
+});
+
+test('window limiter forgets keys each window', () => {
+  let now = 0;
+  const limiter = new WindowLimiter(2, 1000, () => now);
+  assert.ok(limiter.take('a'));
+  assert.ok(limiter.take('a'));
+  assert.ok(!limiter.take('a'));
+  assert.ok(limiter.take('b'));
+  now = 1000;
+  assert.ok(limiter.take('a'));
+});
