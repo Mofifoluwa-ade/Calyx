@@ -1,0 +1,24 @@
+{
+  "name": "@calyx/shield-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calyx Shield client SDK: signature-derived keys, ERC-5564 stealth addresses, per-session worker keys, relayed escrow authorizations and note helpers",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@noble/ciphers": "^1.3.0",
+    "@noble/curves": "^1.9.1",
+    "@noble/hashes": "^1.8.0",
+    "circomlibjs": "0.1.7",
+    "viem": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.4.0"
+  }
+}
