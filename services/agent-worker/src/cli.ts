@@ -56,6 +56,7 @@ Options:
               mechanism: output.guard.mechanism,
               setupHosts: output.guard.setupHosts,
               bypass: output.guard.bypass,
+              enforced: output.guard.enforced,
             }
           : null,
       }),
@@ -77,6 +78,7 @@ Options:
               mechanism: output.guard.mechanism,
               setupHosts: output.guard.setupHosts,
               bypass: output.guard.bypass,
+              enforced: output.guard.enforced,
             }
           : null,
       }),
