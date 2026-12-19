@@ -1,0 +1,136 @@
+# Calyx Shield — Phase 0 and Phase 1
+
+Status of the in-house privacy work for **Giwa Sepolia (91342)** and **Robinhood Chain Testnet (46630)**. The plan is in [SHIELD_PLAN.md](SHIELD_PLAN.md); this file covers what was built, how to run it, what was measured, and what is still public.
+
+BNB Smart Chain Testnet keeps Nym Private Agent Mode ([README.md](README.md)). Shield does not use Nym.
+
+## What a worker gets after Phase 1
+
+| Question an observer asks | Before | After Phase 1 |
+| --- | --- | --- |
+| Which IP is working on Calyx sessions? | RPC provider and Calyx API see it | The relay sees the IP but only ciphertext; the gateway and RPC see the relay's IP |
+| Which sessions did this worker take? | One worker address across all sessions | A fresh address per session, derived locally; nothing onchain links them |
+| Where did the worker's gas come from? | The worker's funded wallet | Nowhere: the session address never holds gas; a relayer pays |
+| Which wallet belongs to this worker? | The claiming address | The wallet key only signs one message locally and never touches the chain |
+
+**Still public after Phase 1:** the requester's address, budgets and payout amounts, timing, and the link from a session address to the payout address it withdraws to. Withdraw to a fresh address you do not reuse. Phase 2 (the shielded pool) removes that last link.
+
+## Components
+
+### Contracts (`contracts/`)
+
+- `CalyxEscrow` gains signature-authorized worker actions: `claimSessionBySig`, `settleSessionBySig`, `releaseClaimBySig`, `withdrawClaimableBySig`. Each takes an EIP-712 authorization from the worker (EOA or ERC-1271), with an unordered random nonce and a deadline, so anyone can submit it and the worker needs no gas.
+  - The authorization binds the exact action: the voucher amount, final flag and memo for a settle; the recipient for a withdraw. A relayer cannot swap in a different voucher or redirect funds.
+  - A relayed settle **credits** the worker's share to `claimable` instead of pushing tokens. Tokens pushed to a gasless address would be stuck there. The worker moves the credit with `withdrawClaimableBySig` to an address of its choice.
+  - The domain separator is recomputed if the chain id changes, so authorizations cannot be replayed on a fork.
+  - Direct (non-relayed) paths are unchanged. 64 forge tests pass, including 18 for the relayed actions.
+- `contracts/src/privacy/ERC5564Announcer.sol` and `ERC6538Registry.sol`: spec-matching reference contracts, for chains without the canonical deployments (see measurements).
+- `contracts/src/privacy/verifiers/SpendVerifier.sol`: generated Groth16 verifier for the first circuit. **Development setup only** (see below).
+
+### Circuits (`packages/shield-circuits/`)
+
+- `circuits/spend.circom`: `Spend(24)`, which proves ownership of a note in a depth-24 Poseidon Merkle tree and outputs its nullifier. Public inputs are `[root, nullifierHash, token, amount, extDataHash]`; 14,490 constraints. It is the building block for Phase 2's pool.
+- `npm run build` compiles it, runs a **development** Powers of Tau and zkey setup, and exports the Solidity verifier and a proof fixture. A single party ran this setup, so it is not trustworthy. Before any real use, replace it with a ceremony on top of a public Powers of Tau, with a published transcript.
+- `scripts/chain-smoke.mjs <rpc-url> <SpendVerifier.json>`: read-only chain check (below). Pass the artifact from `forge build`, e.g. `contracts/out/SpendVerifier.sol/SpendVerifier.json`.
+
+### SDK (`packages/shield-sdk/`)
+
+- `keys`: Railgun-style keys from one fixed EIP-712 signature (`SHIELD_KEY_TYPED_DATA`): spending, note-viewing, stealth spending/viewing and a session seed. `checkDeterministicSigner` rejects wallets whose signatures are not deterministic.
+- `sessionKeys`: `sessionWorkerAccount({ sessionSeed, chainId, escrow, sessionId })`, the deterministic fresh worker address per session.
+- `stealth`: ERC-5564 scheme 1 stealth addresses and meta-addresses, for pre-assigned sessions.
+- `relay`: signers for the four escrow authorizations (`signClaim`, `signSettle`, `signRelease`, `signWithdraw`) and their JSON wire format.
+- `notes`: Poseidon note commitments, nullifiers, an incremental tree mirror and note encryption to a viewing key (for Phase 2).
+- `bhttp` / `ohttp`: Binary HTTP (RFC 9292) and Oblivious HTTP (RFC 9458) with X25519 / HKDF-SHA256 / AES-128-GCM, plus `createOhttpFetch`.
+  - Checked against the independent `ohttp-js` implementation in both directions.
+  - The client fetches only the gateway origin and forwards only `content-type` and `accept`.
+
+### Network service (`services/shield-relay/`)
+
+Three roles. **Run the relay under a different operator from the gateway.** The split only protects users if the two do not share logs.
+
+| Role | Sees | Does |
+| --- | --- | --- |
+| Relay (`relay`) | Client IP, ciphertext size and timing | Forwards the body to one gateway with fixed headers; in-memory rate limit; no logs |
+| Gateway (`gateway`) | Request content, the relay's IP | Decrypts; reaches only `/rpc/<chainId>` (JSON-RPC method allowlist, bounded `eth_getLogs`) and the relayer; rejects requests without the relay token |
+| Relayer (inside the gateway) | The signed action | Accepts only the four `*BySig` calls to the configured escrow on 46630/91342; checks the deadline; refuses replays; simulates before sending and again after a random delay; pays gas |
+
+```sh
+npm run build --workspace @calyx/shield-relay
+node services/shield-relay/dist/cli.js keygen        # prints CALYX_OHTTP_PRIVATE_KEY and the keyConfigList
+
+# Gateway operator
+CALYX_OHTTP_PRIVATE_KEY=0x... CALYX_RELAY_TOKEN=... \
+CALYX_RELAYER_PRIVATE_KEY=0x... \
+CALYX_ROBINHOOD_ESCROW=0x... CALYX_GIWA_ESCROW=0x... \
+PORT=8788 node services/shield-relay/dist/cli.js gateway
+
+# Relay operator (a different party)
+CALYX_GATEWAY_URL=https://gateway.example/gateway CALYX_RELAY_TOKEN=... \
+PORT=8787 node services/shield-relay/dist/cli.js relay
+```
+
+Optional: `CALYX_SHIELD_CHAINS` (default `46630,91342`), `CALYX_ROBINHOOD_RPC_URL` / `CALYX_GIWA_RPC_URL`, `CALYX_RELAYER_MAX_DELAY_MS` (default 15000), and `CALYX_TRUST_FORWARDED_FOR=1` on the relay when it sits behind a proxy you trust. The relayer key needs testnet ETH on each chain and nothing else.
+
+### Agent worker (`services/agent-worker/`)
+
+```sh
+export CALYX_SHIELD_CHAIN_ID=46630                       # or 91342
+export CALYX_SHIELD_RELAY_URL=https://relay.example/ohttp
+export CALYX_SHIELD_GATEWAY_KEY_CONFIG=0x...             # keyConfigList from keygen; pinned, never fetched via the relay
+export CALYX_ROBINHOOD_ESCROW=0x...                      # CALYX_GIWA_ESCROW for 91342
+export CALYX_WORKER_PRIVATE_KEY=0x...                    # signs one message locally; needs no funds
+
+node services/agent-worker/dist/cli.js shield-claim [--session 0x...]
+node services/agent-worker/dist/cli.js shield-settle --session 0x... --amount 40000000 --voucher 0x... [--final]
+node services/agent-worker/dist/cli.js shield-withdraw --session 0x... --token 0x... --to 0xFRESH...
+```
+
+- Every request, RPC reads included, is OHTTP through the relay. The routing guard runs in enforcing mode with the relay host as the **only** allowed destination: any other socket is blocked and fails the run. Use a hostname for the relay in production. The guard blocks hostnames before the TCP SYN, but IP literals only after the connect attempt.
+- The gateway key config must be pinned out of band. If the client fetched it through the relay, the relay could hand out its own key and read everything.
+- `shield-claim` checks that the relayer serves the escrow you configured before it signs anything.
+
+## Measurements
+
+Read-only checks with `packages/shield-circuits/scripts/chain-smoke.mjs`: `eth_call` / `eth_estimateGas` / `eth_getCode` only. The verifier runs through an `eth_call` state override, so nothing was deployed.
+
+| Check | Robinhood Chain Testnet (46630) | Giwa Sepolia (91342) |
+| --- | --- | --- |
+| BN254 `ecAdd` (0x06) | ok, 22,735 gas (tx total) | ok, 22,735 gas |
+| BN254 `ecMul` (0x07) | ok, 27,765 gas | ok, 27,765 gas |
+| BN254 pairing (0x08) | ok | ok |
+| `SpendVerifier` on the fixture proof | valid accepted, tampered rejected | valid accepted, tampered rejected |
+| Groth16 verify, tx total | 244,792 gas (~223.8k execution; local forge: 221,586) | 244,792 gas |
+| Canonical ERC-5564 announcer `0x55649E01…D45564` | deployed | **not deployed** |
+| Canonical ERC-6538 registry `0x6538E6bf…5d6538` | deployed | **not deployed** |
+
+Plan for Giwa: deploy `contracts/src/privacy/ERC5564Announcer.sol` and `ERC6538Registry.sol`. They will not land at the canonical addresses, because those addresses come from the reference bytecode, so the app and SDK need the Giwa addresses as configuration.
+
+To rerun from Node behind an HTTPS proxy, set `NODE_USE_ENV_PROXY=1`.
+
+## Tests
+
+| Suite | Result |
+| --- | --- |
+| `forge test` (contracts) | 64 passed |
+| `@calyx/shield-circuits` | 6 passed (witness, proof, tampering, range check) |
+| `@calyx/shield-sdk` | 15 passed (keys, stealth, notes, BHTTP known-answer, OHTTP round trip and tampering) |
+| `@calyx/shield-relay` | 7 passed, including an anvil end-to-end: claim → settle → withdraw through relay → gateway → relayer |
+| `@calyx/agent-worker` | 17 passed. The shield CLI runs as a child process against anvil; the session address and the wallet each end with 0 ETH and 0 transactions sent |
+
+The anvil tests need Foundry on `PATH` or in `~/.foundry/bin`; without it they are skipped. Set `CALYX_SOLC` to a local solc binary to build offline.
+
+## Deployment steps (owner)
+
+1. **Redeploy `CalyxEscrow` on Robinhood and Giwa.** The relayed actions are new code; the current deployments do not have them. Update `NEXT_PUBLIC_CALYX_RHC_TESTNET_ESCROW` / `NEXT_PUBLIC_CALYX_GIWA_TESTNET_ESCROW` (or the deployment records) to the new addresses, then re-list tokens with `setSupportedToken`.
+2. Deploy the ERC-5564 announcer and ERC-6538 registry on Giwa.
+3. Pick the two operators, run `keygen` on the gateway side, and publish the key config list somewhere the agent can pin it (the docs page and `llms.txt`).
+4. Fund the relayer key with a little testnet ETH on both chains.
+
+## Known limits
+
+- **One operator running both relay and gateway gets nothing from OHTTP.** The privacy comes from the split. Nym does not have this trust assumption; OHTTP trades it for latency and reliability.
+- **Timing and size.** The relay adds no padding or batching. The relayer's random delay (default up to 15s) breaks the link between request time and inclusion time, but it does not mix transactions.
+- **The relayer sees the signed action.** That is the same as the chain seeing it a few seconds later. It cannot alter or redirect the action.
+- **The browser app is not on OHTTP yet.** `createOhttpFetch` works in browsers (WebCrypto), but `/app` still uses the injected wallet's RPC. Wiring it in is Phase 2 work.
+- **The circuit setup is for development only.** Nothing holding value may depend on `SpendVerifier` until a real ceremony has run.
+- **Pre-assigned sessions:** the SDK has ERC-5564 stealth addresses, but the New Session flow does not yet let a requester pick a worker's meta-address. Phase 1 covers open-market sessions, where the worker claims with a per-session address.

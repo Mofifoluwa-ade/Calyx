@@ -1,5 +1,7 @@
 # Calyx Shield: in-house privacy for Giwa Sepolia and Robinhood Chain Testnet
 
+> Phases 0 and 1 are built: see [SHIELD_PHASE_0_1.md](SHIELD_PHASE_0_1.md) for what shipped, how to run it and what was measured.
+
 Status: **plan, not built**. Targets Giwa Sepolia (91342, OP Stack) and Robinhood Chain Testnet (46630, Arbitrum Orbit / Nitro). Does not use Nym.
 
 ## 1. What we are protecting, and from whom
@@ -100,7 +102,7 @@ The pool keeps an incremental Poseidon Merkle tree (depth 24) and the last 64 ro
 ## 4. Phases
 
 ### Phase 0 — Foundations (1–2 weeks)
-- `circuits/`: circom toolchain, Poseidon, Merkle, EdDSA gadgets, circuit unit tests.
+- `packages/shield-circuits/`: circom toolchain, Poseidon, Merkle, EdDSA gadgets, circuit unit tests.
 - `packages/shield-sdk`: key derivation, note encryption, Merkle mirror, snarkjs proving in Node and in the browser (WASM in a Web Worker).
 - Precompile and gas smoke test of a dummy Groth16 verifier on Giwa and Robinhood.
 - Threat-model doc and an invariant list for the auditors.
@@ -108,8 +110,8 @@ The pool keeps an incremental Poseidon Merkle tree (depth 24) and the last 64 ro
 ### Phase 1 — Stealth payouts and the network layer (2–3 weeks)
 Ships real unlinkability for workers with no circuits.
 - Deploy the ERC-5564 announcer and the ERC-6538 registry on both chains (or reuse canonical deployments if present).
-- Escrow change: `claimSessionFor(sessionId, worker, deadline, sig)` (an EIP-712 claim signed by the stealth key), so the relayer pays gas and the fresh stealth address never needs ETH from a linked wallet.
-- Workers publish a meta-address and get a new stealth address per session. Payouts land there; the SDK sweeps them into the pool once Phase 2 exists.
+- Escrow change: EIP-712 worker authorizations (built as `claimSessionBySig`, `settleSessionBySig`, `releaseClaimBySig`, `withdrawClaimableBySig`), so the relayer pays gas and the fresh worker address never needs ETH from a linked wallet.
+- Workers get a new address per session: derived from their session seed for open-market claims, or an ERC-5564 stealth address for pre-assigned sessions. Payouts are credited there and withdrawn by signature; the SDK sweeps them into the pool once Phase 2 exists.
 - OHTTP relay, gateway and tx relayer services. The agent worker's `--mode private` gets a second backend: `ohttp` for Giwa/Robinhood, `nym` stays on BSC.
 - **Still public after Phase 1:** requester address, amounts, and the session ↔ stealth-address link (but not stealth address ↔ real worker).
 
@@ -136,11 +138,10 @@ Ships real unlinkability for workers with no circuits.
 
 | Path | New |
 | --- | --- |
-| `circuits/` | circom sources, tests, ceremony scripts, built zkeys (with git-lfs or a release download) |
+| `packages/shield-circuits/` | circom sources, tests, ceremony scripts, built zkeys (with git-lfs or a release download) |
 | `contracts/src/privacy/` | `CalyxShieldedPool.sol`, `CalyxPrivateEscrow.sol`, `PoseidonMerkle.sol`, `AssociationSetRegistry.sol`, generated `*Verifier.sol` |
 | `packages/shield-sdk/` | keys, notes, encryption, scanner, prover, relayer client |
-| `services/relayer/` | proof submission, gas, fee checks, batching |
-| `services/ohttp-gateway/`, `services/ohttp-relay/` | network layer |
+| `services/shield-relay/` | OHTTP relay, gateway and transaction relayer (proof submission, gas, fee checks and batching join it in Phase 2) |
 | `services/agent-worker/` | `ohttp` backend and shielded worker flow |
 | `apps/web/` | private session flow, shielded wallet, ASP admin tab, docs |
 
