@@ -1,10 +1,11 @@
-import type { TransportMode } from './flows.js';
+import { createOhttpFetch, type KeyConfig } from '@calyx/shield-sdk';
+import type { FlowRoute, TransportMode } from './flows.js';
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface HttpTransport {
   mode: TransportMode;
-  route: 'mixnet' | 'clearnet';
+  route: FlowRoute;
   fetch: FetchLike;
   close(): Promise<void>;
 }
@@ -61,6 +62,27 @@ export function createDirectTransport(): HttpTransport {
     mode: 'direct',
     route: 'clearnet',
     fetch: (input, init) => globalThis.fetch(input, init),
+    async close() {},
+  };
+}
+
+/**
+ * Calyx Shield transport (Giwa, Robinhood). Every request is an Oblivious
+ * HTTP request to our gateway, sent through a relay run by someone else:
+ * the relay sees this machine's IP but only ciphertext, the gateway sees the
+ * request but only the relay's IP. Only URLs under `gatewayOrigin` can be
+ * fetched; anything else throws, so there is no clearnet fallback.
+ */
+export function createShieldTransport(options: {
+  relayUrl: string;
+  keyConfig: KeyConfig;
+  gatewayOrigin: string;
+}): HttpTransport {
+  const fetch = createOhttpFetch(options);
+  return {
+    mode: 'shield',
+    route: 'ohttp',
+    fetch,
     async close() {},
   };
 }

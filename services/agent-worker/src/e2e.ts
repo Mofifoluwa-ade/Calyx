@@ -18,7 +18,7 @@ import {
   voucherMemo,
   voucherTypes,
 } from './constants.js';
-import { createFlowAudit, type FlowAudit, type TransportMode } from './flows.js';
+import { createFlowAudit, type FlowAudit, type FlowRoute, type TransportMode } from './flows.js';
 import {
   parseMode,
   parseOptionalAddress,
@@ -48,7 +48,7 @@ export interface E2EOptions {
 
 export interface E2EResult {
   chainId: number;
-  route: 'mixnet' | 'clearnet';
+  route: FlowRoute;
   requester: Address;
   worker: Address;
   sessionId: Hex;

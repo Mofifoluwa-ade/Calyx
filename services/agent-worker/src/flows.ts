@@ -1,5 +1,5 @@
-export type TransportMode = 'private' | 'direct';
-export type FlowRoute = 'mixnet' | 'clearnet';
+export type TransportMode = 'private' | 'direct' | 'shield';
+export type FlowRoute = 'mixnet' | 'clearnet' | 'ohttp';
 
 export interface FlowRecord {
   id: string;
