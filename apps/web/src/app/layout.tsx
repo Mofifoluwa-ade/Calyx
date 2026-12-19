@@ -3,6 +3,7 @@ import './globals.css';
 import './accessibility.css';
 import { SiteFrame } from '@/components/SiteFrame';
 import { ActivityTracker } from '@/components/ActivityTracker';
+import { Analytics } from '@vercel/analytics/next';
 
 const siteUrl = new URL('https://calyx-inky.vercel.app');
 const description =
@@ -73,6 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
         <SiteFrame>{children}</SiteFrame>
         <ActivityTracker />
+        <Analytics />
       </body>
     </html>
   );
