@@ -626,7 +626,7 @@ Live testnets. <em>One escrow model.</em>
               <h3>Private Agent Mode (Nym)</h3>
               <div className="dc-prose">
                 <p>
-                  The agent worker in <code>services/agent-worker</code> routes every BSC testnet RPC call and Calyx API request through the Nym mixnet by default using <code>@nymproject/mix-fetch</code>. It fails closed when the tunnel cannot start, and a <code>net.client.socket</code> bypass guard fails the run if an app-phase TCP connection goes around the tunnel.
+                  The agent worker in <code>services/agent-worker</code> routes every BSC testnet RPC call and Calyx API request through the Nym mixnet by default using <code>@nymproject/mix-fetch</code>. It fails closed when the tunnel cannot start, and a <code>net.client.socket</code> bypass guard blocks any app-phase TCP connection that would go around the tunnel and fails the run.
                 </p>
                 <p>
                   Private Agent Mode protects agent network metadata — operator IP and RPC/API destinations. It does not hide onchain addresses, amounts or settlements, and browser wallet extensions are outside the worker privacy boundary. Only the Nym topology fetch and entry gateway WebSocket stay on clearnet as tunnel bootstrap.
@@ -650,6 +650,22 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Giwa and legacy Robinhood/Elysium sessions) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
                 <li><strong>Nym privacy scope.</strong> Private Agent Mode hides agent network metadata (IP and RPC/API destinations), not onchain addresses, amounts or sessions. Browser wallet traffic stays outside the worker boundary.</li>
                 <li><strong>Not audited.</strong> This is testnet software. Treat it as a prototype, not production custody.</li>
+              </ul>
+
+              <h3 id="privacy">Privacy &amp; analytics</h3>
+              <div className="dc-prose">
+                <p>
+                  Calyx counts visits so the team can see whether the testnets are used. It is built to collect as little as possible:
+                </p>
+              </div>
+              <ul className="dc-list">
+                <li><strong>No tracking when you ask for none.</strong> Browsers that send Global Privacy Control or Do Not Track are not counted, and you can turn analytics off in <Link href="/app/settings" className="dc-link">Settings</Link>.</li>
+                <li><strong>No wallet addresses.</strong> Analytics only records that a wallet is connected, never which one. Session actions keep the public session id so the team can open it.</li>
+                <li><strong>A visitor id that changes every day.</strong> The random id in your browser is replaced each UTC day, so visits on different days cannot be linked.</li>
+                <li><strong>No fingerprinting data.</strong> No user agent, page title, referrer, query string or cookie is collected. Your IP address is only held in memory for a one-minute rate limit and is never written to analytics storage.</li>
+                <li><strong>Short retention.</strong> Presence and recent actions expire after 24 hours; daily counts are kept for 8 days.</li>
+                <li><strong>Vercel Web Analytics</strong> follows the same rules: it is cookieless, skips opted-out browsers and admin pages, and receives URLs without query strings.</li>
+                <li><strong>What analytics cannot hide.</strong> Your wallet talks to public testnet RPC providers directly, and everything you do on-chain is public. Browser wallet traffic is outside the Nym Private Agent Mode boundary.</li>
               </ul>
             </section>
 

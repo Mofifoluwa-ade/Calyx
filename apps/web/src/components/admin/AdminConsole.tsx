@@ -918,7 +918,9 @@ export function AdminConsole() {
                 <span className="adm-live-pill"><span className="adm-live-dot" /> Live</span>
               </h2>
               <p>
-                Anonymous presence and recent actions across the public site and app. Admin pages are excluded.
+                Anonymous presence and recent actions across the public site and app. Visitor ids rotate daily, no
+                wallet addresses are collected, and browsers that send Do Not Track or Global Privacy Control are not
+                counted. Admin pages are excluded.
                 {siteActivity ? ` Updated ${new Date(siteActivity.generatedAt).toLocaleTimeString()} · refreshes every 15s.` : ' Loading…'}
               </p>
             </div>
@@ -995,7 +997,7 @@ export function AdminConsole() {
                             <strong><code>{visitor.path}</code></strong>
                             <small>
                               Visitor {visitor.id.slice(0, 8)}
-                              {visitor.wallet ? <> · <code>{shortAddress(visitor.wallet)}</code></> : ' · anonymous'}
+                              {visitor.walletConnected ? ' · wallet connected' : ''}
                               {visitor.chainId ? ` · ${getChain(visitor.chainId)?.name ?? `chain ${visitor.chainId}`}` : ''}
                             </small>
                           </div>
@@ -1021,7 +1023,6 @@ export function AdminConsole() {
                             </div>
                             <small>
                               {timeAgo(event.timestamp)}
-                              {event.wallet ? <> · <code>{shortAddress(event.wallet)}</code></> : ''}
                               {event.chainId ? <> · {getChain(event.chainId)?.name ?? `chain ${event.chainId}`}</> : ''}
                               {event.ref ? <> · <code>{shortId(event.ref)}</code></> : ''}
                               {event.label ? <> · {event.label}</> : ''}
