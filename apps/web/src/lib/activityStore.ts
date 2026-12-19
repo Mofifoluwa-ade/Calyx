@@ -9,15 +9,21 @@ import type {
   OnlineVisitor,
 } from './activityTypes';
 
-type VisitorRecord = OnlineVisitor & {
-  userAgent: string | null;
-  referrer: string | null;
-};
+/*
+ * Privacy model (see docs/privacy/WEB_ANALYTICS.md):
+ * - Visitor ids are random and rotate daily in the browser.
+ * - No wallet address, user agent, page title or full referrer is stored.
+ *   A visitor only carries a "wallet connected" flag.
+ * - Events in the feed carry no visitor id, so they cannot be joined to presence.
+ * - Records written by earlier versions (which did hold wallet addresses,
+ *   user agents and referrers) are scrubbed on read and on write.
+ */
+
+type VisitorRecord = OnlineVisitor;
 
 type DailyBucket = {
   date: string;
   visitors: string[];
-  wallets: string[];
   pageviews: number;
   walletConnections: number;
   sessionActions: number;
@@ -29,17 +35,14 @@ type StoredData = {
   daily: Record<string, DailyBucket>;
 };
 
-type ActivityInput = {
+export type ActivityInput = {
   visitorId: string;
   type: ActivityEventType;
   path: string;
-  title?: string;
-  wallet?: string;
+  walletConnected?: boolean;
   chainId?: number;
   label?: string;
   ref?: string;
-  userAgent?: string;
-  referrer?: string;
 };
 
 const GLOBAL_KEY = '__calyxSiteActivityStoreV2';
@@ -48,8 +51,12 @@ const KV_VISITORS = `${KV_PREFIX}visitors`;
 const KV_EVENTS = `${KV_PREFIX}events`;
 const ONLINE_WINDOW_MS = 75_000;
 const VISITOR_TTL_MS = 24 * 60 * 60 * 1000;
+const VISITOR_TTL_S = VISITOR_TTL_MS / 1000;
 const EVENT_TTL_MS = 24 * 60 * 60 * 1000;
-const DAILY_TTL_DAYS = 40;
+const EVENT_TTL_S = EVENT_TTL_MS / 1000;
+// Daily aggregates are counts plus that day's rotating visitor ids (needed for
+// distinct counts). Keep them only as long as the admin view can show them.
+const DAILY_TTL_DAYS = 8;
 const DAILY_WINDOW_DAYS = 7;
 const MAX_VISITORS = 2_000;
 const MAX_EVENTS = 500;
@@ -118,14 +125,70 @@ function makeEvent(input: ActivityInput, now: number): ActivityEvent {
     id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     type: input.type,
     timestamp: now,
-    visitorId: input.visitorId,
     path: input.path,
-    title: input.title,
-    wallet: input.wallet,
     chainId: input.chainId,
     label: input.label,
     ref: input.ref,
   };
+}
+
+/** Keep only the fields the current privacy model allows (drops legacy data). */
+export function scrubEvent(raw: unknown): ActivityEvent | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const event = raw as Record<string, unknown>;
+  if (typeof event.id !== 'string' || typeof event.type !== 'string' || typeof event.timestamp !== 'number') {
+    return null;
+  }
+  return {
+    id: event.id,
+    type: event.type as ActivityEventType,
+    timestamp: event.timestamp,
+    path: typeof event.path === 'string' ? event.path : '/',
+    chainId: typeof event.chainId === 'number' ? event.chainId : undefined,
+    label: typeof event.label === 'string' ? event.label : undefined,
+    ref: typeof event.ref === 'string' ? event.ref : undefined,
+  };
+}
+
+function scrubVisitor(raw: Record<string, unknown>): VisitorRecord {
+  return {
+    id: String(raw.id),
+    path: typeof raw.path === 'string' ? raw.path : '/',
+    walletConnected: raw.walletConnected === true || raw.walletConnected === '1' || Boolean(raw.wallet),
+    chainId: typeof raw.chainId === 'number' ? raw.chainId : null,
+    firstSeen: numberOrZero(raw.firstSeen),
+    lastSeen: numberOrZero(raw.lastSeen),
+    pageviews: numberOrZero(raw.pageviews),
+  };
+}
+
+function scrubData(data: StoredData): StoredData {
+  const visitors: Record<string, VisitorRecord> = {};
+  for (const [id, visitor] of Object.entries(data.visitors)) {
+    if (visitor && typeof visitor === 'object') visitors[id] = scrubVisitor(visitor as unknown as Record<string, unknown>);
+  }
+  const daily: Record<string, DailyBucket> = {};
+  for (const [date, bucket] of Object.entries(data.daily)) {
+    if (!bucket || typeof bucket !== 'object') continue;
+    daily[date] = {
+      date,
+      visitors: Array.isArray(bucket.visitors) ? bucket.visitors : [],
+      pageviews: numberOrZero(bucket.pageviews),
+      walletConnections: numberOrZero(bucket.walletConnections),
+      sessionActions: numberOrZero(bucket.sessionActions),
+    };
+  }
+  return {
+    visitors,
+    events: data.events.map(scrubEvent).filter((event): event is ActivityEvent => event !== null),
+    daily,
+  };
+}
+
+function nextWalletState(input: ActivityInput, previous: boolean): boolean {
+  if (input.type === 'wallet_disconnected') return false;
+  if (input.walletConnected) return true;
+  return previous;
 }
 
 function pruneData(data: StoredData, now: number) {
@@ -155,10 +218,8 @@ function applyActivityToData(data: StoredData, input: ActivityInput, now: number
         ...existing,
         lastSeen: now,
         path: input.path,
-        wallet: input.wallet ?? existing.wallet,
+        walletConnected: nextWalletState(input, existing.walletConnected),
         chainId: input.chainId ?? existing.chainId,
-        userAgent: input.userAgent ?? existing.userAgent,
-        referrer: input.referrer ?? existing.referrer,
         pageviews: existing.pageviews + (input.type === 'pageview' ? 1 : 0),
       }
     : {
@@ -166,10 +227,8 @@ function applyActivityToData(data: StoredData, input: ActivityInput, now: number
         firstSeen: now,
         lastSeen: now,
         path: input.path,
-        wallet: input.wallet ?? null,
+        walletConnected: nextWalletState(input, false),
         chainId: input.chainId ?? null,
-        userAgent: input.userAgent ?? null,
-        referrer: input.referrer ?? null,
         pageviews: input.type === 'pageview' ? 1 : 0,
       };
 
@@ -182,7 +241,6 @@ function applyActivityToData(data: StoredData, input: ActivityInput, now: number
   const bucket: DailyBucket = data.daily[date] ?? {
     date,
     visitors: [],
-    wallets: [],
     pageviews: 0,
     walletConnections: 0,
     sessionActions: 0,
@@ -191,11 +249,7 @@ function applyActivityToData(data: StoredData, input: ActivityInput, now: number
     if (!bucket.visitors.includes(input.visitorId)) bucket.visitors.push(input.visitorId);
   }
   if (input.type === 'pageview') bucket.pageviews += 1;
-  if (input.type === 'wallet_connected' && input.wallet) {
-    const wallet = input.wallet.toLowerCase();
-    if (!bucket.wallets.includes(wallet)) bucket.wallets.push(wallet);
-    bucket.walletConnections += 1;
-  }
+  if (input.type === 'wallet_connected') bucket.walletConnections += 1;
   if (input.type.startsWith('session_')) bucket.sessionActions += 1;
   data.daily[date] = bucket;
 }
@@ -209,7 +263,7 @@ function buildSnapshotFromData(data: StoredData, now: number, mode: ActivityStor
   const visitors: OnlineVisitor[] = online.slice(0, 50).map((visitor) => ({
     id: visitor.id,
     path: visitor.path,
-    wallet: visitor.wallet,
+    walletConnected: visitor.walletConnected,
     chainId: visitor.chainId,
     firstSeen: visitor.firstSeen,
     lastSeen: visitor.lastSeen,
@@ -226,9 +280,7 @@ function buildSnapshotFromData(data: StoredData, now: number, mode: ActivityStor
     };
   });
   const today = daily[daily.length - 1];
-  const onlineWallets = new Set(
-    visitors.filter((visitor) => visitor.wallet).map((visitor) => visitor.wallet!.toLowerCase()),
-  ).size;
+  const onlineWallets = visitors.filter((visitor) => visitor.walletConnected).length;
 
   return {
     generatedAt: now,
@@ -264,11 +316,11 @@ async function readFileData(): Promise<StoredData> {
   try {
     const raw = await fs.readFile(activityFilePath(), 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoredData>;
-    return {
+    return scrubData({
       visitors: parsed.visitors && typeof parsed.visitors === 'object' ? parsed.visitors : {},
       events: Array.isArray(parsed.events) ? parsed.events : [],
       daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
-    };
+    });
   } catch {
     return emptyData();
   }
@@ -368,35 +420,34 @@ async function recordKvActivity(input: ActivityInput) {
   commands.push(['HSETNX', key, 'id', id]);
   commands.push(['HSETNX', key, 'firstSeen', String(now)]);
   commands.push(['HSETNX', key, 'pageviews', '0']);
+  commands.push(['HSETNX', key, 'walletConnected', '0']);
   commands.push(['HSET', key, 'path', input.path, 'lastSeen', String(now)]);
-  if (input.userAgent) commands.push(['HSET', key, 'userAgent', input.userAgent]);
-  if (input.referrer) commands.push(['HSET', key, 'referrer', input.referrer]);
-  if (input.wallet) commands.push(['HSET', key, 'wallet', input.wallet]);
+  // Legacy fields from before the privacy rework; never written any more.
+  commands.push(['HDEL', key, 'userAgent', 'referrer', 'wallet']);
+  if (input.type === 'wallet_disconnected') commands.push(['HSET', key, 'walletConnected', '0']);
+  else if (input.walletConnected) commands.push(['HSET', key, 'walletConnected', '1']);
   if (typeof input.chainId === 'number') commands.push(['HSET', key, 'chainId', String(input.chainId)]);
   if (input.type === 'pageview') commands.push(['HINCRBY', key, 'pageviews', 1]);
-  commands.push(['EXPIRE', key, 172800]);
+  commands.push(['EXPIRE', key, VISITOR_TTL_S]);
 
   commands.push(['ZADD', KV_VISITORS, now, id]);
   commands.push(['ZREMRANGEBYSCORE', KV_VISITORS, '-inf', now - VISITOR_TTL_MS]);
-  commands.push(['EXPIRE', KV_VISITORS, 172800]);
+  commands.push(['EXPIRE', KV_VISITORS, VISITOR_TTL_S]);
 
   if (input.type === 'pageview' || input.type === 'heartbeat') {
     commands.push(['SADD', `${prefix}visitors`, id]);
   }
   if (input.type === 'pageview') commands.push(['INCR', `${prefix}pageviews`]);
-  if (input.type === 'wallet_connected' && input.wallet) {
-    commands.push(['SADD', `${prefix}wallets`, input.wallet.toLowerCase()]);
-    commands.push(['INCR', `${prefix}wallet_connects`]);
-  }
+  if (input.type === 'wallet_connected') commands.push(['INCR', `${prefix}wallet_connects`]);
   if (input.type.startsWith('session_')) commands.push(['INCR', `${prefix}session_actions`]);
-  for (const suffix of ['visitors', 'wallets', 'pageviews', 'wallet_connects', 'session_actions']) {
+  for (const suffix of ['visitors', 'pageviews', 'wallet_connects', 'session_actions']) {
     commands.push(['EXPIRE', `${prefix}${suffix}`, DAILY_TTL_DAYS * 24 * 60 * 60]);
   }
 
   if (input.type !== 'heartbeat') {
     commands.push(['LPUSH', KV_EVENTS, JSON.stringify(makeEvent(input, now))]);
     commands.push(['LTRIM', KV_EVENTS, 0, MAX_EVENTS - 1]);
-    commands.push(['EXPIRE', KV_EVENTS, 172800]);
+    commands.push(['EXPIRE', KV_EVENTS, EVENT_TTL_S]);
   }
 
   await kvPipeline(commands);
@@ -414,7 +465,8 @@ async function getKvSnapshot(): Promise<ActivitySnapshot> {
   for (const date of dates) {
     const prefix = dayPrefix(date);
     commands.push(['SCARD', `${prefix}visitors`]);
-    commands.push(['SCARD', `${prefix}wallets`]);
+    // Earlier versions kept raw wallet addresses per day; delete them on sight.
+    commands.push(['DEL', `${prefix}wallets`]);
     commands.push(['GET', `${prefix}pageviews`]);
     commands.push(['GET', `${prefix}wallet_connects`]);
     commands.push(['GET', `${prefix}session_actions`]);
@@ -428,21 +480,21 @@ async function getKvSnapshot(): Promise<ActivitySnapshot> {
   const uniqueVisitors24h = numberOrZero(results[cursor++]);
   const eventsRaw = results[cursor++];
   const events = Array.isArray(eventsRaw)
-    ? (eventsRaw
+    ? eventsRaw
         .map((item) => {
           try {
-            return JSON.parse(String(item)) as ActivityEvent;
+            return scrubEvent(JSON.parse(String(item)));
           } catch {
             return null;
           }
         })
-        .filter(Boolean) as ActivityEvent[])
+        .filter((event): event is ActivityEvent => event !== null)
     : [];
 
   const daily: DailyActivity[] = [];
   for (const date of dates) {
     const visitors = numberOrZero(results[cursor++]);
-    cursor += 1; // distinct wallet set cardinality (daily wallets count is derived from events)
+    cursor += 1; // DEL of the legacy per-day wallet set
     const pageviews = numberOrZero(results[cursor++]);
     const walletConnections = numberOrZero(results[cursor++]);
     const sessionActions = numberOrZero(results[cursor++]);
@@ -460,7 +512,7 @@ async function getKvSnapshot(): Promise<ActivitySnapshot> {
         return {
           id,
           path: hash.path || '/',
-          wallet: hash.wallet || null,
+          walletConnected: hash.walletConnected === '1' || Boolean(hash.wallet),
           chainId: hash.chainId ? Number(hash.chainId) : null,
           firstSeen: numberOrZero(hash.firstSeen) || now,
           lastSeen: numberOrZero(hash.lastSeen) || now,
@@ -471,9 +523,7 @@ async function getKvSnapshot(): Promise<ActivitySnapshot> {
   }
 
   const today = daily[daily.length - 1];
-  const onlineWallets = new Set(
-    visitors.filter((visitor) => visitor.wallet).map((visitor) => visitor.wallet!.toLowerCase()),
-  ).size;
+  const onlineWallets = visitors.filter((visitor) => visitor.walletConnected).length;
 
   return {
     generatedAt: now,

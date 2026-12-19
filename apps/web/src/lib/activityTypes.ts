@@ -13,23 +13,26 @@ export const ACTIVITY_EVENT_TYPES = [
 
 export type ActivityEventType = (typeof ACTIVITY_EVENT_TYPES)[number];
 
+/**
+ * A recorded action. Deliberately carries no visitor id, wallet address,
+ * user agent or page title, so the feed cannot be joined back to a person.
+ */
 export type ActivityEvent = {
   id: string;
   type: ActivityEventType;
   timestamp: number;
-  visitorId: string;
   path: string;
-  title?: string;
-  wallet?: string;
   chainId?: number;
   label?: string;
+  /** A public onchain session id, for linking into the app. */
   ref?: string;
 };
 
 export type OnlineVisitor = {
+  /** Random id that rotates every UTC day in the visitor's browser. */
   id: string;
   path: string;
-  wallet: string | null;
+  walletConnected: boolean;
   chainId: number | null;
   firstSeen: number;
   lastSeen: number;
