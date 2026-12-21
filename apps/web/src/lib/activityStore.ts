@@ -60,6 +60,11 @@ const DAILY_TTL_DAYS = 8;
 const DAILY_WINDOW_DAYS = 7;
 const MAX_VISITORS = 2_000;
 const MAX_EVENTS = 500;
+// Earlier versions kept raw per-day wallet sets for this many days.
+const LEGACY_DAILY_TTL_DAYS = 40;
+// Fields that only events written by earlier versions carry.
+const LEGACY_EVENT_FIELDS = ['visitorId', 'wallet', 'title', 'userAgent', 'referrer'];
+const KV_MAINTENANCE_INTERVAL_MS = 10 * 60 * 1000;
 
 function emptyData(): StoredData {
   return { visitors: {}, events: [], daily: {} };
@@ -409,6 +414,56 @@ function numberOrZero(value: unknown) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** True for an event that is past EVENT_TTL_MS, unreadable, or written by an earlier version. */
+function isStaleOrLegacyEvent(raw: string, cutoff: number): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return true;
+  }
+  if (!parsed || typeof parsed !== 'object') return true;
+  const event = parsed as Record<string, unknown>;
+  if (typeof event.timestamp !== 'number' || event.timestamp < cutoff) return true;
+  return LEGACY_EVENT_FIELDS.some((field) => field in event);
+}
+
+let lastKvMaintenance = 0;
+let legacyWalletSetsDeleted = false;
+
+/**
+ * Enforces feed retention in KV and removes data from earlier versions.
+ *
+ * Every new event refreshes the feed list's EXPIRE, so on a site with steady
+ * traffic the list never expires as a whole: without this, events older than
+ * EVENT_TTL_MS (and legacy events holding wallet addresses and permanent
+ * visitor ids) would stay until MAX_EVENTS newer events pushed them out.
+ * LREM by value is safe against a concurrent LPUSH or LTRIM, unlike trimming
+ * by index. Legacy per-day wallet sets are deleted for their whole old
+ * 40-day lifetime, not only the days the admin view shows.
+ */
+async function maintainKv(now: number) {
+  if (now - lastKvMaintenance < KV_MAINTENANCE_INTERVAL_MS) return;
+  lastKvMaintenance = now;
+  try {
+    const [rawList] = await kvPipeline([['LRANGE', KV_EVENTS, 0, -1]]);
+    const items = Array.isArray(rawList) ? rawList.map(String) : [];
+    const cutoff = now - EVENT_TTL_MS;
+    const commands: Array<Array<string | number>> = items
+      .filter((item) => isStaleOrLegacyEvent(item, cutoff))
+      .map((item) => ['LREM', KV_EVENTS, 1, item]);
+    if (!legacyWalletSetsDeleted) {
+      for (const date of lastNDates(LEGACY_DAILY_TTL_DAYS, now)) {
+        commands.push(['DEL', `${dayPrefix(date)}wallets`]);
+      }
+    }
+    if (commands.length > 0) await kvPipeline(commands);
+    legacyWalletSetsDeleted = true;
+  } catch (error) {
+    console.error('[calyx-activity] KV maintenance failed:', error);
+  }
+}
+
 async function recordKvActivity(input: ActivityInput) {
   const now = Date.now();
   const id = input.visitorId;
@@ -451,10 +506,13 @@ async function recordKvActivity(input: ActivityInput) {
   }
 
   await kvPipeline(commands);
+  await maintainKv(now);
 }
 
 async function getKvSnapshot(): Promise<ActivitySnapshot> {
   const now = Date.now();
+  await maintainKv(now);
+  const eventCutoff = now - EVENT_TTL_MS;
   const dates = lastNDates(DAILY_WINDOW_DAYS, now);
   const commands: Array<Array<string | number>> = [
     ['ZRANGEBYSCORE', KV_VISITORS, now - ONLINE_WINDOW_MS, '+inf'],
@@ -488,7 +546,7 @@ async function getKvSnapshot(): Promise<ActivitySnapshot> {
             return null;
           }
         })
-        .filter((event): event is ActivityEvent => event !== null)
+        .filter((event): event is ActivityEvent => event !== null && event.timestamp >= eventCutoff)
     : [];
 
   const daily: DailyActivity[] = [];
