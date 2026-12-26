@@ -347,10 +347,10 @@ export function SettingsView() {
                 <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
                   <Github size={13} /> Repository
                 </a>
-                <a href="https://calyx-inky.vercel.app/llms.txt" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
+                <a href="https://usecalyx.xyz/llms.txt" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
                   <Globe size={13} /> Agent feed docs
                 </a>
-                <a href="https://calyx-inky.vercel.app/" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
+                <a href="https://usecalyx.xyz/" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
                   <ExternalLink size={13} /> Public site
                 </a>
               </div>

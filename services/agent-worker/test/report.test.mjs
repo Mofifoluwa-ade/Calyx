@@ -22,7 +22,7 @@ test('routing report markdown documents flows, pass checks and redacted direct I
     nodeVersion: '24.22.2',
     chainId: 97,
     rpcDestination: 'data-seed-prebsc-1-s1.bnbchain.org',
-    apiDestination: 'calyx-pay.vercel.app/api/sessions?chainId=97',
+    apiDestination: 'usecalyx.xyz/api/sessions?chainId=97',
     tunnelSetupMs: 8123,
     runsPerFlow: 3,
     outboundFlows: [

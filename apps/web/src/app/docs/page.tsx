@@ -46,7 +46,7 @@ const toc = [
   { id: 'faq', num: '07', label: 'FAQ' },
 ];
 
-const API_BASE = 'https://calyx-inky.vercel.app';
+const API_BASE = 'https://usecalyx.xyz';
 
 export default function DocsPage() {
   return (

@@ -5,7 +5,7 @@ import { SiteFrame } from '@/components/SiteFrame';
 import { ActivityTracker } from '@/components/ActivityTracker';
 import { Analytics } from '@vercel/analytics/next';
 
-const siteUrl = new URL('https://calyx-inky.vercel.app');
+const siteUrl = new URL('https://usecalyx.xyz');
 const description =
   'Calyx coordinates work budgets through testnet escrow sessions, with requester-authorized settlement and expiry refunds.';
 const themeInit = `(function(){try{var t=localStorage.getItem('calyx.theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='light';}})();`;
