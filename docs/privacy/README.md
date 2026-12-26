@@ -83,7 +83,7 @@ Outputs:
 
 A live full-lifecycle Private Agent Mode run on BSC testnet (approve → open → claim → settle, all RPC calls over the mixnet) is recorded in [`BSC_E2E_EVIDENCE.md`](BSC_E2E_EVIDENCE.md).
 
-The committed report targets the third-pass BSC testnet escrow `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` and records the live `/api/sessions?chainId=97` feed flow.
+The committed report targets the third-pass BSC testnet escrow `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` and records the live `/api/sessions?chainId=97` feed flow. It was generated on 2026-12-17, before the guard switched from detect-only to enforcing, and is kept as the measured record of that run; new runs emit `enforced: true` and the enforcing limits below.
 
 The direct client IP is never written to the report; it is replaced with the documentation address `203.0.113.7` while the report records that the two paths differed. Before the BSC testnet escrow deployment, the `eth_call` flow targets Multicall3 so the report can still be rehearsed; after deployment it targets `CalyxEscrow.getSessionCount()`.
 

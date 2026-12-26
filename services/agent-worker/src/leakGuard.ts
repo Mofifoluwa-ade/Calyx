@@ -106,7 +106,6 @@ export class RoutingBypassGuard {
   };
 
   start(): void {
-    this.setupHostSet.clear();
     if (this.subscribed) return;
     if (!supportsBypassCheck()) {
       throw new Error(
@@ -114,6 +113,8 @@ export class RoutingBypassGuard {
           'Use Node.js 22.17.0+, 24.2.0+ or 25+ for the routing bypass check.',
       );
     }
+    this.setupHostSet.clear();
+    this.connections = [];
     diagnostics.subscribe('net.client.socket', this.onSocket as never);
     this.subscribed = true;
   }

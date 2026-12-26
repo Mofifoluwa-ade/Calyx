@@ -78,6 +78,25 @@ async function withServer(run) {
   }
 }
 
+test('starting the guard twice keeps setup hosts and does not reset the run', async () => {
+  await withServer(async (port, hits) => {
+    const guard = new RoutingBypassGuard();
+    try {
+      guard.start();
+      guard.setPhase('setup');
+      await connectOnce('127.0.0.1', port);
+      guard.start();
+      guard.setPhase('app');
+      await connectOnce('127.0.0.1', port);
+      guard.stop();
+      assert.equal(guard.result().ok, true, JSON.stringify(guard.result()));
+      assert.equal(hits(), 2);
+    } finally {
+      guard.stop();
+    }
+  });
+});
+
 test('enforcing guard blocks an app-phase hostname connection before it reaches the destination', async () => {
   await withServer(async (port, hits) => {
     const guard = new RoutingBypassGuard();
