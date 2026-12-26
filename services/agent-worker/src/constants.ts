@@ -2,7 +2,7 @@ import type { Address, Chain, Hex } from 'viem';
 
 export const BSC_TESTNET_CHAIN_ID = 97;
 export const DEFAULT_BSC_TESTNET_RPC = 'https://bsc-testnet-rpc.publicnode.com';
-export const DEFAULT_API_BASE = 'https://calyx-pay.vercel.app';
+export const DEFAULT_API_BASE = 'https://usecalyx.xyz';
 export const MULTICALL3_ADDRESS: Address = '0xcA11bde05977b3631167028862bE2a173976CA11';
 export const BURN_ADDRESS: Address = '0x000000000000000000000000000000000000dEaD';
 export const ZERO_ADDRESS: Address = '0x0000000000000000000000000000000000000000';

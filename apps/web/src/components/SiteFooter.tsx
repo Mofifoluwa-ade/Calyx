@@ -150,7 +150,7 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
             <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer">
               GitHub
             </a>
-            <a href="https://calyx-inky.vercel.app/llms.txt" target="_blank" rel="noreferrer">
+            <a href="https://usecalyx.xyz/llms.txt" target="_blank" rel="noreferrer">
               Agent feed
             </a>
           </span>

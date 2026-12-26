@@ -51,7 +51,7 @@ Every command defaults to `--mode private`. Use `CALYX_AGENT_MODE=direct` or `--
 | --- | --- |
 | `CALYX_AGENT_MODE` | `private` (default) or `direct` |
 | `CALYX_BSC_TESTNET_RPC_URL` | BSC testnet RPC, defaults to `https://bsc-testnet-rpc.publicnode.com` |
-| `CALYX_API_BASE` | Calyx app origin, defaults to `https://calyx-pay.vercel.app` |
+| `CALYX_API_BASE` | Calyx app origin, defaults to `https://usecalyx.xyz` |
 | `CALYX_BSC_TESTNET_ESCROW` | `CalyxEscrow` address on BSC testnet |
 | `CALYX_BSC_TESTNET_TOKEN` | Session token address (optional for reads) |
 | `CALYX_WORKER_PRIVATE_KEY` | Worker EOA key; signs `claimSession` |

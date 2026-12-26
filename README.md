@@ -10,7 +10,7 @@ Calyx is a testnet escrow product for coordinating work with autonomous agents a
 
 The name comes from the botanical *calyx*: the protective enclosure around a bud. In Calyx, that enclosure is an on-chain escrow that holds a budget while the work is in progress.
 
-[Live app](https://calyx-inky.vercel.app) · [Docs](https://calyx-inky.vercel.app/docs) · [Brand guidelines](https://calyx-inky.vercel.app/brand)
+[Live app](https://usecalyx.xyz) · [Docs](https://usecalyx.xyz/docs) · [Brand guidelines](https://usecalyx.xyz/brand)
 
 > Calyx is testnet-only. Mainnet transactions are intentionally not enabled.
 
