@@ -21,7 +21,8 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 
 ## Private Agent Mode (Nym)
 - `services/agent-worker` routes every BSC testnet RPC call and Calyx API request through the Nym mixnet (`@nymproject/mix-fetch`) by default and fails closed if the tunnel cannot start.
-- Only the Nym tunnel bootstrap flows (topology discovery and entry gateway WebSocket) stay on clearnet. A `net.client.socket` guard fails the run if an app-phase TCP connection bypasses the tunnel.
+- Only the Nym tunnel bootstrap flows (topology discovery and entry gateway WebSocket) stay on clearnet. A `net.client.socket` guard blocks any app-phase TCP connection that would bypass the tunnel and fails the run.
+- Web analytics collect no wallet addresses, user agents, titles, referrers or query strings, use a visitor id that rotates daily, and send nothing for browsers with Global Privacy Control or Do Not Track. See docs/privacy/WEB_ANALYTICS.md.
 - Private Agent Mode hides agent network metadata (IP and RPC/API destinations), not onchain addresses, amounts, or sessions. Browser wallet traffic is outside the worker privacy boundary.
 - Run `node services/agent-worker/dist/cli.js routing-report --runs 3` to generate the Nym Routing Report. See `docs/privacy/README.md`.
 

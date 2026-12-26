@@ -9,7 +9,7 @@ It does **not** claim onchain privacy. Escrow sessions, balances, addresses and 
 - `@nymproject/mix-fetch` routes every agent RPC call and API request through the Nym mixnet.
 - The worker's viem clients use a transport-backed EIP-1193 provider, so contract reads, transaction broadcasts and receipt polling all go through the same mixnet tunnel. No second HTTP client is created behind the scenes.
 - Private mode **fails closed**. If the tunnel cannot be established, the command exits with an error; there is no silent clearnet fallback.
-- A Node.js bypass guard subscribes to `net.client.socket` before tunnel setup. Any app-phase TCP connection to a host that was not part of tunnel setup fails the run.
+- A Node.js bypass guard subscribes to `net.client.socket` before tunnel setup. Any app-phase TCP connection to a host that was not part of tunnel setup is **blocked** and fails the run: hostname connections are destroyed after DNS lookup and before the TCP SYN, IP-literal connections straight after the connect attempt (a SYN can reach that IP). The error code is `CALYX_MIXNET_BYPASS_BLOCKED`.
 - Direct mode (`CALYX_AGENT_MODE=direct` or `--mode direct`) exists only for documented latency baselines and non-private local runs.
 - The Node fetch setup follows the Nym `mix-fetch` quickstart by disabling optional cover/Poisson decoys for reliable WASM request/response handling. Set `CALYX_NYM_COVER_TRAFFIC=1` to keep those decoys enabled at the cost of more bandwidth and higher timeout risk.
 
@@ -83,7 +83,7 @@ Outputs:
 
 A live full-lifecycle Private Agent Mode run on BSC testnet (approve → open → claim → settle, all RPC calls over the mixnet) is recorded in [`BSC_E2E_EVIDENCE.md`](BSC_E2E_EVIDENCE.md).
 
-The committed report targets the third-pass BSC testnet escrow `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` and records the live `/api/sessions?chainId=97` feed flow.
+The committed report targets the third-pass BSC testnet escrow `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` and records the live `/api/sessions?chainId=97` feed flow. It was generated on 2026-12-17, before the guard switched from detect-only to enforcing, and is kept as the measured record of that run; new runs emit `enforced: true` and the enforcing limits below.
 
 The direct client IP is never written to the report; it is replaced with the documentation address `203.0.113.7` while the report records that the two paths differed. Before the BSC testnet escrow deployment, the `eth_call` flow targets Multicall3 so the report can still be rehearsed; after deployment it targets `CalyxEscrow.getSessionCount()`.
 
@@ -101,7 +101,9 @@ Not protected:
 - Timing analysis against the mixnet itself, especially when optional cover traffic is disabled; enable `CALYX_NYM_COVER_TRAFFIC=1` where timing protection matters more than timeout resilience. Nym's guarantees and limits are documented at `nym.com/docs/network`.
 - Application-layer contents, if a destination endpoint is observed at the exit or by the destination itself.
 - Browser wallet traffic outside the worker process.
-- UDP/QUIC/OS DNS and reused keep-alive sockets are not visible to the Node `net.client.socket` guard; see the limits section emitted in every routing report.
+- UDP/QUIC/OS DNS and reused keep-alive sockets are not visible to the Node `net.client.socket` guard; a blocked hostname connection still asks the OS resolver for that name. See the limits section emitted in every routing report.
+
+The web app's own analytics are covered separately in [`WEB_ANALYTICS.md`](WEB_ANALYTICS.md).
 
 ## Files
 

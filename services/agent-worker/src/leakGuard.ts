@@ -7,11 +7,24 @@ export interface ConnectionRecord {
   phase: GuardPhase;
   host: string;
   port?: number;
+  /** True when enforce mode tore the socket down. */
+  blocked?: boolean;
+}
+
+export interface GuardOptions {
+  /**
+   * Block, not only record, app-phase connections to hosts that were not part
+   * of tunnel setup. Hostname connections are destroyed after DNS lookup and
+   * before the TCP SYN; IP-literal connections are destroyed straight after
+   * the connect attempt. Defaults to true.
+   */
+  enforce?: boolean;
 }
 
 export interface GuardResult {
   ok: boolean;
   mechanism: string;
+  enforced: boolean;
   nodeVersion: string;
   setupHosts: string[];
   appConnections: ConnectionRecord[];
@@ -35,26 +48,60 @@ export function supportsBypassCheck(version = process.versions.node): boolean {
  * node:net, so a socket opened during the app phase to a host that was not
  * part of tunnel setup means a request went around the mixnet.
  *
- * The check detects rather than prevents; callers must fail the run when
- * result().ok is false.
+ * By default the guard enforces: such a socket is destroyed before the
+ * request leaves the process (see GuardOptions.enforce for the exact point).
+ * Callers must still fail the run when result().ok is false, because a
+ * blocked bypass means the code tried to leave the mixnet.
  */
 export class RoutingBypassGuard {
   private connections: ConnectionRecord[] = [];
   private phase: GuardPhase = 'setup';
   private subscribed = false;
+  private readonly setupHostSet = new Set<string>();
+  readonly enforce: boolean;
+
+  constructor(options: GuardOptions = {}) {
+    this.enforce = options.enforce ?? true;
+  }
+
+  private blocks(openedIn: GuardPhase, host: string): boolean {
+    return this.enforce && openedIn === 'app' && !this.setupHostSet.has(host);
+  }
+
   private readonly onSocket = (message: unknown) => {
     const { socket } = message as { socket?: Socket };
     if (!socket) return;
     const openedIn = this.phase;
     let host: string | undefined;
     let recorded = false;
+    const record = (entry: ConnectionRecord) => {
+      if (recorded) return;
+      recorded = true;
+      this.connections.push(entry);
+      if (entry.phase === 'setup') this.setupHostSet.add(entry.host);
+    };
     socket.once('lookup', (_error: Error | null, _address: string, _family: number, name?: string) => {
       if (name) host = name;
+      if (name && this.blocks(openedIn, name)) {
+        // net.Socket checks `connecting` after emitting 'lookup', so destroying
+        // here stops the connection before any packet reaches the destination.
+        record({ phase: openedIn, host: name, blocked: true });
+        socket.destroy(bypassError(name));
+      }
     });
     socket.on('connectionAttempt', (ip: string, port: number) => {
       if (recorded) return;
-      recorded = true;
-      this.connections.push({ phase: openedIn, host: host ?? ip, port });
+      const target = host ?? ip;
+      const blocked = this.blocks(openedIn, target);
+      record({ phase: openedIn, host: target, port, ...(blocked ? { blocked } : {}) });
+      if (blocked) {
+        // Destroying synchronously here crashes net internals, so tear the
+        // socket down on the next microtask: before the connect completes and
+        // before any request bytes are written.
+        queueMicrotask(() => {
+          if (!socket.destroyed) socket.destroy(bypassError(target));
+        });
+      }
     });
   };
 
@@ -66,6 +113,8 @@ export class RoutingBypassGuard {
           'Use Node.js 22.17.0+, 24.2.0+ or 25+ for the routing bypass check.',
       );
     }
+    this.setupHostSet.clear();
+    this.connections = [];
     diagnostics.subscribe('net.client.socket', this.onSocket as never);
     this.subscribed = true;
   }
@@ -93,7 +142,10 @@ export class RoutingBypassGuard {
     const bypass = appConnections.filter((connection) => !setupSet.has(connection.host));
     return {
       ok: bypass.length === 0,
-      mechanism: 'node:diagnostics_channel net.client.socket (started before Nym tunnel setup)',
+      mechanism: this.enforce
+        ? 'node:diagnostics_channel net.client.socket, enforcing (started before Nym tunnel setup)'
+        : 'node:diagnostics_channel net.client.socket, detect-only (started before Nym tunnel setup)',
+      enforced: this.enforce,
       nodeVersion: process.versions.node,
       setupHosts,
       appConnections,
@@ -102,7 +154,9 @@ export class RoutingBypassGuard {
         'Sees new TCP connections only; reused keep-alive sockets and UDP/QUIC or OS DNS lookups do not appear.',
         'Allows hosts contacted during tunnel setup after setup completes; direct app requests to those hosts must be listed in outbound flows manually.',
         'Sees one thread only; worker threads and child processes need their own subscriber.',
-        'Detects rather than blocks: commands fail when a bypass is recorded.',
+        this.enforce
+          ? 'Blocks hostname connections after DNS lookup and before the TCP SYN (the OS resolver still sees the name); IP-literal connections are torn down right after the connect attempt, so a SYN can reach that IP. Either way the run fails.'
+          : 'Detect-only mode: commands fail when a bypass is recorded, but the bypassing request is not stopped.',
       ],
     };
   }
@@ -115,4 +169,12 @@ export class RoutingBypassGuard {
     }
     return result;
   }
+}
+
+function bypassError(host: string): Error {
+  const error = new Error(
+    `Private Agent Mode blocked a direct connection to ${host}: it would bypass the Nym mixnet.`,
+  ) as Error & { code?: string };
+  error.code = 'CALYX_MIXNET_BYPASS_BLOCKED';
+  return error;
 }
