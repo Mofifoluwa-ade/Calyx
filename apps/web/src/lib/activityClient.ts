@@ -18,6 +18,10 @@ export const ANALYTICS_PREFERENCE_EVENT = 'calyx:analytics-preference';
 
 type StoredVisitor = { id: string; day: string };
 
+// Fallback for browsers where local storage is blocked: the opt-out still
+// works for the current page session.
+let memoryOptOut = false;
+
 function utcDay(now = Date.now()) {
   return new Date(now).toISOString().slice(0, 10);
 }
@@ -40,6 +44,7 @@ export function browserSignalsOptOut(): boolean {
 /** True when the visitor turned analytics off in Settings. */
 export function analyticsOptedOut(): boolean {
   if (typeof window === 'undefined') return true;
+  if (memoryOptOut) return true;
   try {
     return localStorage.getItem(OPT_OUT_KEY) === 'off';
   } catch {
@@ -53,6 +58,7 @@ export function analyticsEnabled(): boolean {
 
 export function setAnalyticsOptOut(optOut: boolean) {
   if (typeof window === 'undefined') return;
+  memoryOptOut = optOut;
   try {
     if (optOut) {
       localStorage.setItem(OPT_OUT_KEY, 'off');
@@ -61,7 +67,7 @@ export function setAnalyticsOptOut(optOut: boolean) {
       localStorage.removeItem(OPT_OUT_KEY);
     }
   } catch {
-    // Storage can be blocked; nothing else to do.
+    // Storage can be blocked; the in-memory preference still applies.
   }
   window.dispatchEvent(new Event(ANALYTICS_PREFERENCE_EVENT));
 }
@@ -112,7 +118,7 @@ export function trackActivity(
     visitorId: getVisitorId(),
     type,
     path,
-    walletConnected: data.wallet ? true : undefined,
+    walletConnected: type === 'wallet_disconnected' ? false : data.wallet ? true : undefined,
     chainId: typeof data.chainId === 'number' ? data.chainId : undefined,
     label: data.label?.slice(0, 120),
     ref: data.ref?.slice(0, 120),

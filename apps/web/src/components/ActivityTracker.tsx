@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { trackActivity } from '@/lib/activityClient';
 
 /**
- * Anonymous, first-party site presence + page activity. Mounted once in the root layout.
+ * Privacy-minimal, first-party site presence + page activity. Mounted once in the root layout.
  * Admin pages are excluded; presence is simply a pageview + heartbeat every 25s.
  */
 export function ActivityTracker() {

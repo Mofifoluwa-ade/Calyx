@@ -5,7 +5,7 @@ Calyx counts visits to the web app so the team can see whether the testnets are 
 ## When nothing is sent
 
 - The browser signals **Global Privacy Control** (`navigator.globalPrivacyControl`) or **Do Not Track**.
-- The visitor turned analytics off in **Settings → Usage analytics** (stored as `calyx.analytics=off` in local storage; the visitor id is deleted at the same time).
+- The visitor turned analytics off in **Settings → Usage analytics** (stored as `calyx.analytics=off` in local storage; the visitor id is deleted at the same time). If local storage is blocked, the opt-out still applies in memory for the current page.
 - The page is under `/admin`.
 
 The server repeats the check: `POST /api/activity` drops any request that carries a `Sec-GPC: 1` or `DNT: 1` header.
@@ -41,8 +41,8 @@ Storage is Vercel KV / Upstash Redis when configured, a local JSON file in devel
 
 Before this change, presence stored wallet addresses, user agents, full referrers and page titles, kept a permanent visitor id, and kept per-day wallet address sets for 40 days. The store now scrubs that data:
 
-- File storage: legacy fields are dropped whenever the file is read, and the file is rewritten clean on the next recorded event.
-- KV storage: legacy visitor-hash fields are deleted on that visitor's next event, the legacy `day:<date>:wallets` sets are deleted on every admin snapshot read, legacy events are filtered on read, and all legacy keys expire within 48 hours.
+- File storage: legacy fields are dropped whenever the file is read, and the clean data is written back on an admin snapshot read or the next recorded event.
+- KV storage: legacy visitor-hash fields are deleted on that visitor's next event or when its hash is read into an admin snapshot; legacy `day:<date>:wallets` sets are deleted for their whole old 40-day lifetime by maintenance and on every admin snapshot read; legacy daily keys older than 8 days are deleted and the rest are capped to the 8-day window; legacy events are filtered on read and removed by maintenance. Old visitor hashes and event lists expire within 48 hours.
 - Browsers with a legacy permanent visitor id get a new daily id on their next visit.
 
 ## Vercel Web Analytics

@@ -110,7 +110,7 @@ function AnalyticsSetting() {
   let status = 'Checking this browser…';
   if (state?.browser) status = 'Off: your browser sends Global Privacy Control or Do Not Track, so nothing is collected.';
   else if (state?.optedOut) status = 'Off in this browser. Nothing is collected.';
-  else if (state) status = 'On: anonymous page and action counts, no wallet address, with a visitor id that changes every day.';
+  else if (state) status = 'On: page and action counts, no wallet address, with a visitor id that changes every day.';
 
   return (
     <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>

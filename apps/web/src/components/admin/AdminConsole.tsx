@@ -918,8 +918,8 @@ export function AdminConsole() {
                 <span className="adm-live-pill"><span className="adm-live-dot" /> Live</span>
               </h2>
               <p>
-                Anonymous presence and recent actions across the public site and app. Visitor ids rotate daily, no
-                wallet addresses are collected, and browsers that send Do Not Track or Global Privacy Control are not
+                Privacy-minimal presence and recent actions across the public site and app. Visitor ids rotate daily,
+                no wallet addresses are collected, and browsers that send Do Not Track or Global Privacy Control are not
                 counted. Admin pages are excluded.
                 {siteActivity ? ` Updated ${new Date(siteActivity.generatedAt).toLocaleTimeString()} · refreshes every 15s.` : ' Loading…'}
               </p>
