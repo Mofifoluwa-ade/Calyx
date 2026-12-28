@@ -2,7 +2,7 @@
 
 > Phases 0 and 1 are built: see [SHIELD_PHASE_0_1.md](SHIELD_PHASE_0_1.md) for what shipped, how to run it and what was measured.
 
-Status: **plan, not built**. Targets Giwa Sepolia (91342, OP Stack) and Robinhood Chain Testnet (46630, Arbitrum Orbit / Nitro). Does not use Nym.
+Status: **Phases 0 and 1 built; Phases 2–4 are still a plan**. Targets Giwa Sepolia (91342, OP Stack) and Robinhood Chain Testnet (46630, Arbitrum Orbit / Nitro). Does not use Nym.
 
 ## 1. What we are protecting, and from whom
 

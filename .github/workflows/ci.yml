@@ -39,14 +39,21 @@ jobs:
         run: npm run build --workspace=@calyx/web
 
   agent-worker:
-    name: Agent worker checks (Nym Private Agent Mode)
+    name: Agent worker checks (Nym Private Agent Mode and Calyx Shield)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
       - name: Install workspace dependencies
         run: npm install
+      - name: Build and test Shield SDK
+        run: npm test --workspace=@calyx/shield-sdk
+      - name: Build and test Shield relay
+        run: npm test --workspace=@calyx/shield-relay
       - name: Build and test agent worker
         run: npm test --workspace=@calyx/agent-worker

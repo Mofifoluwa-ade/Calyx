@@ -115,7 +115,7 @@ To rerun from Node behind an HTTPS proxy, set `NODE_USE_ENV_PROXY=1`.
 | `@calyx/shield-circuits` | 6 passed (witness, proof, tampering, range check) |
 | `@calyx/shield-sdk` | 15 passed (keys, stealth, notes, BHTTP known-answer, OHTTP round trip and tampering) |
 | `@calyx/shield-relay` | 7 passed, including an anvil end-to-end: claim → settle → withdraw through relay → gateway → relayer |
-| `@calyx/agent-worker` | 17 passed. The shield CLI runs as a child process against anvil; the session address and the wallet each end with 0 ETH and 0 transactions sent |
+| `@calyx/agent-worker` | 18 passed. The shield CLI runs as a child process against anvil; the session address and the wallet each end with 0 ETH and 0 transactions sent |
 
 The anvil tests need Foundry on `PATH` or in `~/.foundry/bin`; without it they are skipped. Set `CALYX_SOLC` to a local solc binary to build offline.
 
