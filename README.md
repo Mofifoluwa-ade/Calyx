@@ -50,19 +50,19 @@ The worker is paid in the session's own stablecoin. On chains whose token suppor
 
 ## Live testnets
 
-Every configured network has the same escrow stack deployed and verified. Session tokens are 6-decimal testnet stablecoins.
+Every configured network has the escrow stack deployed and verified. Robinhood and Giwa were upgraded to the Shield-enabled `CalyxEscrow` (with signature-authorized worker actions) on 2026-12-28; Tempo, Elysium and BSC remain on the third-pass stack. Session tokens are 6-decimal testnet stablecoins.
 
 | Network | Chain ID | Gas token | Session token | Escrow | Verifier registry |
 | --- | ---: | --- | --- | --- | --- |
 | **Tempo Moderato** | 42431 | USD (faucet-funded) | OUSD `0x20c0000000000000000000006a37DA5C996874BE` | `0x559fF006D3A8A3459e932e35918B86531FD99C76` | `0x65E21b5EDc6AfB1546c73464AEa85E9cf5135D78` |
-| **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x618671989e6175e49ce3389b189bB38e4C133426` | `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c` |
-| **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0x1529378b39034737A63058e6823BCF07D73e766C` | `0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8` |
+| **Robinhood Chain Testnet** | 46630 | ETH | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` | `0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc` | `0x559fF006D3A8A3459e932e35918B86531FD99C76` |
+| **Giwa Sepolia** | 91342 | ETH | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` | `0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF` | `0xd4663208101EA9af49A79580Cd43E64E91CF2517` |
 | **Elysium Testnet** | 99801 | HYPE | Bridged USDC `0x7D29d8047B905000459c0E80c34a26CeedcB47b2` | `0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF` | `0x74a8125F35eA852F4946D5156F91bC5a4026113D` |
 | **BNB Smart Chain Testnet** | 97 | tBNB | Tidepool test USDC `0x38d81431B9f76d9699AF7517040D5221D9dEA252` | `0xc013F269b365E6C41C66E0f25Ad5d9F32C588638` | `0x022dde2F8d50F88d9134e3Ad6C5525D9583cD7F0` |
 
 - **Tempo** uses official testnet OUSD and Tempo's `tempo_fundAddress` faucet, which also funds test gas. OUSD's memo entry point reverts on the predeploy, so it is allowlisted as plain transfer (`memoSupport = false`).
-- **Robinhood** uses canonical testnet USDG with plain transfer (`memoSupport = false`). Legacy mock tUSD sessions remain readable on earlier contracts but the token is not allowlisted on the new escrow.
-- **Giwa** uses the existing test-only mock tUSD faucet token with TIP-20 memo support; no new mock token was deployed in the third-pass redeploy.
+- **Robinhood** uses canonical testnet USDG with plain transfer (`memoSupport = false`). The Shield-enabled escrow was deployed on 2026-12-28; legacy sessions remain readable on earlier contracts but the token is not allowlisted on the new escrow. Canonical ERC-5564 (`0x55649E01B5Df198D18D95b5cc5051630cfD45564`) and ERC-6538 (`0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538`) deployments are used.
+- **Giwa** uses the existing test-only mock tUSD faucet token with TIP-20 memo support; no new mock token was deployed. The Shield-enabled escrow was deployed on 2026-12-28, together with the ERC-5564 announcer (`0xb0b911a45974b0988Efe74E5015cBC28c48eA22c`) and ERC-6538 registry (`0xA5a684C9ce6B881b447F6DeAA0cF1a398f7B5327`).
 - **Elysium** uses canonical bridged testnet USDC (plain transfer, `memoSupport = false`). Legacy mock tUSD sessions remain readable on earlier contracts but the token is not allowlisted on the new escrow.
 - **Per-token memo flag:** memo support is set explicitly by the owner at allowlist time (`setSupportedToken(token, supported, memoSupport)`). Memo-flagged tokens get exactly one `transferWithMemo` attempt and never a plain-transfer retry (audit H4).
 - **Owner and fee recipient:** `0x0ECD411c781A1917899F0b7a5F26823a22cace4e`.
@@ -108,6 +108,17 @@ The agent worker (`services/agent-worker`) can route every BSC testnet RPC call 
 
 Private Agent Mode protects network metadata (operator IP, RPC/API destinations) for the agent worker. It does not hide onchain addresses, amounts or settlements, and it does not cover injected browser wallets. See [`docs/privacy/README.md`](docs/privacy/README.md) for the threat model, flow table, commands and Routing Report instructions; the generated Nym report is in [`docs/privacy/ROUTING_REPORT.md`](docs/privacy/ROUTING_REPORT.md) and the live BSC testnet lifecycle evidence is in [`docs/privacy/BSC_E2E_EVIDENCE.md`](docs/privacy/BSC_E2E_EVIDENCE.md).
 
+### Calyx Shield — in-house privacy (Giwa and Robinhood)
+
+Giwa Sepolia and Robinhood Chain Testnet use **Calyx Shield**, a Calyx-built privacy layer that does **not** use Nym:
+
+- **Fresh session identity:** the worker signs one fixed message locally; the SDK derives a fresh session address. The worker's funded wallet never touches the chain in this mode.
+- **Gasless signature actions:** the Shield-enabled `CalyxEscrow` adds EIP-712 worker authorizations — `claimSessionBySig`, `settleSessionBySig`, `releaseClaimBySig` and `withdrawClaimableBySig`. A relayer submits them and pays gas; the worker's share is credited to `claimable` and withdrawn by signature to an address the worker chooses.
+- **Oblivious HTTP network layer:** `services/shield-relay` runs an OHTTP relay and gateway. The relay sees the worker IP but only ciphertext; the gateway decrypts the request but sees the relay IP. The worker guard enforces that only the relay host is reachable.
+- **Stealth and pool groundwork:** ERC-5564 announcer and ERC-6538 registry reference contracts (deployed on Giwa; canonical deployments on Robinhood) plus a depth-24 Poseidon spend circuit in `packages/shield-circuits`. The circuit setup is **development-only** and must not be used for value before a real trusted-setup ceremony.
+
+The Shield escrow and Giwa stealth contracts are deployed, and the worker CLI (`shield-claim`, `shield-settle`, `shield-withdraw`) and SDK are built. Relay/gateway hosting, worker operator keys, the browser `/app` integration and the Phase 2 shielded pool are still next steps. BSC testnet keeps Nym Private Agent Mode; Tempo Moderato and Elysium do not have a network-privacy layer yet. See [`docs/privacy/SHIELD_PHASE_0_1.md`](docs/privacy/SHIELD_PHASE_0_1.md) and [`docs/privacy/SHIELD_PLAN.md`](docs/privacy/SHIELD_PLAN.md).
+
 ### `/brand` — identity system
 
 The Calyx visual language: logo, deep green / mint / paper palette, Playfair Display + Manrope + DM Mono type system, ticket motif, status pills, voice and accessibility principles, with downloadable marks and assets.
@@ -124,6 +135,7 @@ A custom "Void route" ticket page that keeps lost links inside the Calyx world a
 - `openSession` verifies the escrow balance increased by exactly the deposit (rejects fee-on-transfer/short deliveries), snapshots fee recipient, and supports reusing a terminal `sessionId` with an incremented generation.
 - Workers claim before expiry; `releaseClaim` gives up a claim; `cancelSession` atomically refunds before claim or once a claim is stale (7 days with no settlement), closing the squatter re-claim loop; `resetStaleClaim` clears a stale claim separately.
 - `settleSession` verifies an **EIP-712** cumulative voucher bound to `(sessionId, generation, worker, cumulativeAmount, isFinal, memoHash)`, pays only the new delta, takes the fee on that delta, closes/refunds only when final or full, and uses EIP-1271 for smart-account requesters.
+- Shield-enabled networks also expose worker signature authorizations with single-use nonces and deadlines: `claimSessionBySig`, `settleSessionBySig`, `releaseClaimBySig` and `withdrawClaimableBySig`. Relayed settlements credit `claimable` instead of pushing tokens to a gasless session address. The direct actions above remain unchanged.
 - Payout legs are measured by the escrow's own balance delta (`_attemptPay`), not the token's return value: a token that moves funds but returns false cannot also mint a `claimable` credit, and partial delivery credits only the shortfall. `withdrawClaimable` uses the same measurement.
 - Settlement is allowed until expiry + `SETTLEMENT_GRACE` (3 days); `refundExpiredSession` returns the unclaimed remainder after that window.
 - Failed payout legs credit `claimable[token][account]`, collected via `withdrawClaimable` / `withdrawClaimableTo` instead of blocking other legs.
@@ -145,11 +157,14 @@ Binding the generation, worker, final flag, memo, escrow address and chain ID me
 | Path | What it is |
 | --- | --- |
 | `apps/web` | Next.js product: landing, `/app` workspace, `/docs`, `/brand`, `/admin`, 404, session feed and faucet routes. |
-| `contracts` | Foundry project: `CalyxEscrow.sol`, `VerifierRegistry.sol`, `MockTIP20`, deployment script, tests and `DEPLOYMENT.md`. |
+| `contracts` | Foundry project: `CalyxEscrow.sol`, `VerifierRegistry.sol`, ERC-5564/6538 privacy reference contracts, `SpendVerifier`, `MockTIP20`, deployment script, tests and `DEPLOYMENT.md`. |
 | `packages/sdk` | TypeScript `SessionEngine` for computing voucher hashes, signing cumulative vouchers and verifying them off-chain. |
+| `packages/shield-sdk` | Calyx Shield client SDK: signature-derived keys, ERC-5564 stealth addresses, session keys, relayed authorizations, note helpers and OHTTP. |
+| `packages/shield-circuits` | Depth-24 Poseidon spend circuit, development Groth16 setup, verifier export and chain smoke check. |
 | `services/verifier` | Reference verifier runner that evaluates a proposed patch and signs a verification proof. |
-| `services/agent-worker` | BSC testnet agent worker with Nym Private Agent Mode, bypass guard, E2E lifecycle and routing-report generator. |
-| `docs/privacy` | Private Agent Mode threat model, outbound-flow coverage, Routing Report and limits. |
+| `services/shield-relay` | Calyx Shield OHTTP relay, allowlisted gateway and gasless transaction relayer for Giwa and Robinhood. |
+| `services/agent-worker` | Agent worker: Nym Private Agent Mode on BSC testnet; Calyx Shield mode (`shield-claim`, `shield-settle`, `shield-withdraw`) on Giwa and Robinhood. |
+| `docs/privacy` | Nym Private Agent Mode threat model and Routing Report, plus Calyx Shield Phase 0/1 status and plan. |
 
 Useful deeper reads:
 
@@ -176,3 +191,4 @@ Dark mode is first-class across the landing page, app, docs, brand guidelines, a
 - **Session data is public.** Balances, sessions and events live on public testnets. Presence analytics use a random browser id that rotates every UTC day and are stored on the server (local file, or Vercel KV / Upstash Redis when configured). Without durable storage configured on a serverless host, presence falls back to in-memory and resets on cold start.
 - **Web analytics privacy.** No wallet addresses, user agents, page titles, referrers or query strings are collected; Global Privacy Control and Do Not Track are honoured in the browser and on the server; Settings has an opt-out; Vercel Web Analytics runs through the same filter. Presence and events expire after 24 hours, daily counts after 8 days. Data written by earlier versions is scrubbed on read and write. See [`docs/privacy/WEB_ANALYTICS.md`](docs/privacy/WEB_ANALYTICS.md).
 - **Nym privacy scope.** Private Agent Mode hides agent network metadata (IP and RPC/API destinations) by carrying all agent flows over the Nym mixnet. It does not provide onchain address or amount privacy; onchain sessions remain public.
+- **Calyx Shield scope.** On Giwa and Robinhood, Shield targets worker network metadata (OHTTP relay/gateway) and wallet-to-session linkage (fresh session address plus a gasless relayer). Onchain budgets, timing, requester addresses and the withdrawal destination remain public; OHTTP protects users only when the relay and gateway are operated separately. The browser app is not yet routed through Shield, and the development circuit setup must be replaced by a real ceremony before any value-bearing use.

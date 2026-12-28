@@ -2,6 +2,8 @@
 
 Status of the in-house privacy work for **Giwa Sepolia (91342)** and **Robinhood Chain Testnet (46630)**. The plan is in [SHIELD_PLAN.md](SHIELD_PLAN.md); this file covers what was built, how to run it, what was measured, and what is still public.
 
+**Deployed on testnet (2026-12-28):** the Shield-enabled `CalyxEscrow` and new `VerifierRegistry` are live on Robinhood (`0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc` / `0x559fF006D3A8A3459e932e35918B86531FD99C76`) and Giwa (`0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF` / `0xd4663208101EA9af49A79580Cd43E64E91CF2517`). Giwa also has the ERC-5564 announcer (`0xb0b911a45974b0988Efe74E5015cBC28c48eA22c`) and ERC-6538 registry (`0xA5a684C9ce6B881b447F6DeAA0cF1a398f7B5327`); Robinhood uses the canonical deployments. Relay/gateway hosting and browser `/app` integration are still pending.
+
 BNB Smart Chain Testnet keeps Nym Private Agent Mode ([README.md](README.md)). Shield does not use Nym.
 
 ## What a worker gets after Phase 1
@@ -100,10 +102,10 @@ Read-only checks with `packages/shield-circuits/scripts/chain-smoke.mjs`: `eth_c
 | BN254 pairing (0x08) | ok | ok |
 | `SpendVerifier` on the fixture proof | valid accepted, tampered rejected | valid accepted, tampered rejected |
 | Groth16 verify, tx total | 244,792 gas (~223.8k execution; local forge: 221,586) | 244,792 gas |
-| Canonical ERC-5564 announcer `0x55649E01…D45564` | deployed | **not deployed** |
-| Canonical ERC-6538 registry `0x6538E6bf…5d6538` | deployed | **not deployed** |
+| Canonical ERC-5564 announcer `0x55649E01…D45564` | deployed | **not deployed** (reference announcer deployed at `0xb0b911a4…a22c`) |
+| Canonical ERC-6538 registry `0x6538E6bf…5d6538` | deployed | **not deployed** (reference registry deployed at `0xA5a684C9…5327`) |
 
-Plan for Giwa: deploy `contracts/src/privacy/ERC5564Announcer.sol` and `ERC6538Registry.sol`. They will not land at the canonical addresses, because those addresses come from the reference bytecode, so the app and SDK need the Giwa addresses as configuration.
+Giwa uses the reference deployments at the addresses above, because the canonical addresses come from the canonical bytecode. The app and SDK need those Giwa addresses as configuration.
 
 To rerun from Node behind an HTTPS proxy, set `NODE_USE_ENV_PROXY=1`.
 
@@ -121,10 +123,12 @@ The anvil tests need Foundry on `PATH` or in `~/.foundry/bin`; without it they a
 
 ## Deployment steps (owner)
 
-1. **Redeploy `CalyxEscrow` on Robinhood and Giwa.** The relayed actions are new code; the current deployments do not have them. Update `NEXT_PUBLIC_CALYX_RHC_TESTNET_ESCROW` / `NEXT_PUBLIC_CALYX_GIWA_TESTNET_ESCROW` (or the deployment records) to the new addresses, then re-list tokens with `setSupportedToken`.
-2. Deploy the ERC-5564 announcer and ERC-6538 registry on Giwa.
-3. Pick the two operators, run `keygen` on the gateway side, and publish the key config list somewhere the agent can pin it (the docs page and `llms.txt`).
-4. Fund the relayer key with a little testnet ETH on both chains.
+1. ~~**Redeploy `CalyxEscrow` on Robinhood and Giwa.**~~ Done 2026-12-28; the app deployment records now point at the Shield-enabled addresses above. Existing tokens were re-allowlisted with their memo flags.
+2. ~~Deploy the ERC-5564 announcer and ERC-6538 registry on Giwa.~~ Done 2026-12-28 (addresses above); Robinhood uses the canonical deployments.
+3. Pick the two operators, run `keygen` on the gateway side, and publish the key config list somewhere the agent can pin it (the docs page and `llms.txt`). **Pending.**
+4. Fund the relayer key with a little testnet ETH on both chains. **Pending.**
+5. Wire `/app` to the `*BySig` actions and (optionally) the stealth/OHTTP flow. **Pending.**
+6. Run a real trusted-setup ceremony before any value-bearing circuit use, after the privacy end-to-end test. **Pending.**
 
 ## Known limits
 

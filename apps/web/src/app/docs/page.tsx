@@ -343,7 +343,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x618671989e6175e49ce3389b189bB38e4C133426" /></dd>
+                      <dd><CopyInline value="0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -351,7 +351,7 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xb0b911a45974b0988Efe74E5015cBC28c48eA22c" /></dd>
+                      <dd><CopyInline value="0x559fF006D3A8A3459e932e35918B86531FD99C76" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -362,7 +362,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://explorer.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">explorer.testnet.chain.robinhood.com</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Sessions use canonical testnet USDG (6 decimals). The in-app faucet button opens the <a href="https://faucet.paxos.com/?network=robinhood" target="_blank" rel="noreferrer">Paxos USDG faucet</a>; get testnet ETH from the <a href="https://faucet.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">official Robinhood faucet</a>. Legacy mock tUSD sessions remain readable on earlier contracts.</p>
+                  <p className="dc-net-note">Sessions use canonical testnet USDG (6 decimals). The escrow was upgraded to the Shield-enabled build on 2026-12-28; legacy sessions remain readable on earlier contracts. Stealth addresses use the canonical ERC-5564 announcer and ERC-6538 registry deployed on this chain. The in-app faucet button opens the <a href="https://faucet.paxos.com/?network=robinhood" target="_blank" rel="noreferrer">Paxos USDG faucet</a>; get testnet ETH from the <a href="https://faucet.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">official Robinhood faucet</a>.</p>
                 </article>
 
                 <article className="dc-net">
@@ -376,7 +376,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x1529378b39034737A63058e6823BCF07D73e766C" /></dd>
+                      <dd><CopyInline value="0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -384,7 +384,15 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8" /></dd>
+                      <dd><CopyInline value="0xd4663208101EA9af49A79580Cd43E64E91CF2517" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-5564 announcer</dt>
+                      <dd><CopyInline value="0xb0b911a45974b0988Efe74E5015cBC28c48eA22c" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-6538 registry</dt>
+                      <dd><CopyInline value="0xA5a684C9ce6B881b447F6DeAA0cF1a398f7B5327" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -395,7 +403,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://sepolia-explorer.giwa.io" target="_blank" rel="noreferrer">sepolia-explorer.giwa.io</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Uses the test-only mock tUSD token minted by the in-app faucet. Get testnet ETH from a Giwa faucet to pay gas.</p>
+                  <p className="dc-net-note">Uses the test-only mock tUSD token minted by the in-app faucet. The escrow was upgraded to the Shield-enabled build on 2026-12-28; legacy sessions remain readable on earlier contracts. ERC-5564/6538 reference contracts are deployed here because the canonical deployments are absent on Giwa. Get testnet ETH from a Giwa faucet to pay gas.</p>
                 </article>
 
                 <article className="dc-net">
@@ -635,6 +643,19 @@ Live testnets. <em>One escrow model.</em>
                   Run <code>node services/agent-worker/dist/cli.js routing-report --runs 3</code> to produce the sanitized Nym Routing Report. Full threat model and commands live in <code>docs/privacy/README.md</code> and <code>services/agent-worker/README.md</code>.
                 </p>
               </div>
+
+              <h3>Calyx Shield (Giwa Sepolia and Robinhood Chain Testnet)</h3>
+              <div className="dc-prose">
+                <p>
+                  Giwa Sepolia and Robinhood Chain Testnet use <strong>Calyx Shield</strong>, an in-house privacy layer that does not use Nym. A worker signs one fixed message locally to derive a fresh session address, which never needs gas: the claim, settlement, release and withdrawal are EIP-712 authorizations submitted by a relayer through <code>claimSessionBySig</code>, <code>settleSessionBySig</code>, <code>releaseClaimBySig</code> and <code>withdrawClaimableBySig</code>.
+                </p>
+                <p>
+                  Worker network requests use Oblivious HTTP: a relay sees the worker IP but only ciphertext, and a gateway sees the request but only the relay IP. An enforcing socket guard allows only the relay host. ERC-5564 announcer and ERC-6538 registry reference contracts are deployed on Giwa; Robinhood uses the canonical deployments. The Shield-enabled escrow and Giwa stealth contracts are deployed; relay/gateway hosting, browser app integration and the Phase 2 shielded pool are still next steps.
+                </p>
+                <p>
+                  BSC testnet keeps Nym Private Agent Mode. Tempo Moderato and Elysium do not have a network-privacy layer yet. See <code>docs/privacy/SHIELD_PHASE_0_1.md</code> for the full status and limits; the circuit setup is development-only until a trusted-setup ceremony is completed.
+                </p>
+              </div>
             </section>
 
             <section className="dc-section" id="security">
@@ -648,7 +669,8 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>Owner controls.</strong> The deployer owns the escrow and registry and can allowlist tokens (with a per-token TIP-20 memo flag), set the fee recipient and set the protocol fee (max 10%). Ownership transfer is two-step through <code>transferOwnership</code> / <code>acceptOwnership</code>.</li>
                 <li><strong>Local briefs.</strong> Titles and descriptions are stored in browser local storage, not on-chain and not synced between devices.</li>
                 <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Giwa and legacy Robinhood/Elysium sessions) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
-                <li><strong>Nym privacy scope.</strong> Private Agent Mode hides agent network metadata (IP and RPC/API destinations), not onchain addresses, amounts or sessions. Browser wallet traffic stays outside the worker boundary.</li>
+                <li><strong>Nym privacy scope.</strong> Private Agent Mode hides agent network metadata (IP and RPC/API destinations) on BSC testnet, not onchain addresses, amounts or sessions. Browser wallet traffic stays outside the worker boundary.</li>
+                <li><strong>Calyx Shield scope.</strong> On Giwa and Robinhood, Shield targets worker network metadata and wallet-to-session linkage through OHTTP, fresh per-session addresses and a gasless relayer. Amounts, timing and withdrawal destinations remain public; the browser app is not yet routed through Shield, and the circuit setup is development-only until a real ceremony is run.</li>
                 <li><strong>Not audited.</strong> This is testnet software. Treat it as a prototype, not production custody.</li>
               </ul>
 
@@ -665,7 +687,7 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>No fingerprinting data.</strong> No user agent, page title, referrer, query string or cookie is collected. Your IP address is only held in memory for a one-minute rate limit and is never written to analytics storage.</li>
                 <li><strong>Short retention.</strong> Presence and recent actions expire after 24 hours; daily counts are kept for 8 days.</li>
                 <li><strong>Vercel Web Analytics</strong> follows the same rules: it is cookieless, skips opted-out browsers and admin pages, and receives URLs without query strings.</li>
-                <li><strong>What analytics cannot hide.</strong> Your wallet talks to public testnet RPC providers directly, and everything you do on-chain is public. Browser wallet traffic is outside the Nym Private Agent Mode boundary.</li>
+                <li><strong>What analytics cannot hide.</strong> Your wallet talks to public testnet RPC providers directly, and everything you do on-chain is public. Browser wallet traffic is outside the Nym Private Agent Mode and Calyx Shield worker boundaries.</li>
               </ul>
             </section>
 

@@ -12,9 +12,20 @@ Calyx is configured for testnets only. The supported chain IDs are:
 
 ## Live deployment
 
+### Shield Phase 0/1 redeployment (2026-12-28, PR #29)
+
+Robinhood Chain Testnet and Giwa Sepolia were redeployed with the Shield-enabled `CalyxEscrow` (third-pass fixes plus EIP-712 signature-authorized worker actions) and fresh `VerifierRegistry` contracts, using the existing allowlisted tokens (`CALYX_EXISTING_TOKEN`), so no new mock token was deployed. The ERC-5564 announcer and ERC-6538 registry reference contracts were deployed on Giwa because the canonical deployments are absent there; Robinhood uses the canonical deployments.
+
+| Network | `CalyxEscrow` | `VerifierRegistry` | Session token | Shield privacy contracts |
+| --- | --- | --- | --- | --- |
+| Robinhood (46630) | `0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc` | `0x559fF006D3A8A3459e932e35918B86531FD99C76` | USDG `0x7E955252E15c84f5768B83c41a71F9eba181802F` (memo disabled) | Canonical ERC-5564 `0x55649E01B5Df198D18D95b5cc5051630cfD45564`; ERC-6538 `0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538` |
+| Giwa (91342) | `0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF` | `0xd4663208101EA9af49A79580Cd43E64E91CF2517` | Mock tUSD `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` (memo enabled) | ERC-5564 announcer `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c`; ERC-6538 registry `0xA5a684C9ce6B881b447F6DeAA0cF1a398f7B5327` |
+
+Deployed from the PR #29 branch with the same owner/fee recipient (`0x0ECD411c781A1917899F0b7a5F26823a22cace4e`) and 150 bps fee. Verified on-chain: owner, fee recipient, fee, token allowlist, memo flag, contract code, and the presence of the new `workerNonceUsed` / `hashTypedData` views and ERC-5564/6538 entry points. The previous third-pass contracts remain on-chain with their historical sessions, but the app and docs now point at these addresses. Relay/gateway operators, worker keys and browser `/app` integration are still pending.
+
 ### Third-pass redeployment (2026-12-17, PR #24)
 
-All five testnets now run the third-pass audit-fixed stack: only the assigned worker may submit a settlement voucher below the full budget (the requester or anyone else may submit only a full-budget voucher), so a requester cannot undercut a voucher already handed to the worker. This builds on the second-pass PR #22 fixes (atomic stale-claim cancellation, escrow-balance-delta payout measurement) and the PR #18 fixes (H1–H4, M1–M6, L1/L3/L4/L5).
+Tempo Moderato, Elysium Testnet and BNB Smart Chain Testnet still run the third-pass audit-fixed stack: only the assigned worker may submit a settlement voucher below the full budget (the requester or anyone else may submit only a full-budget voucher), so a requester cannot undercut a voucher already handed to the worker. This builds on the second-pass PR #22 fixes (atomic stale-claim cancellation, escrow-balance-delta payout measurement) and the PR #18 fixes (H1–H4, M1–M6, L1/L3/L4/L5). Robinhood and Giwa later moved to the Shield build above, which retains all of these fixes.
 
 Each chain was redeployed with an existing allowlisted token (`CALYX_EXISTING_TOKEN`), so no new mock token was deployed: OUSD on Tempo, USDG on Robinhood, existing mock tUSD on Giwa, canonical bridged USDC on Elysium, and canonical BSC testnet USDC on BNB Smart Chain Testnet. Previous contracts remain on-chain with their historical sessions, but the app, SDK and docs point at these new addresses.
 
@@ -32,25 +43,35 @@ Tempo uses the official testnet **OUSD** stablecoin (`0x20c000000000000000000000
 
 ### Robinhood Chain Testnet (chain ID 46630)
 
+Current Shield-enabled deployment (2026-12-28):
+
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x618671989e6175e49ce3389b189bB38e4C133426` |
+| `CalyxEscrow` | `0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc` |
 | USDG (session token, allowlisted, memo disabled) | `0x7E955252E15c84f5768B83c41a71F9eba181802F` |
-| `VerifierRegistry` | `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c` |
+| `VerifierRegistry` | `0x559fF006D3A8A3459e932e35918B86531FD99C76` |
+| ERC-5564 announcer (canonical) | `0x55649E01B5Df198D18D95b5cc5051630cfD45564` |
+| ERC-6538 registry (canonical) | `0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538` |
 
-- Robinhood sessions use canonical testnet **USDG** (6 decimals, plain transfer). Legacy mock tUSD sessions remain readable on earlier contracts but the legacy token is not allowlisted on this redeployment. USDG can be claimed from the Paxos faucet where available; testnet ETH for gas comes from the official Robinhood faucet.
-- Explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x618671989e6175e49ce3389b189bB38e4C133426).
+- Robinhood sessions use canonical testnet **USDG** (6 decimals, plain transfer). Legacy and third-pass sessions remain readable on earlier contracts; the app now points at the Shield-enabled escrow.
+- USDG can be claimed from the Paxos faucet where available; testnet ETH for gas comes from the official Robinhood faucet.
+- Explorer: [escrow](https://explorer.testnet.chain.robinhood.com/address/0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc).
 
 ### Giwa Sepolia (chain ID 91342)
 
+Current Shield-enabled deployment (2026-12-28):
+
 | Contract | Address |
 | --- | --- |
-| `CalyxEscrow` | `0x1529378b39034737A63058e6823BCF07D73e766C` |
+| `CalyxEscrow` | `0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF` |
 | Mock `tUSD` (existing test-only token, allowlisted with TIP-20 memo) | `0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7` |
-| `VerifierRegistry` | `0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8` |
+| `VerifierRegistry` | `0xd4663208101EA9af49A79580Cd43E64E91CF2517` |
+| ERC-5564 announcer (reference) | `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c` |
+| ERC-6538 registry (reference) | `0xA5a684C9ce6B881b447F6DeAA0cF1a398f7B5327` |
 
-- Giwa sessions use the existing test-only mock tUSD token (no new mock token was deployed in this redeploy) with the in-app faucet (unrestricted test mint). Memo support is enabled for this token.
-- Explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x1529378b39034737A63058e6823BCF07D73e766C).
+- Giwa sessions use the existing test-only mock tUSD token (no new mock token was deployed) with the in-app faucet (unrestricted test mint). Memo support is enabled for this token.
+- The reference stealth contracts are used on Giwa because the canonical deployments are absent there; they will not land at the canonical addresses.
+- Explorer: [escrow](https://sepolia-explorer.giwa.io/address/0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF).
 
 ### Elysium Testnet (chain ID 99801)
 
@@ -115,6 +136,28 @@ forge script script/DeployCalyx.s.sol:DeployCalyx \
 ```
 
 The deploy script rejects every other chain ID, including local Anvil and mainnets. It requires `PRIVATE_KEY` and `CALYX_FEE_RECIPIENT`; it has no development-key fallback.
+
+### Shield deployment commands (2026-12-28)
+
+```sh
+# Robinhood: existing USDG, memo disabled
+CALYX_EXISTING_TOKEN=0x7E955252E15c84f5768B83c41a71F9eba181802F \
+CALYX_TOKEN_MEMO_SUPPORT=false \
+forge script script/DeployCalyx.s.sol:DeployCalyx \
+  --rpc-url robinhood_testnet --broadcast --slow
+
+# Giwa: existing mock tUSD, memo enabled
+CALYX_EXISTING_TOKEN=0xE3Bc488Ae206A02ccF2892148eCaF915Ff505ef7 \
+CALYX_TOKEN_MEMO_SUPPORT=true \
+forge script script/DeployCalyx.s.sol:DeployCalyx \
+  --rpc-url giwa_sepolia --broadcast --slow
+
+# Giwa ERC-5564/6538 reference contracts
+forge create src/privacy/ERC5564Announcer.sol:ERC5564Announcer \
+  --rpc-url giwa_sepolia --private-key "$PRIVATE_KEY" --broadcast
+forge create src/privacy/ERC6538Registry.sol:ERC6538Registry \
+  --rpc-url giwa_sepolia --private-key "$PRIVATE_KEY" --broadcast
+```
 
 ### Existing-token memo flags
 
