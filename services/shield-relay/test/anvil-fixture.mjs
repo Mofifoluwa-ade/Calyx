@@ -47,8 +47,8 @@ export async function startShieldStack({ relayerDelayMs = 50 } = {}) {
   const cleanup = [() => rmSync(outDir, { recursive: true, force: true })];
   const close = () => { for (const fn of cleanup.reverse()) fn(); };
   try {
-    const solc = process.env.CALYX_SOLC ? ['--use', process.env.CALYX_SOLC] : [];
-    execFileSync(which('forge'), ['build', '--offline', ...solc, '--out', outDir, '--cache-path', join(outDir, 'cache'), 'src/CalyxEscrow.sol', 'test/mocks/MockTIP20.sol'], { cwd: contractsDir, stdio: 'pipe' });
+    const solc = process.env.CALYX_SOLC ? ['--offline', '--use', process.env.CALYX_SOLC] : [];
+    execFileSync(which('forge'), ['build', ...solc, '--out', outDir, '--cache-path', join(outDir, 'cache'), 'src/CalyxEscrow.sol', 'test/mocks/MockTIP20.sol'], { cwd: contractsDir, stdio: 'pipe' });
     const artifact = (file, name) => JSON.parse(readFileSync(join(outDir, file, `${name}.json`), 'utf8'));
     const escrowArtifact = artifact('CalyxEscrow.sol', 'CalyxEscrow');
     const tokenArtifact = artifact('MockTIP20.sol', 'MockTIP20');
