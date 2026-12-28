@@ -1,0 +1,16 @@
+{
+  "name": "@calyx/shield-circuits",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calyx Shield circom circuits, Groth16 dev setup and generated Solidity verifiers",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "circomlib": "2.0.5",
+    "circomlibjs": "0.1.7",
+    "snarkjs": "0.7.5"
+  }
+}

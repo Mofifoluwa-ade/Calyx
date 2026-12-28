@@ -19,6 +19,13 @@ export interface GuardOptions {
    * the connect attempt. Defaults to true.
    */
   enforce?: boolean;
+  /**
+   * Hosts the app phase may reach even if tunnel setup never contacted
+   * them. Shield mode lists its OHTTP relay here and has no setup phase.
+   */
+  allowHosts?: string[];
+  /** What a bypass goes around, for messages ("the Nym mixnet"). */
+  networkLabel?: string;
 }
 
 export interface GuardResult {
@@ -59,13 +66,21 @@ export class RoutingBypassGuard {
   private subscribed = false;
   private readonly setupHostSet = new Set<string>();
   readonly enforce: boolean;
+  private readonly allowHosts: Set<string>;
+  private readonly networkLabel: string;
 
   constructor(options: GuardOptions = {}) {
     this.enforce = options.enforce ?? true;
+    this.allowHosts = new Set((options.allowHosts ?? []).map((host) => host.toLowerCase()));
+    this.networkLabel = options.networkLabel ?? 'the Nym mixnet';
+  }
+
+  private allowed(host: string): boolean {
+    return this.setupHostSet.has(host) || this.allowHosts.has(host.toLowerCase());
   }
 
   private blocks(openedIn: GuardPhase, host: string): boolean {
-    return this.enforce && openedIn === 'app' && !this.setupHostSet.has(host);
+    return this.enforce && openedIn === 'app' && !this.allowed(host);
   }
 
   private readonly onSocket = (message: unknown) => {
@@ -86,7 +101,7 @@ export class RoutingBypassGuard {
         // net.Socket checks `connecting` after emitting 'lookup', so destroying
         // here stops the connection before any packet reaches the destination.
         record({ phase: openedIn, host: name, blocked: true });
-        socket.destroy(bypassError(name));
+        socket.destroy(bypassError(name, this.networkLabel));
       }
     });
     socket.on('connectionAttempt', (ip: string, port: number) => {
@@ -99,7 +114,7 @@ export class RoutingBypassGuard {
         // socket down on the next microtask: before the connect completes and
         // before any request bytes are written.
         queueMicrotask(() => {
-          if (!socket.destroyed) socket.destroy(bypassError(target));
+          if (!socket.destroyed) socket.destroy(bypassError(target, this.networkLabel));
         });
       }
     });
@@ -139,7 +154,9 @@ export class RoutingBypassGuard {
     ];
     const setupSet = new Set(setupHosts);
     const appConnections = this.connections.filter((connection) => connection.phase === 'app');
-    const bypass = appConnections.filter((connection) => !setupSet.has(connection.host));
+    const bypass = appConnections.filter(
+      (connection) => !setupSet.has(connection.host) && !this.allowHosts.has(connection.host.toLowerCase()),
+    );
     return {
       ok: bypass.length === 0,
       mechanism: this.enforce
@@ -147,7 +164,7 @@ export class RoutingBypassGuard {
         : 'node:diagnostics_channel net.client.socket, detect-only (started before Nym tunnel setup)',
       enforced: this.enforce,
       nodeVersion: process.versions.node,
-      setupHosts,
+      setupHosts: [...setupHosts, ...[...this.allowHosts].filter((host) => !setupSet.has(host))],
       appConnections,
       bypass,
       limits: [
@@ -171,9 +188,9 @@ export class RoutingBypassGuard {
   }
 }
 
-function bypassError(host: string): Error {
+function bypassError(host: string, networkLabel = 'the Nym mixnet'): Error {
   const error = new Error(
-    `Private Agent Mode blocked a direct connection to ${host}: it would bypass the Nym mixnet.`,
+    `Private Agent Mode blocked a direct connection to ${host}: it would bypass ${networkLabel}.`,
   ) as Error & { code?: string };
   error.code = 'CALYX_MIXNET_BYPASS_BLOCKED';
   return error;

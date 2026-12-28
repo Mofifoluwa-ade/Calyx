@@ -216,3 +216,25 @@ test('private transport routes every fetch through mixFetch and labels it mixnet
   assert.deepEqual(summarizeRoutes(audit.records), { mixnet: 1, clearnet: 0, failed: 0 });
   await transport.close();
 });
+
+test('shield guard lets the relay host through and blocks everything else', async () => {
+  await withServer(async (port, hits) => {
+    const guard = new RoutingBypassGuard({ allowHosts: ['127.0.0.1'], networkLabel: 'the Calyx Shield relay' });
+    try {
+      guard.start();
+      guard.setPhase('app');
+      await connectOnce('127.0.0.1', port);
+      assert.equal(hits(), 1, 'the relay host is allowed');
+      // A hostname is blocked after DNS lookup, before any SYN.
+      await connectOnce('localhost', port);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      assert.equal(hits(), 1, 'any other host is stopped before it connects');
+    } finally {
+      guard.stop();
+    }
+    const result = guard.result();
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.bypass.map((item) => [item.host, item.blocked]), [['localhost', true]]);
+    assert.ok(result.setupHosts.includes('127.0.0.1'));
+  });
+});

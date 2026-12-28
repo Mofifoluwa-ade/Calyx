@@ -1,0 +1,26 @@
+{
+  "name": "@calyx/shield-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calyx Shield network layer: an Oblivious HTTP relay, a gateway with allowlisted targets, and a transaction relayer for signed escrow actions",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": { "calyx-shield-relay": "dist/cli.js" },
+  "engines": { "node": ">=22.17.0" },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "keygen": "node dist/cli.js keygen",
+    "gateway": "node dist/cli.js gateway",
+    "relay": "node dist/cli.js relay"
+  },
+  "dependencies": {
+    "@calyx/shield-sdk": "0.1.0",
+    "viem": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.4.0"
+  }
+}

@@ -31,6 +31,14 @@ interface IERC1271 {
  * Third-pass fix 2026-12-17: only the worker may settle a voucher below the
  * full budget, so the requester cannot void a larger voucher the worker
  * already holds by closing first with a smaller final one.
+ *
+ * Calyx Shield Phase 1: every worker action (claim, settle, release claim,
+ * withdraw claimable) can also be authorized by an EIP-712 signature from
+ * the worker and submitted by anyone, typically a gas relayer. A worker can
+ * then use a fresh address per session that never holds gas, so nothing
+ * onchain links the session to the worker's funded wallet. Authorizations
+ * bind the escrow, chain, session generation and exact parameters, carry a
+ * deadline and use single-use unordered nonces.
  */
 contract CalyxEscrow {
     enum SessionState { NONE, OPEN, SETTLED, REFUNDED }
@@ -73,7 +81,22 @@ contract CalyxEscrow {
     bytes32 public constant VOUCHER_TYPEHASH = keccak256(
         "Voucher(bytes32 sessionId,uint32 generation,address worker,uint256 cumulativeAmount,bool isFinal,bytes32 memoHash)"
     );
-    bytes32 private immutable _domainSeparator;
+    bytes32 public constant CLAIM_TYPEHASH = keccak256(
+        "ClaimAuthorization(bytes32 sessionId,uint32 generation,address worker,uint256 nonce,uint256 deadline)"
+    );
+    bytes32 public constant SETTLE_TYPEHASH = keccak256(
+        "SettleAuthorization(bytes32 sessionId,uint32 generation,address worker,uint256 cumulativeAmount,bool isFinal,bytes32 memoHash,uint256 nonce,uint256 deadline)"
+    );
+    bytes32 public constant RELEASE_TYPEHASH = keccak256(
+        "ReleaseAuthorization(bytes32 sessionId,uint32 generation,address worker,uint256 nonce,uint256 deadline)"
+    );
+    bytes32 public constant WITHDRAW_TYPEHASH = keccak256(
+        "WithdrawAuthorization(address token,address worker,address to,uint256 nonce,uint256 deadline)"
+    );
+    /// @notice Single-use nonces for signature-authorized worker actions.
+    mapping(address => mapping(uint256 => bool)) public workerNonceUsed;
+    bytes32 private immutable _cachedDomainSeparator;
+    uint256 private immutable _cachedChainId;
 
     event SessionWorkerAssigned(bytes32 indexed sessionId, address indexed worker);
     event SessionClaimReleased(bytes32 indexed sessionId, address indexed worker);
@@ -100,6 +123,7 @@ contract CalyxEscrow {
     event SessionRefunded(bytes32 indexed sessionId, address indexed requester, uint256 refundedAmount);
     event ClaimableCredited(address indexed token, address indexed account, uint256 amount);
     event ClaimableWithdrawn(address indexed token, address indexed account, address indexed to, uint256 amount);
+    event WorkerNonceUsed(address indexed worker, uint256 nonce);
     event FeeRecipientUpdated(address newRecipient);
     event ProtocolFeeUpdated(uint16 newFeeBps);
     event SupportedTokenUpdated(address indexed token, bool supported, bool memoSupport);
@@ -123,7 +147,12 @@ contract CalyxEscrow {
         require(_feeRecipient != address(this), "Fee recipient cannot be escrow");
         owner = msg.sender;
         feeRecipient = _feeRecipient;
-        _domainSeparator = keccak256(
+        _cachedChainId = block.chainid;
+        _cachedDomainSeparator = _buildDomainSeparator();
+    }
+
+    function _buildDomainSeparator() private view returns (bytes32) {
+        return keccak256(
             abi.encode(
                 keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
                 keccak256(bytes("CalyxEscrow")),
@@ -134,8 +163,14 @@ contract CalyxEscrow {
         );
     }
 
+    /// @dev Recomputed if the chain id changes (a fork), so vouchers and
+    /// worker authorizations signed for one chain are invalid on the other.
+    function _domainSeparator() private view returns (bytes32) {
+        return block.chainid == _cachedChainId ? _cachedDomainSeparator : _buildDomainSeparator();
+    }
+
     function domainSeparator() external view returns (bytes32) {
-        return _domainSeparator;
+        return _domainSeparator();
     }
 
     /**
@@ -231,7 +266,7 @@ contract CalyxEscrow {
                 keccak256(tip20Memo)
             )
         );
-        return keccak256(abi.encodePacked("\x19\x01", _domainSeparator, structHash));
+        return keccak256(abi.encodePacked("\x19\x01", _domainSeparator(), structHash));
     }
 
     /**
@@ -249,6 +284,58 @@ contract CalyxEscrow {
         bytes memory signature,
         bytes memory tip20Memo
     ) external nonReentrant {
+        _settle(sessionId, msg.sender, totalCumulativeAmount, isFinal, signature, tip20Memo, false);
+    }
+
+    /**
+     * @notice settleSession on behalf of the assigned worker. The worker's
+     * authorization binds the exact voucher being cashed (cumulative amount,
+     * final flag, memo), so a relayer can submit it but cannot pick a
+     * different voucher. It counts as the worker's own submission for the
+     * worker-only partial-settlement rule.
+     */
+    function settleSessionBySig(
+        bytes32 sessionId,
+        uint256 totalCumulativeAmount,
+        bool isFinal,
+        bytes memory voucherSignature,
+        bytes memory tip20Memo,
+        uint256 nonce,
+        uint256 deadline,
+        bytes memory workerSignature
+    ) external nonReentrant {
+        Session storage session = sessions[sessionId];
+        address worker = session.worker;
+        require(worker != address(0), "Worker not assigned");
+        bytes32 structHash = keccak256(
+            abi.encode(
+                SETTLE_TYPEHASH,
+                sessionId,
+                session.generation,
+                worker,
+                totalCumulativeAmount,
+                isFinal,
+                keccak256(tip20Memo),
+                nonce,
+                deadline
+            )
+        );
+        _useWorkerAuthorization(worker, structHash, nonce, deadline, workerSignature);
+        // The worker's share is credited, not pushed: a relayed worker address
+        // holds no gas, so tokens sent to it would be stuck. The worker moves
+        // the credit with withdrawClaimableBySig to an address of its choice.
+        _settle(sessionId, worker, totalCumulativeAmount, isFinal, voucherSignature, tip20Memo, true);
+    }
+
+    function _settle(
+        bytes32 sessionId,
+        address caller,
+        uint256 totalCumulativeAmount,
+        bool isFinal,
+        bytes memory signature,
+        bytes memory tip20Memo,
+        bool creditWorker
+    ) internal {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
         require(
@@ -264,7 +351,7 @@ contract CalyxEscrow {
         // worker holds. Otherwise the requester could close the session with
         // a small final voucher and void a larger one already handed over.
         require(
-            msg.sender == session.worker || totalCumulativeAmount == session.maxDeposit,
+            caller == session.worker || totalCumulativeAmount == session.maxDeposit,
             "Only worker can settle partial"
         );
 
@@ -287,7 +374,14 @@ contract CalyxEscrow {
         session.claimedAmount = totalCumulativeAmount;
         if (closes) session.state = SessionState.SETTLED;
 
-        _pay(session.token, session.worker, netWorkerAmount, tip20Memo);
+        if (creditWorker) {
+            if (netWorkerAmount > 0) {
+                claimable[session.token][session.worker] += netWorkerAmount;
+                emit ClaimableCredited(session.token, session.worker, netWorkerAmount);
+            }
+        } else {
+            _pay(session.token, session.worker, netWorkerAmount, tip20Memo);
+        }
         if (feeAmount > 0) _pay(session.token, session.feeRecipient, feeAmount, tip20Memo);
         if (refundAmount > 0) _pay(session.token, session.requester, refundAmount, "REFUND");
 
@@ -347,22 +441,63 @@ contract CalyxEscrow {
     }
 
     function claimSession(bytes32 sessionId) external nonReentrant {
+        _claim(sessionId, msg.sender);
+    }
+
+    /// @notice claimSession for `worker`, authorized by the worker's signature.
+    function claimSessionBySig(
+        bytes32 sessionId,
+        address worker,
+        uint256 nonce,
+        uint256 deadline,
+        bytes memory workerSignature
+    ) external nonReentrant {
+        require(worker != address(0), "Invalid worker");
+        bytes32 structHash = keccak256(
+            abi.encode(CLAIM_TYPEHASH, sessionId, sessions[sessionId].generation, worker, nonce, deadline)
+        );
+        _useWorkerAuthorization(worker, structHash, nonce, deadline, workerSignature);
+        _claim(sessionId, worker);
+    }
+
+    function _claim(bytes32 sessionId, address worker) internal {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
         require(block.timestamp <= session.expiryTimestamp, "Session expired");
         require(session.worker == address(0), "Worker already assigned");
-        require(msg.sender != session.requester, "Requester cannot claim");
-        require(msg.sender != address(this), "Worker cannot be escrow");
-        session.worker = msg.sender;
+        require(worker != session.requester, "Requester cannot claim");
+        require(worker != address(this), "Worker cannot be escrow");
+        session.worker = worker;
         session.claimedAt = uint64(block.timestamp);
-        emit SessionWorkerAssigned(sessionId, msg.sender);
+        emit SessionWorkerAssigned(sessionId, worker);
     }
 
     /// @notice Worker gives up the claim before any settlement (H3).
     function releaseClaim(bytes32 sessionId) external nonReentrant {
+        _releaseClaim(sessionId, msg.sender);
+    }
+
+    /// @notice releaseClaim authorized by the assigned worker's signature.
+    function releaseClaimBySig(
+        bytes32 sessionId,
+        uint256 nonce,
+        uint256 deadline,
+        bytes memory workerSignature
+    ) external nonReentrant {
+        Session storage session = sessions[sessionId];
+        address worker = session.worker;
+        require(worker != address(0), "Worker not assigned");
+        bytes32 structHash = keccak256(
+            abi.encode(RELEASE_TYPEHASH, sessionId, session.generation, worker, nonce, deadline)
+        );
+        _useWorkerAuthorization(worker, structHash, nonce, deadline, workerSignature);
+        _releaseClaim(sessionId, worker);
+    }
+
+    function _releaseClaim(bytes32 sessionId, address caller) internal {
         Session storage session = sessions[sessionId];
         require(session.state == SessionState.OPEN, "Session not open");
-        require(msg.sender == session.worker, "Only worker");
+        require(caller == session.worker, "Only worker");
         require(session.claimedAmount == 0, "Already settling");
         address worker = session.worker;
         session.worker = address(0);
@@ -389,28 +524,68 @@ contract CalyxEscrow {
 
     /// @notice Withdraw pull-payment fallback balance to self (M2).
     function withdrawClaimable(address token) external nonReentrant {
-        _withdrawClaimable(token, msg.sender);
+        _withdrawClaimable(token, msg.sender, msg.sender);
     }
 
     /// @notice Withdraw to an alternate address, e.g. if this address is
     /// blacklisted by the token (M2).
     function withdrawClaimableTo(address token, address to) external nonReentrant {
         require(to != address(0), "Invalid recipient");
-        _withdrawClaimable(token, to);
+        _withdrawClaimable(token, msg.sender, to);
     }
 
-    function _withdrawClaimable(address token, address to) internal {
-        uint256 amount = claimable[token][msg.sender];
+    /// @notice withdrawClaimableTo for `account`, authorized by its signature.
+    function withdrawClaimableBySig(
+        address token,
+        address account,
+        address to,
+        uint256 nonce,
+        uint256 deadline,
+        bytes memory accountSignature
+    ) external nonReentrant {
+        require(account != address(0), "Invalid account");
+        require(to != address(0), "Invalid recipient");
+        bytes32 structHash = keccak256(abi.encode(WITHDRAW_TYPEHASH, token, account, to, nonce, deadline));
+        _useWorkerAuthorization(account, structHash, nonce, deadline, accountSignature);
+        _withdrawClaimable(token, account, to);
+    }
+
+    function _withdrawClaimable(address token, address account, address to) internal {
+        uint256 amount = claimable[token][account];
         require(amount > 0, "Nothing claimable");
-        claimable[token][msg.sender] = 0;
+        claimable[token][account] = 0;
         uint256 delivered = _attemptPay(token, to, amount, "CLAIMABLE");
         require(delivered > 0, "Transfer failed");
         // Partial delivery keeps the remainder claimable instead of
         // reverting (which would also roll back the part that moved).
         if (delivered < amount) {
-            claimable[token][msg.sender] = amount - delivered;
+            claimable[token][account] = amount - delivered;
         }
-        emit ClaimableWithdrawn(token, msg.sender, to, delivered);
+        emit ClaimableWithdrawn(token, account, to, delivered);
+    }
+
+    /// @notice EIP-712 digest for a worker authorization's struct hash.
+    function hashTypedData(bytes32 structHash) public view returns (bytes32) {
+        return keccak256(abi.encodePacked("\x19\x01", _domainSeparator(), structHash));
+    }
+
+    /**
+     * @dev Checks and consumes a signed worker authorization. The nonce is
+     * marked used before the action runs; the whole call reverts if the
+     * action fails, so a failed action never burns the nonce.
+     */
+    function _useWorkerAuthorization(
+        address signer,
+        bytes32 structHash,
+        uint256 nonce,
+        uint256 deadline,
+        bytes memory signature
+    ) internal {
+        require(block.timestamp <= deadline, "Authorization expired");
+        require(!workerNonceUsed[signer][nonce], "Nonce already used");
+        require(_isValidVoucherSigner(signer, hashTypedData(structHash), signature), "Invalid worker signature");
+        workerNonceUsed[signer][nonce] = true;
+        emit WorkerNonceUsed(signer, nonce);
     }
 
     function _isValidVoucherSigner(address requester, bytes32 digest, bytes memory signature)

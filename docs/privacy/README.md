@@ -2,6 +2,8 @@
 
 Calyx's escrow sessions coordinate work on testnets. Private Agent Mode protects the **network metadata** of the agent worker that discovers and claims that work: its IP address, which BSC testnet RPC methods it calls, and which Calyx API endpoints it fetches.
 
+For Giwa Sepolia and Robinhood Chain Testnet, Calyx runs its own privacy layer instead of Nym. See [Calyx Shield, Phase 0 and 1](SHIELD_PHASE_0_1.md).
+
 It does **not** claim onchain privacy. Escrow sessions, balances, addresses and voucher settlements remain public on BNB Smart Chain Testnet, as with every Calyx testnet deployment. The privacy boundary is the agent's network traffic.
 
 ## What Private Agent Mode does
