@@ -4,6 +4,7 @@ import {
   isAddress,
   type Address,
   type Hex,
+  type PublicClient,
 } from 'viem';
 import { deriveShieldKeys, type ShieldKeys } from '@calyx/shield-sdk/keys';
 import {
@@ -302,7 +303,7 @@ export async function readShieldSessionGeneration(options: {
 }): Promise<number> {
   const chain = getChain(options.chainId);
   if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
-  const publicClient = createPublicClient({ chain, transport: http() });
+  const publicClient = await createShieldReadClient(options.chainId);
   const raw = (await publicClient.readContract({
     address: options.escrow,
     abi: calyxEscrowAbi,
@@ -373,9 +374,10 @@ export async function withdrawClaimableWithShield(options: {
 }
 
 /**
- * Worker-side settle authorization. Requires a requester voucher signature
- * (the existing requester settlement UI produces one by calling
- * settleSession directly); this helper exists for a future voucher handoff.
+ * Worker-side settle authorization. Requires the requester-signed EIP-712
+ * voucher from the off-chain settlement handoff (`settlementVoucher.ts`); the
+ * worker adds its own assigned-worker authorization, and the relayer submits
+ * `settleSessionBySig`.
  */
 export async function settleSessionWithShield(options: {
   keys: ShieldKeys;
@@ -402,6 +404,27 @@ export async function settleSessionWithShield(options: {
     memo: options.memo,
   });
   return submitShieldAction(action);
+}
+
+/**
+ * Browser read transport for `/app`. When the OHTTP relay and gateway are
+ * configured, chain reads go through the gateway's `/rpc/<chainId>` route so
+ * the upstream RPC sees only the gateway and the relay sees only ciphertext.
+ * If the relay is configured but key loading fails, reads fail closed rather
+ * than silently falling back to a direct RPC call that would reveal the
+ * browser's IP. Builds without a configured relay keep the direct read path.
+ */
+export async function createShieldReadClient(chainId: number): Promise<PublicClient> {
+  const chain = getChain(chainId);
+  if (!chain?.testnet) throw new Error(`Calyx only supports configured testnets. Unsupported chain ${chainId}.`);
+  const config = getShieldRelayConfig();
+  if (!config) return createPublicClient({ chain, transport: http() }) as PublicClient;
+  const ohttpFetch = await getShieldFetch(config);
+  const rpcUrl = new URL(`/rpc/${chainId}`, config.gatewayOrigin).toString();
+  return createPublicClient({
+    chain,
+    transport: http(rpcUrl, { fetchFn: ohttpFetch, batch: false }),
+  }) as PublicClient;
 }
 
 export { deriveShieldKeys };

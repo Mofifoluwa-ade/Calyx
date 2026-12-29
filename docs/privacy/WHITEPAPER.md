@@ -33,7 +33,7 @@ A relayer can submit these authorisations and pay gas. Relayed settlements credi
 
 ### 2.2 Calyx Passes
 
-**Calyx Passes** is the umbrella for transferable value instruments inside Calyx. Every Pass carries an explicit type label in the UI, API and proof context:
+**Calyx Passes** is the umbrella for transferable value instruments inside Calyx. The testnet `CalyxPasses` contract is deployed with the shielded pool on Tempo, Robinhood, Giwa and Elysium; a Pass is a value-backed pool deposit note with an explicit kind, optional salted recipient binding, expiry and creator ragequit for unaccepted Passes. Every Pass carries an explicit type label in the UI, API and proof context:
 
 | Pass | Meaning | Visible label |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ A relayer can submit these authorisations and pay gas. Relayed settlements credi
 | **Milestone Payout Pass** | A release against an earned milestone | `WORK PAYOUT · milestone` |
 | **Escrow Budget Pass** | A reserved budget offered to workers | `BUDGET · reserved in escrow` |
 
-The interface uses **Send Pass**, **Open Pass**, **Accept Pass** and **Redeem Gift Pass**. It does not call them "claim links": a link is a transport detail, and a Gift Pass must never look like a work payment or a payout obligation. Gift Passes say plainly that no work is expected; Work Payment Passes say plainly that escrow backs them.
+The interface uses **Send Pass**, **Open Pass**, **Accept Pass** and **Redeem Gift Pass**. A handoff link is a transport detail only, and a Gift Pass must never look like a work payment or a payout obligation. Gift Passes say plainly that no work is expected; Work Payment Passes say plainly that escrow backs them. Pass metadata (kind, amount, creator, recipient hash, accepter, ragequit) is public on-chain; the note preimage and recipient salt stay off-chain. Acceptance is paused in `/app` until the transparent Spend verifier is registered because an accepted Pass cannot yet be redeemed.
 
 ### 2.3 Private sessions
 
@@ -162,8 +162,8 @@ Per-chain contracts
 ## 5. Roadmap
 
 1. **Phase 0/1 — Foundations and Shield transport (built).** Notes, keys, stealth addresses, dev spend circuit, OHTTP relay/gateway/relayer, Shield escrow on Tempo, Robinhood, Giwa and Elysium.
-2. **Phase 2 — Proof spike and pool core (in progress).** Versioned proof envelopes, the first pool-core slice on the transparent Keccak path and a ZKBoo/hash-commitment demo verifier now exist; next are the full Spend relation, a sumcheck/Reed-Solomon comparison, ASP/fee hardening and measurements. The demo spike's scope and limits are recorded in `TRANSPARENT_PROOF_SPIKE.md`.
-3. **Phase 3 — Private escrow and Calyx Passes.** In-pool open/settle/refund, Gift and Work Payment Passes, browser integration, relayed proof submission and note migration path.
+2. **Phase 2 — Proof spike and pool core (in progress).** Versioned proof envelopes, a deployed testnet pool core (`CalyxShieldedPool`) and Pass contract (`CalyxPasses`) on the transparent Keccak path, OHTTP read routing in `/app`, and a ZKBoo/hash-commitment demo verifier exist. The full transparent Spend relation/verifier is not implemented and no verifier is registered on the deployed pools; the next tasks are the full Spend relation, a sumcheck/Reed-Solomon comparison, ASP/fee hardening and measurements. The demo spike's scope and limits are recorded in `TRANSPARENT_PROOF_SPIKE.md`.
+3. **Phase 3 — Private escrow and Calyx Passes (partly started).** Calyx Passes contract/UI, requester voucher handoff and Shield worker settlement exist on testnet; in-pool `CalyxPrivateEscrow` open/settle/refund, full pooled redemption, relayed proof submission and note migration remain.
 4. **Phase 4 — Work Proofs.** Settled Work, Verified Delivery, Work Record, Escrow Reserve and Milestone Receipt proofs, plus batch settlement proofs and scoped disclosure.
 5. **Phase 5 — Hardening and transparent migration.** Fuzzing and audits, two-operator network deployment, transparent hash-based verifier rollout, versioned note migration and public testnet verification reports.
 

@@ -415,6 +415,10 @@ export interface ChainContracts {
   escrow: Address | null;
   /** Stablecoin used for session deposits (TIP-20 / ERC20) */
   token: Address | null;
+  /** CalyxShieldedPool (Phase 2, noteVersion 2). */
+  shieldPool: Address | null;
+  /** CalyxPasses bound to shieldPool. */
+  passes: Address | null;
   /** Human label for UI */
   tokenSymbol: string;
   decimals: number;
@@ -428,7 +432,7 @@ function envAddress(value: string | undefined): Address | null {
   return value && /^0x[a-fA-F0-9]{40}$/.test(value) ? (value as Address) : null;
 }
 
-function deployed(chainId: SupportedChainId, key: 'escrow' | 'token'): Address | null {
+function deployed(chainId: SupportedChainId, key: 'escrow' | 'token' | 'shieldPool' | 'passes'): Address | null {
   return verifiedDeployment(chainId)?.[key] ?? null;
 }
 
@@ -436,30 +440,40 @@ export const CONTRACTS: Partial<Record<SupportedChainId, ChainContracts>> = {
   46630: {
     escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_ESCROW) ?? deployed(46630, 'escrow'),
     token: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_TOKEN) ?? deployed(46630, 'token'),
+    shieldPool: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_SHIELD_POOL) ?? deployed(46630, 'shieldPool'),
+    passes: envAddress(process.env.NEXT_PUBLIC_CALYX_RHC_TESTNET_PASSES) ?? deployed(46630, 'passes'),
     tokenSymbol: 'USDG',
     decimals: 6,
   },
   42431: {
     escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_ESCROW) ?? deployed(42431, 'escrow'),
     token: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_TOKEN) ?? deployed(42431, 'token'),
+    shieldPool: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_SHIELD_POOL) ?? deployed(42431, 'shieldPool'),
+    passes: envAddress(process.env.NEXT_PUBLIC_CALYX_TEMPO_TESTNET_PASSES) ?? deployed(42431, 'passes'),
     tokenSymbol: 'OUSD',
     decimals: 6,
   },
   91342: {
     escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_ESCROW) ?? deployed(91342, 'escrow'),
     token: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_TOKEN) ?? deployed(91342, 'token'),
+    shieldPool: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_SHIELD_POOL) ?? deployed(91342, 'shieldPool'),
+    passes: envAddress(process.env.NEXT_PUBLIC_CALYX_GIWA_TESTNET_PASSES) ?? deployed(91342, 'passes'),
     tokenSymbol: 'tUSD',
     decimals: 6,
   },
   99801: {
     escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_ESCROW) ?? deployed(99801, 'escrow'),
     token: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_TOKEN) ?? deployed(99801, 'token'),
+    shieldPool: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_SHIELD_POOL) ?? deployed(99801, 'shieldPool'),
+    passes: envAddress(process.env.NEXT_PUBLIC_CALYX_ELYSIUM_TESTNET_PASSES) ?? deployed(99801, 'passes'),
     tokenSymbol: 'USDC',
     decimals: 6,
   },
   97: {
     escrow: envAddress(process.env.NEXT_PUBLIC_CALYX_BSC_TESTNET_ESCROW) ?? deployed(97, 'escrow'),
     token: envAddress(process.env.NEXT_PUBLIC_CALYX_BSC_TESTNET_TOKEN) ?? deployed(97, 'token'),
+    shieldPool: null,
+    passes: null,
     tokenSymbol: 'USDC',
     decimals: 6,
   },

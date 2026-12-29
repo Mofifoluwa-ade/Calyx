@@ -1,6 +1,6 @@
 # Calyx Shield pool design
 
-This document specifies the Phase 2+ shielded pool, proofs, disclosure and migration. It is a design plus testnet implementation target, not a claim that the pool is production-ready. See [SHIELD_ROADMAP.md](SHIELD_ROADMAP.md) and [WHITEPAPER.md](WHITEPAPER.md).
+This document specifies the Phase 2+ shielded pool, proofs, disclosure and migration. It is a design plus testnet implementation target, not a claim that the pool is production-ready. `CalyxShieldedPool` and `CalyxPasses` are deployed on all four Shield testnets with no Spend verifier registered yet; addresses and operator configuration are in [SHIELD_DEPLOYMENT.md](SHIELD_DEPLOYMENT.md). See [SHIELD_ROADMAP.md](SHIELD_ROADMAP.md) and [WHITEPAPER.md](WHITEPAPER.md).
 
 Testnet only. Tokens have no value. Scope: Tempo Moderato (42431), Robinhood (46630), Giwa (91342), Elysium (99801). BSC (97) stays on Nym.
 
@@ -13,7 +13,7 @@ One pool per chain and token (or one pool with token-tagged notes; per-token tre
 - **Deposit:** pull the token (balance-delta check, no fee-on-transfer surprises) and insert a note commitment into an incremental Merkle tree (versioned hash scheme). The commitment is computed off-chain so its preimage never enters calldata. Emit the commitment and a screening label; encrypted note delivery is off-chain/announcer work in progress. A deposit can be screened out by the ASP; it remains ragequittable.
 - **Commitment tree:** depth 24, zero leaf = 0, root history ring buffer of the last 64 roots. A proof may use any root in the window so concurrent transactions do not invalidate each other. The dev Groth16 notes use Poseidon-BN254 (`noteVersion` 1); the Phase 2 transparent-path pool core uses Keccak-256 (`noteVersion` 2) so it needs no trusted setup. Both are versioned, and v1→v2 migration spends old notes into new ones.
 - **Nullifiers:** `mapping(bytes32 => bool) nullifierSpent`; double-spend is impossible. The dev hash scheme uses `Poseidon(commitment, spendingKey, leafIndex)`; the transparent hash scheme uses the version-2 Keccak equivalent, bound in the proof envelope.
-- **ASP registry:** approve/remove labels, publish the ASP root on-chain with an event per change. Spends prove membership in a current approved ASP root. The Phase 2 slice keeps an approved-root set plus events; a bounded ASP root history is part of the hardening work.
+- **ASP registry:** approve/remove labels, publish the ASP root on-chain with an event per change. Spends prove membership in a current approved ASP root. The Phase 2 slice keeps an approved-ASP-root set plus events, not an ASP membership tree; the full Spend relation must define and bind ASP membership, and a bounded ASP root history is part of the hardening work. Deployed pools have no approved ASP root yet.
 - **Ragequit:** a deposit whose label is not approved can be withdrawn by the original depositor to the original depositor address after the screening delay. Public event; no ASP cooperation required.
 - **Fees:** relayer fee is paid inside the proof as a note or included in the public fee bound to the recipient/relayer in the proof context. A fee cannot exceed the input note value; change is returned as a note to the owner.
 - **Versioned verifiers:** `verifyProof(bytes32 circuitId, bytes32 circuitVersion, bytes calldata proof, bytes32[] calldata publicInputs)`; the pool stores the allowed verifier per `(circuitId, circuitVersion)`. Unknown versions revert. This is what makes a proof-system migration possible.
@@ -28,9 +28,11 @@ Separate from the public `CalyxEscrow` so the public escrow's approvals remain a
 - **Refund:** after expiry + grace, spend the escrow note into a change note to the requester.
 - **In-pool loop:** budget and payout stay as notes; no public transfer occurs. A worker who wants public funds exits deliberately in a separate withdraw step.
 
-### 1.3 `CalyxPasses` (product layer)
+### 1.3 `CalyxPasses` (product layer, deployed testnet contract)
 
-Passes are notes with an explicit kind and label in the UI/API/proof context. Pass kinds are not secrets where the user needs clarity:
+Implemented in `contracts/src/privacy/CalyxPasses.sol` and deployed with the pool on Tempo, Robinhood, Giwa and Elysium. A Pass is a value-backed pool deposit with an explicit kind, creator, optional salted recipient hash, expiry and metadata hash. `createPass` pulls the pool token and calls `pool.deposit`; `acceptPass` requires the recipient salt when the Pass is bound; `ragequitPass` forwards the pool's delayed unapproved-deposit ragequit to the creator and requires the exact amount returned. No admin withdrawal exists. Pass kind, amount, creator, recipient hash, accepter and ragequit are public on-chain; the note preimage and salt stay off-chain. The salt is a testnet convenience (a public handoff URL fragment), not a production identity scheme. The contract is tested by `contracts/test/CalyxPasses.t.sol`.
+
+Because the pool has no registered Spend verifier, an accepted Pass cannot be redeemed yet; `/app` therefore disables acceptance and keeps creator ragequit available for unaccepted Passes after the screening delay. Pass kinds are not secrets where the user needs clarity:
 
 | Pass kind | Label | Work required | Escrow-backed |
 | --- | --- | --- | --- |
@@ -39,7 +41,7 @@ Passes are notes with an explicit kind and label in the UI/API/proof context. Pa
 | Milestone Payout Pass | `WORK PAYOUT · milestone` | yes | yes |
 | Escrow Budget Pass | `BUDGET · reserved in escrow` | open-market listing | yes |
 
-Never use "claim link" in product copy. The link is only the transport; the UI shows the Pass type and action (`Send Pass`, `Open Pass`, `Accept Pass`, `Redeem Gift Pass`).
+Product copy uses the Pass type and action (`Send Pass`, `Open Pass`, `Accept Pass`, `Redeem Gift Pass`) rather than an ambiguous link label; a handoff link is only transport and the UI shows the Pass type and action.
 
 ## 2. Notes and keys
 

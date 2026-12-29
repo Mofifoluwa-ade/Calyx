@@ -62,8 +62,8 @@ const workProofs = [
 
 const roadmap = [
   ['Phase 0/1', 'Foundations and Shield transport', 'built', 'Notes, keys, stealth addresses, dev spend circuit, OHTTP relay/gateway/relayer, Shield escrow on Tempo, Robinhood, Giwa and Elysium.'],
-  ['Phase 2', 'Proof spike and pool core', 'in progress', 'Versioned proof envelopes and the first pool-core slice exist on the transparent Keccak path; next are the hash-based proof spike, ASP/fee hardening, full tests and measurements.'],
-  ['Phase 3', 'Private escrow and Calyx Passes', 'planned', 'In-pool open/settle/refund, Gift and Work Payment Passes, browser integration, relayed proof submission and note migration path.'],
+  ['Phase 2', 'Proof spike and pool core', 'in progress', 'Versioned proof envelopes, deployed testnet CalyxShieldedPool and CalyxPasses contracts, and a transparent ZKBoo spike exist. The full transparent Spend relation/verifier is still missing, so pools have no registered verifier and accepted Passes cannot be redeemed yet.'],
+  ['Phase 3', 'Private escrow and Calyx Passes', 'partly started', 'Calyx Passes contract/UI, requester voucher handoff and Shield worker settlement exist on testnet. In-pool private escrow open/settle/refund, full pooled redemption, relayed proof submission and note migration remain.'],
   ['Phase 4', 'Calyx Work Proofs', 'planned', 'Settled Work, Verified Delivery, Work Record, Escrow Reserve and Milestone Receipt proofs, plus batch settlement proofs and scoped disclosure.'],
   ['Phase 5', 'Hardening and transparent migration', 'planned', 'Fuzzing and audits, two-operator network deployment, transparent hash-based verifier rollout, versioned note migration and public testnet verification reports.'],
 ];
@@ -228,7 +228,7 @@ export default function WhitepaperPage() {
               </div>
               <div className="dc-prose">
                 <p>
-                  The interface uses <strong>Send Pass</strong>, <strong>Open Pass</strong>, <strong>Accept Pass</strong> and <strong>Redeem Gift Pass</strong>. It does not call them &quot;claim links&quot;: a link is a transport detail, and a Gift Pass must never look like a work payment or a payout obligation. Gift Passes say plainly that no work is expected; Work Payment Passes say plainly that escrow backs them.
+                  The interface uses <strong>Send Pass</strong>, <strong>Open Pass</strong>, <strong>Accept Pass</strong> and <strong>Redeem Gift Pass</strong>. A handoff link is only a transport detail, and a Gift Pass must never look like a work payment or a payout obligation. Gift Passes say plainly that no work is expected; Work Payment Passes say plainly that escrow backs them. Pass kind, amount, creator, recipient hash, accepter and ragequit are public on-chain; the note preimage and recipient salt stay off-chain. The testnet contract and pool are deployed on Tempo, Robinhood, Giwa and Elysium, but acceptance is paused in the app until a transparent Spend verifier is registered because an accepted Pass cannot yet be redeemed.
                 </p>
               </div>
 
@@ -473,6 +473,7 @@ Per-chain contracts
                 <li>Issuer-level token freezes are respected and disclosed.</li>
                 <li>Public work-board sessions intentionally reveal a listing; private sessions do not.</li>
                 <li>Calyx does not use Nym for Shield and does not require a token sale.</li>
+                <li>The testnet pools have no Spend verifier registered yet; spends and accepted-Pass redemption are not live.</li>
               </ul>
               <div className="dc-callout mint">
                 <span className="dc-callout-mark">

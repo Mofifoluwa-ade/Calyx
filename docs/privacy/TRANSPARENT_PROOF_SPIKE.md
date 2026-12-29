@@ -77,6 +77,13 @@ calldata strategy, especially on L1 gas markets.
   boolean/arithmetic circuits) or use a hash-based proof system whose openings
   commit to the Keccak evaluations directly (sumcheck-style committed witness).
   Choosing and measuring that construction is the next design task.
+- **Concrete blocker for a production Spend proof.** The deployed notes are
+  depth-24 Keccak-v2 notes; a naive ZKBoo circuit for that tree and Keccak
+  permutation would multiply wire count, proof size and gas far beyond the
+  demo's ~114 KB / ~3.2M gas and the 512 KB OHTTP body cap, and no viable
+  Ligero/STARK/hash-sumcheck alternative has been implemented or measured yet.
+  Therefore no full Spend prover/verifier exists and the deployed pools keep
+  `spend` unregistered; acceptance of Calyx Passes is paused in `/app`.
 - **Not audited.** Do not treat the demo proof or its measurements as a
   security audit of the prover, the field arithmetic or the Solidity verifier.
 
@@ -93,4 +100,6 @@ calldata strategy, especially on L1 gas markets.
    new proof system or circuit version means a new verifier version, with old
    testnet notes migrated by spending them into the new pool version.
 4. Register a transparent Spend verifier only after the relation is complete,
-   tested end-to-end with wallet/relay/OHTTP, and reviewed.
+   tested end-to-end with wallet/relay/OHTTP, and reviewed. Until then the
+   deployed pools remain deposit/ragequit/Pass-metadata only: no spends, no
+   accepted-Pass redemption, and no verifier is registered on-chain.

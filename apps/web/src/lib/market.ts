@@ -1,7 +1,8 @@
-import { createPublicClient, http, toHex, type Address, type Hex, type PublicClient } from 'viem';
+import { toHex, type Address, type Hex, type PublicClient } from 'viem';
 import { DEFAULT_CHAIN, getChain } from './chains';
 import { calyxEscrowAbi, getContracts, getTokenMeta } from './contracts';
 import { formatToken } from './session';
+import { createShieldReadClient } from './shield';
 
 const ZERO = '0x0000000000000000000000000000000000000000';
 const PAGE = 40;
@@ -76,10 +77,10 @@ export type MarketFeed = {
   error?: string;
 };
 
-function clientFor(chainId: number) {
+async function clientFor(chainId: number) {
   const chain = getChain(chainId);
   if (!chain?.testnet) return null;
-  return createPublicClient({ chain, transport: http() }) as PublicClient;
+  return createShieldReadClient(chainId);
 }
 
 const SETTLEMENT_GRACE_SECONDS = 3n * 24n * 60n * 60n; // CalyxEscrow.SETTLEMENT_GRACE
@@ -190,7 +191,12 @@ export async function listMarketSessions(chainId = DEFAULT_CHAIN.id): Promise<Ma
   if (!chain?.testnet) return emptyFeed(chainId, { configured: false, error: 'Calyx only lists sessions on a configured testnet.' });
   const contracts = getContracts(chainId);
   if (!contracts?.escrow || !contracts.token) return emptyFeed(chainId);
-  const publicClient = clientFor(chainId);
+  let publicClient: PublicClient | null;
+  try {
+    publicClient = await clientFor(chainId);
+  } catch (error) {
+    return emptyFeed(chainId, { configured: true, error: error instanceof Error ? error.message : 'Could not load the Shield read transport.' });
+  }
   if (!publicClient) return emptyFeed(chainId);
 
   try {
@@ -230,7 +236,12 @@ export async function getMarketSession(chainId: number, sessionId: Hex): Promise
   const chain = getChain(chainId);
   const contracts = getContracts(chainId);
   if (!chain?.testnet || !contracts?.escrow || !contracts.token) return { ...feed, session: null };
-  const publicClient = clientFor(chainId);
+  let publicClient: PublicClient | null;
+  try {
+    publicClient = await clientFor(chainId);
+  } catch (error) {
+    return { ...feed, configured: true, session: null, error: error instanceof Error ? error.message : 'Could not load the Shield read transport.' };
+  }
   if (!publicClient) return { ...feed, session: null };
   try {
     const session = await readSession(publicClient, contracts.escrow, sessionId, {

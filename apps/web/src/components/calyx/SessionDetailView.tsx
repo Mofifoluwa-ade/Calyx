@@ -21,7 +21,7 @@ import type { Address, Hex } from 'viem';
 import { getChain } from '@/lib/chains';
 import { getContracts } from '@/lib/contracts';
 import { ChainLogo } from '@/components/ChainLogo';
-import type { MarketSessionJson } from '@/lib/market';
+import { getMarketSession, isSessionId, type MarketSessionJson } from '@/lib/market';
 import {
   cancelSessionOnChain,
   claimSessionOnChain,
@@ -31,14 +31,22 @@ import {
   releaseClaimOnChain,
   releaseSessionOnChain,
   resetStaleClaimOnChain,
+  settleSessionWithVoucherOnChain,
+  signFullSettlementVoucher,
 } from '@/lib/session';
 import {
   claimSessionWithShield,
   releaseClaimWithShield,
+  settleSessionWithShield,
   shieldRelayConfigured,
   shieldSessionWorkerAddress,
   withdrawClaimableWithShield,
 } from '@/lib/shield';
+import {
+  settlementVoucherLink,
+  voucherFromLocationHash,
+  type SettlementVoucher,
+} from '@/lib/settlementVoucher';
 import { useCalyx } from './CalyxProvider';
 import { StatusPill } from './CalyxBits';
 import {
@@ -101,11 +109,21 @@ export function SessionDetailView() {
   const [readError, setReadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [shieldClaimable, setShieldClaimable] = useState<bigint | null>(null);
+  const [voucher, setVoucher] = useState<SettlementVoucher | null>(null);
+  const [voucherLink, setVoucherLink] = useState('');
+  const [voucherCopied, setVoucherCopied] = useState(false);
   const escrow = getContracts(chainId)?.escrow ?? null;
   const relayConfigured = shieldRelayConfigured();
 
+  useEffect(() => {
+    const read = () => setVoucher(voucherFromLocationHash(window.location.hash));
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+
   const load = useCallback(async () => {
-    if (!/^0x[0-9a-fA-F]{64}$/.test(id)) {
+    if (!isSessionId(id)) {
       setMissing(true);
       setLoading(false);
       return;
@@ -113,8 +131,7 @@ export function SessionDetailView() {
     setLoading(true);
     setReadError(null);
     try {
-      const response = await fetch(`/api/sessions?chainId=${chainId}&sessionId=${id}`);
-      const body = (await response.json()) as { session?: MarketSessionJson | null; error?: string };
+      const body = await getMarketSession(chainId, id);
       setSession(body.session ?? null);
       setMissing(!body.session);
       if (body.error) setReadError(body.error);
@@ -133,6 +150,14 @@ export function SessionDetailView() {
   const active = session ?? feedSession ?? null;
   const note = notes[id.toLowerCase()];
   const expired = active ? active.state === 'expired' || new Date(active.expiry).getTime() <= Date.now() : false;
+  const activeVoucher = useMemo(() => {
+    if (!voucher || !active) return null;
+    if (voucher.chainId !== chainId) return null;
+    if (!escrow || voucher.escrow.toLowerCase() !== escrow.toLowerCase()) return null;
+    if (voucher.sessionId.toLowerCase() !== active.sessionId.toLowerCase()) return null;
+    if (!active.worker || voucher.worker.toLowerCase() !== active.worker.toLowerCase()) return null;
+    return voucher;
+  }, [active, chainId, escrow, voucher]);
 
   const explorer = active ? getChain(chainId)?.blockExplorers?.default.url : undefined;
   const shieldWorkerAddress = useMemo(
@@ -216,7 +241,10 @@ export function SessionDetailView() {
       | 'cancel'
       | 'reset'
       | 'releaseClaim'
+      | 'signVoucher'
+      | 'settleVoucher'
       | 'shieldClaim'
+      | 'shieldSettle'
       | 'shieldReleaseClaim'
       | 'shieldWithdraw',
   ) => {
@@ -227,6 +255,33 @@ export function SessionDetailView() {
     try {
       if (kind === 'claim') await claimSessionOnChain(active.sessionId as Hex, { chainId });
       if (kind === 'release') await releaseSessionOnChain(active.sessionId as Hex, { chainId });
+      if (kind === 'signVoucher') {
+        const signed = await signFullSettlementVoucher(active.sessionId as Hex, { chainId });
+        setVoucher(signed);
+        setVoucherLink(settlementVoucherLink(window.location.origin, active.sessionId as Hex, chainId, signed));
+        setNotice('Settlement voucher signed off-chain. Share the settlement message with the assigned worker; no funds move until the worker authorizes settlement.');
+      }
+      if (kind === 'settleVoucher') {
+        if (!activeVoucher) throw new Error('No matching requester voucher is loaded for this session and worker.');
+        await settleSessionWithVoucherOnChain(activeVoucher, { chainId });
+      }
+      if (kind === 'shieldSettle') {
+        if (!activeVoucher) throw new Error('No matching requester voucher is loaded for this session and worker.');
+        const keys = shieldKeys ?? (await unlockShield());
+        if (!keys) return;
+        if (!escrow) throw new Error('CalyxEscrow is not configured on this testnet.');
+        await settleSessionWithShield({
+          keys,
+          chainId,
+          escrow,
+          sessionId: active.sessionId as Hex,
+          generation: activeVoucher.generation,
+          cumulativeAmount: BigInt(activeVoucher.cumulativeAmount),
+          isFinal: activeVoucher.isFinal,
+          voucherSignature: activeVoucher.signature,
+          memo: activeVoucher.memo,
+        });
+      }
       if (kind === 'refund') await refundSessionOnChain(active.sessionId as Hex, { chainId });
       if (kind === 'cancel') await cancelSessionOnChain(active.sessionId as Hex, { chainId });
       if (kind === 'reset') await resetStaleClaimOnChain(active.sessionId as Hex, { chainId });
@@ -265,8 +320,13 @@ export function SessionDetailView() {
           to: address as Address,
         });
       }
+      if (kind === 'signVoucher') {
+        // Keep the prepared voucher message visible; no post-action refresh is needed.
+      } else {
       setNotice(
-        kind === 'shieldClaim'
+        kind === 'shieldSettle' || kind === 'settleVoucher'
+          ? 'Session settled from the requester voucher. The worker payout is now claimable.'
+          : kind === 'shieldClaim'
           ? 'Session claimed by your Shield worker. The budget stays locked until the requester settles.'
           : kind === 'shieldWithdraw'
             ? 'Shield claimable withdrawn to your connected wallet. Use a fresh address next time for better exit privacy.'
@@ -285,6 +345,7 @@ export function SessionDetailView() {
                         : 'Budget refunded to the requester.',
       );
       await Promise.all([load(), refreshAll()]);
+      }
     } catch (error) {
       setActionError(walletErrorMessage(error));
     } finally {
@@ -509,6 +570,46 @@ export function SessionDetailView() {
                       <Unlock size={14} /> {pending ? 'Waiting for the wallet…' : action?.label}
                     </button>
                   )
+                ) : action?.kind === 'release' ? (
+                  <>
+                    <button
+                      type="button"
+                      className="cx-btn cx-btn-primary cx-btn-block"
+                      onClick={() => void act('signVoucher')}
+                      disabled={pending}
+                    >
+                      <FileText size={14} /> {pending ? 'Signing voucher…' : 'Sign voucher for worker'}
+                    </button>
+                    <button
+                      type="button"
+                      className="cx-btn cx-btn-ghost cx-btn-block"
+                      style={{ marginTop: 8 }}
+                      onClick={() => void act('release')}
+                      disabled={pending}
+                      title="Sign the voucher and submit settleSession directly from this wallet."
+                    >
+                      <Send size={14} /> Settle directly with wallet
+                    </button>
+                    {voucherLink && (
+                      <div style={{ marginTop: 10 }}>
+                        <button
+                          type="button"
+                          className="cx-btn cx-btn-ghost cx-btn-block"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(voucherLink).then(() => {
+                              setVoucherCopied(true);
+                              window.setTimeout(() => setVoucherCopied(false), 1600);
+                            }).catch(() => setActionError('Clipboard access was blocked. Copy the settlement message from the address bar.'));
+                          }}
+                        >
+                          <Check size={13} /> {voucherCopied ? 'Settlement message copied' : 'Copy settlement message for worker'}
+                        </button>
+                        <p style={{ margin: '6px 0 0', color: 'var(--cx-faint)', fontSize: 10, lineHeight: 1.45 }}>
+                          The voucher is in the link fragment and is not sent to Calyx servers. Only the assigned worker can submit it; the worker authorizes settlement and pays gas through the relayer.
+                        </p>
+                      </div>
+                    )}
+                  </>
                 ) : action ? (
                   <button
                     type="button"
@@ -516,9 +617,29 @@ export function SessionDetailView() {
                     onClick={() => void act(action.kind)}
                     disabled={pending}
                   >
-                    {action.kind === 'release' && <Send size={14} />}
                     {action.kind === 'refund' && <Lock size={14} />}
                     {pending ? 'Waiting for the wallet…' : action.label}
+                  </button>
+                ) : activeVoucher && active.state === 'claimed' && (isShieldWorker || isDirectWorker) ? (
+                  <button
+                    type="button"
+                    className="cx-btn cx-btn-primary cx-btn-block"
+                    onClick={() => void act(isShieldWorker ? 'shieldSettle' : 'settleVoucher')}
+                    disabled={pending || (isShieldWorker && !relayConfigured)}
+                    title={
+                      isShieldWorker && !relayConfigured
+                        ? 'Shield relay is not configured on this build, so the derived worker cannot submit settlement.'
+                        : 'Settle this session using the requester voucher you were given.'
+                    }
+                  >
+                    <Send size={14} />{' '}
+                    {pending
+                      ? 'Submitting settlement…'
+                      : isShieldWorker
+                        ? relayConfigured
+                          ? 'Settle with Shield voucher'
+                          : 'Shield relay not configured'
+                        : 'Settle with requester voucher'}
                   </button>
                 ) : isShieldWorker && active.state === 'settled' && shieldClaimable && shieldClaimable > 0n ? (
                   <button
@@ -597,7 +718,7 @@ export function SessionDetailView() {
               Requester-authorized
             </h2>
             <p style={{ margin: '0 0 12px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
-              Settling signs a final EIP-712 voucher for the locked budget with the memo <span className="cx-mono">CALYX_RELEASE</span>. The escrow does not check a verifier attestation.
+              Settling signs a final EIP-712 voucher for the locked budget with the memo <span className="cx-mono">CALYX_RELEASE</span>. The requester can sign the voucher off-chain and hand it to the worker, who authorizes <span className="cx-mono">settleSessionBySig</span> through the Shield relayer. The escrow does not check a verifier attestation.
             </p>
             <div className="cx-stack">
               <div className="cx-kv">

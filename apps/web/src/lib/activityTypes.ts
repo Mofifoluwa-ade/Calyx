@@ -8,6 +8,7 @@ export const ACTIVITY_EVENT_TYPES = [
   'session_claimed',
   'session_settled',
   'session_refunded',
+  'voucher_signed',
   'faucet_requested',
 ] as const;
 

@@ -20,7 +20,7 @@ import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { getContracts } from '@/lib/contracts';
 import { ensureWalletChain } from '@/lib/chainSwitch';
 import { trackActivity } from '@/lib/activityClient';
-import type { MarketFeed } from '@/lib/market';
+import { listMarketSessions, type MarketFeed } from '@/lib/market';
 import {
   connectInstalledWallet,
   disconnectWallet,
@@ -141,8 +141,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     const request = ++feedRequest.current;
     setFeedLoading(true);
     try {
-      const response = await fetch(`/api/sessions?chainId=${chainId}`);
-      const next = (await response.json()) as MarketFeed;
+      const next = await listMarketSessions(chainId);
       if (request === feedRequest.current) setFeed(next);
     } catch {
       if (request === feedRequest.current) setFeed(null);

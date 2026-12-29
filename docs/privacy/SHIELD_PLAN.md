@@ -78,7 +78,7 @@ Umbrella name **Calyx Passes** with obvious labels in UI, API and proof context:
 - **Milestone Payout Pass** — `WORK PAYOUT · milestone`.
 - **Escrow Budget Pass** — `BUDGET · reserved in escrow`.
 
-Never call them "claim links". A Gift Pass must not look like a work payment or payout obligation.
+A handoff link is only transport; a Gift Pass must not look like a work payment or payout obligation.
 
 ## 7. Calyx Work Proofs
 
