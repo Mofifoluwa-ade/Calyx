@@ -24,6 +24,11 @@ interface IERC20Minimal {
  * these notes use noteVersion 2 and a versioned envelope. Nothing here is
  * production-ready, has not been audited and is testnet-only.
  *
+ * Spending a note can create up to two output note commitments (in-pool
+ * transfer/change) and can optionally make a public exit to a recipient with
+ * a relayer fee. The exit is deliberately public: a token transfer reveals
+ * its recipient and amount.
+ *
  * Deliberately absent: any admin withdrawal function or arbitrary token
  * sweep. Owner powers are limited to verifier registration and ASP role
  * management; ASP changes emit events.
@@ -36,6 +41,7 @@ contract CalyxShieldedPool {
     uint32 public constant NOTE_VERSION = 2;
     bytes32 public constant NOTE_DOMAIN = keccak256("CalyxNote@2");
     uint256 public constant MAX_AMOUNT = (1 << 128) - 1;
+    uint256 public constant SPEND_INPUTS = 9;
 
     struct DepositRecord {
         uint256 amount;
@@ -69,6 +75,7 @@ contract CalyxShieldedPool {
 
     mapping(bytes32 => mapping(bytes32 => address)) public verifiers;
     mapping(bytes32 => bool) public nullifierSpent;
+    bool private _locked;
 
     event DepositRecorded(
         uint256 indexed leafIndex,
@@ -89,6 +96,9 @@ contract CalyxShieldedPool {
         bytes32 circuitId,
         bytes32 circuitVersion
     );
+    event NoteOutput(uint256 indexed leafIndex, bytes32 indexed commitment);
+    event Withdrawal(bytes32 indexed nullifier, address indexed recipient, uint256 amount);
+    event RelayerFee(bytes32 indexed nullifier, address indexed relayer, uint256 amount);
     event OwnershipTransferStarted(address indexed previousOwner, address indexed pendingOwner);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
@@ -100,6 +110,13 @@ contract CalyxShieldedPool {
     modifier onlyAsp() {
         require(msg.sender == aspManager || msg.sender == owner, "not asp");
         _;
+    }
+
+    modifier nonReentrant() {
+        require(!_locked, "reentrant");
+        _locked = true;
+        _;
+        _locked = false;
     }
 
     constructor(address token_, address aspManager_, uint64 ragequitDelay_) {
@@ -181,7 +198,7 @@ contract CalyxShieldedPool {
         uint256 amount,
         bytes32 commitment,
         bytes32 label
-    ) external returns (uint256 leafIndex) {
+    ) external nonReentrant returns (uint256 leafIndex) {
         require(amount > 0 && amount <= MAX_AMOUNT, "amount");
         require(commitment != bytes32(0), "commitment");
         uint256 before = token.balanceOf(address(this));
@@ -202,7 +219,7 @@ contract CalyxShieldedPool {
 
     /// @notice Withdraws an unapproved deposit back to its original depositor
     /// after the screening delay. Cannot be blocked by the owner or ASP.
-    function ragequit(uint256 leafIndex) external {
+    function ragequit(uint256 leafIndex) external nonReentrant {
         DepositRecord storage entry = deposits[leafIndex];
         require(entry.depositor == msg.sender, "not depositor");
         require(entry.depositor != address(0), "no deposit");
@@ -220,22 +237,54 @@ contract CalyxShieldedPool {
     }
 
     // ---------------------------------------------------------------------
-    // Spend verification
+    // Spend verification, in-pool outputs and public exits
     // ---------------------------------------------------------------------
 
-    /// @notice Verifies a versioned proof envelope and spends its nullifier.
-    /// Public inputs are [root, nullifier, aspRoot, ...circuit-specific].
-    function spend(ProofEnvelopeLib.ProofEnvelope calldata envelope) external returns (bytes32 nullifier) {
+    /// @notice Verifies a versioned proof envelope, spends its nullifier,
+    /// inserts up to two output note commitments and optionally withdraws
+    /// tokens to a public recipient plus a relayer fee.
+    ///
+    /// Public inputs are:
+    ///   [root, nullifier, aspRoot, outputCommitment0, outputCommitment1,
+    ///    withdrawAmount, recipient, fee, relayer]
+    ///
+    /// Zero output commitments are skipped. A zero withdrawAmount means a
+    /// pure in-pool transfer and requires recipient and relayer to be zero.
+    /// Public exits deliberately reveal recipient, amount and relayer fee.
+    function spend(ProofEnvelopeLib.ProofEnvelope calldata envelope) external nonReentrant returns (bytes32 nullifier) {
         envelope.validateEnvelope(address(this));
-        require(envelope.publicInputs.length >= 3, "inputs");
-        bytes32 root = envelope.publicInputs[0];
-        nullifier = envelope.publicInputs[1];
-        bytes32 aspRootUsed = envelope.publicInputs[2];
+        bytes32[] calldata inputs = envelope.publicInputs;
+        require(inputs.length == SPEND_INPUTS, "inputs");
+
+        bytes32 root = inputs[0];
+        nullifier = inputs[1];
+        bytes32 aspRootUsed = inputs[2];
+        bytes32 output0 = inputs[3];
+        bytes32 output1 = inputs[4];
+        uint256 withdrawAmount = uint256(inputs[5]);
+        address recipient = _addressFromInput(inputs[6], "recipient");
+        uint256 fee = uint256(inputs[7]);
+        address relayer = _addressFromInput(inputs[8], "relayer");
 
         require(envelope.noteVersion == NOTE_VERSION, "note version");
         require(isKnownRoot[root], "unknown root");
         require(approvedAspRoots[aspRootUsed], "asp root");
         require(!nullifierSpent[nullifier], "nullifier spent");
+        require(withdrawAmount <= MAX_AMOUNT && fee <= MAX_AMOUNT, "amount");
+
+        if (withdrawAmount == 0) {
+            require(recipient == address(0), "recipient");
+            require(fee == 0, "fee");
+            require(relayer == address(0), "relayer");
+        } else {
+            require(recipient != address(0), "recipient");
+            if (fee > 0) require(relayer != address(0), "relayer");
+            else require(relayer == address(0), "relayer");
+            require(withdrawAmount + fee <= token.balanceOf(address(this)), "pool balance");
+        }
+
+        require(output0 != bytes32(0) || output1 != bytes32(0) || withdrawAmount > 0, "no outputs");
+        require(output0 == bytes32(0) || output1 == bytes32(0) || output0 != output1, "duplicate output");
 
         address verifier = verifiers[envelope.circuitId][envelope.circuitVersion];
         require(verifier != address(0), "unknown verifier");
@@ -244,18 +293,43 @@ contract CalyxShieldedPool {
                 envelope.circuitId,
                 envelope.circuitVersion,
                 envelope.proof,
-                envelope.publicInputs
+                inputs
             ),
             "invalid proof"
         );
 
         nullifierSpent[nullifier] = true;
         emit NoteSpent(nullifier, root, aspRootUsed, envelope.circuitId, envelope.circuitVersion);
+
+        if (output0 != bytes32(0)) {
+            uint256 index0 = _insert(output0);
+            emit NoteOutput(index0, output0);
+        }
+        if (output1 != bytes32(0)) {
+            uint256 index1 = _insert(output1);
+            emit NoteOutput(index1, output1);
+        }
+
+        if (withdrawAmount > 0) {
+            require(token.transfer(recipient, withdrawAmount), "transfer failed");
+            emit Withdrawal(nullifier, recipient, withdrawAmount);
+        }
+        if (fee > 0) {
+            require(token.transfer(relayer, fee), "fee transfer failed");
+            emit RelayerFee(nullifier, relayer, fee);
+        }
     }
 
     // ---------------------------------------------------------------------
-    // Internal tree helpers
+    // Internal helpers
     // ---------------------------------------------------------------------
+
+    function _addressFromInput(bytes32 value, string memory field) internal pure returns (address) {
+        uint256 raw = uint256(value);
+        address decoded = address(uint160(raw));
+        require(raw == uint256(uint160(decoded)), field);
+        return decoded;
+    }
 
     function _hashPair(bytes32 left, bytes32 right) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked(left, right));
@@ -296,5 +370,4 @@ contract CalyxShieldedPool {
         rootRing[slot] = root;
         rootCursor += 1;
     }
-
 }

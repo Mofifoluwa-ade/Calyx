@@ -25,8 +25,8 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Brand guidelines and docs are standalone editorial pages with their own frames.
-  if (pathname === '/brand' || pathname === '/docs') {
+  // Brand guidelines, docs and whitepaper are standalone editorial pages with their own frames.
+  if (pathname === '/brand' || pathname === '/docs' || pathname === '/whitepaper') {
     return <>{children}</>;
   }
 

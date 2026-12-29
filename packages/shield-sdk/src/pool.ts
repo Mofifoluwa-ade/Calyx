@@ -21,7 +21,10 @@ import {
 export const TRANSPARENT_NOTE_VERSION = 2;
 export const TRANSPARENT_NOTE_DOMAIN = keccak256(stringToHex('CalyxNote@2')) as Hex;
 export const TRANSPARENT_TREE_DEPTH = 24;
+export const SPEND_PUBLIC_INPUT_COUNT = 9;
 const MAX_AMOUNT = (1n << 128n) - 1n;
+const ZERO_BYTES32 = `0x${'00'.repeat(32)}` as Hex;
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000' as Address;
 
 export interface TransparentNoteInput {
   token: Address;
@@ -61,6 +64,57 @@ export function transparentNoteCommitment(note: TransparentNoteInput): Hex {
       ],
     ),
   ) as Hex;
+}
+
+export interface SpendPublicInputs {
+  root: Hex;
+  nullifier: Hex;
+  aspRoot: Hex;
+  outputCommitment0?: Hex;
+  outputCommitment1?: Hex;
+  withdrawAmount?: bigint;
+  recipient?: Address;
+  fee?: bigint;
+  relayer?: Address;
+}
+
+function addressInput(address: Address, name: string): Hex {
+  if (!isAddress(address) || getAddress(address) === ZERO_ADDRESS) throw new Error(`${name} must be a non-zero address.`);
+  return (`0x${getAddress(address).slice(2).toLowerCase().padStart(64, '0')}`) as Hex;
+}
+
+/**
+ * Builds the 9 public inputs consumed by CalyxShieldedPool.spend:
+ * [root, nullifier, aspRoot, outputCommitment0, outputCommitment1,
+ *  withdrawAmount, recipient, fee, relayer]
+ */
+export function encodeSpendPublicInputs(input: SpendPublicInputs): Hex[] {
+  const withdrawAmount = input.withdrawAmount ?? 0n;
+  const fee = input.fee ?? 0n;
+  if (withdrawAmount < 0n || withdrawAmount > MAX_AMOUNT) throw new Error('withdrawAmount is out of range.');
+  if (fee < 0n || fee > MAX_AMOUNT) throw new Error('fee is out of range.');
+  const recipient = withdrawAmount > 0n ? input.recipient : undefined;
+  const relayer = fee > 0n ? input.relayer : undefined;
+  if (withdrawAmount > 0n && !recipient) throw new Error('recipient is required when withdrawing.');
+  if (fee > 0n && !relayer) throw new Error('relayer is required when a fee is set.');
+  if (withdrawAmount === 0n && input.recipient && getAddress(input.recipient) !== ZERO_ADDRESS) {
+    throw new Error('recipient must be empty for an in-pool spend.');
+  }
+  if (fee === 0n && input.relayer && getAddress(input.relayer) !== ZERO_ADDRESS) {
+    throw new Error('relayer must be empty when no fee is set.');
+  }
+  if (withdrawAmount === 0n && fee > 0n) throw new Error('a fee requires a public withdrawal.');
+  return [
+    bytes32(input.root, 'root'),
+    bytes32(input.nullifier, 'nullifier'),
+    bytes32(input.aspRoot, 'aspRoot'),
+    input.outputCommitment0 ? bytes32(input.outputCommitment0, 'outputCommitment0') : ZERO_BYTES32,
+    input.outputCommitment1 ? bytes32(input.outputCommitment1, 'outputCommitment1') : ZERO_BYTES32,
+    (`0x${withdrawAmount.toString(16).padStart(64, '0')}`) as Hex,
+    recipient ? addressInput(recipient, 'recipient') : ZERO_BYTES32,
+    (`0x${fee.toString(16).padStart(64, '0')}`) as Hex,
+    relayer ? addressInput(relayer, 'relayer') : ZERO_BYTES32,
+  ];
 }
 
 /** Hash shaped like the design's nullifier = H(commitment, spendingKey, leafIndex). */

@@ -64,6 +64,7 @@ export default function DocsPage() {
           <a href="#wallets">Wallets</a>
           <a href="#api">API</a>
           <a href="#faq">FAQ</a>
+          <Link href="/whitepaper">Whitepaper</Link>
         </nav>
         <div className="dc-nav-right">
           <ThemeToggle />
@@ -88,6 +89,9 @@ export default function DocsPage() {
             </Link>
             <Link href="/app/new" className="dc-btn dc-btn-ghost">
               New session
+            </Link>
+            <Link href="/whitepaper" className="dc-btn dc-btn-ghost">
+              Whitepaper
             </Link>
             <Link href="/brand" className="dc-btn dc-btn-ghost">
               Brand guidelines
@@ -669,7 +673,7 @@ Live testnets. <em>One escrow model.</em>
                   Worker network requests use Oblivious HTTP: a relay sees the worker IP but only ciphertext, and a gateway sees the request but only the relay IP. An enforcing socket guard allows only the relay host. ERC-5564 and ERC-6538 are canonical on Robinhood and Elysium; Giwa and Tempo use reference deployments where canonical contracts are absent. The Shield-enabled escrow is deployed on all four chains; relay/gateway hosting and browser app integration are next steps, and the Phase 2 slice has started with versioned proof envelopes and a pool core.
                 </p>
                 <p>
-                  BNB Smart Chain Testnet keeps Nym Private Agent Mode. The privacy roadmap moves final proofs to a transparent hash-based design with versioned proof envelopes and note migration, while keeping the development Groth16 setup testnet-only. See <code>docs/privacy/SHIELD_ROADMAP.md</code>, <code>docs/privacy/SHIELD_POOL_DESIGN.md</code> and <code>docs/privacy/WHITEPAPER.md</code> for the design and status.
+                  BNB Smart Chain Testnet keeps Nym Private Agent Mode. The privacy roadmap moves final proofs to a transparent hash-based design with versioned proof envelopes and note migration, while keeping the development Groth16 setup testnet-only. Read the <Link href="/whitepaper" className="dc-link">Calyx whitepaper</Link> and see <code>docs/privacy/SHIELD_ROADMAP.md</code>, <code>docs/privacy/SHIELD_POOL_DESIGN.md</code> and <code>docs/privacy/SHIELD_PHASE_0_1.md</code> for the design and status.
                 </p>
               </div>
             </section>

@@ -8,7 +8,8 @@ import "./mocks/MockTIP20.sol";
 import "./mocks/MockShieldVerifier.sol";
 
 /// @notice Phase 2 pool-core tests: commitments, root window, ASP events,
-/// ragequit, versioned proof envelopes and double-spend rejection.
+/// ragequit, versioned proof envelopes, in-pool output notes, public exits,
+/// relayer fees and double-spend rejection.
 contract ShieldedPoolTest is Test {
     CalyxShieldedPool pool;
     MockTIP20 token;
@@ -43,12 +44,33 @@ contract ShieldedPoolTest is Test {
         leafIndex = pool.deposit(amount, commitment, label);
     }
 
+    function _inputs(
+        bytes32 root,
+        bytes32 nullifier,
+        bytes32 out0,
+        bytes32 out1,
+        uint256 withdrawAmount,
+        address recipient,
+        uint256 fee,
+        address relayer
+    ) internal pure returns (bytes32[] memory inputs) {
+        inputs = new bytes32[](9);
+        inputs[0] = root;
+        inputs[1] = nullifier;
+        inputs[2] = ASP_ROOT;
+        inputs[3] = out0;
+        inputs[4] = out1;
+        inputs[5] = bytes32(withdrawAmount);
+        inputs[6] = bytes32(uint256(uint160(recipient)));
+        inputs[7] = bytes32(fee);
+        inputs[8] = bytes32(uint256(uint160(relayer)));
+    }
+
     function _envelope(
         bytes32[] memory inputs,
         address poolAddress,
         address contextPool,
         uint64 expiry,
-        bytes32 nullifierOverride,
         bool tamperContext
     ) internal view returns (ProofEnvelopeLib.ProofEnvelope memory env) {
         bytes32 context = ProofEnvelopeLib.contextHash(
@@ -77,9 +99,6 @@ contract ShieldedPoolTest is Test {
             publicInputs: inputs,
             proof: hex"1234"
         });
-        if (nullifierOverride != bytes32(0)) {
-            env.publicInputs[1] = nullifierOverride;
-        }
     }
 
     function test_CommitmentAndInitialRootMatchSdkVectors() public {
@@ -120,28 +139,27 @@ contract ShieldedPoolTest is Test {
 
     function test_SpendRejectsTamperedContextAndExpiredProof() public {
         _deposit(100, LABEL_OK);
-        bytes32[] memory inputs = new bytes32[](3);
-        inputs[0] = pool.currentRoot();
-        inputs[1] = keccak256("nullifier-1");
-        inputs[2] = ASP_ROOT;
+        bytes32[] memory inputs = _inputs(
+            pool.currentRoot(), keccak256("nullifier-1"), keccak256("out-1"), bytes32(0), 0, address(0), 0, address(0)
+        );
 
         ProofEnvelopeLib.ProofEnvelope memory tampered =
-            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), bytes32(0), true);
+            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), true);
         vm.expectRevert();
         pool.spend(tampered);
 
         ProofEnvelopeLib.ProofEnvelope memory expired =
-            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp - 1), bytes32(0), false);
+            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp - 1), false);
         vm.expectRevert();
         pool.spend(expired);
 
         ProofEnvelopeLib.ProofEnvelope memory wrongPool =
-            _envelope(inputs, address(pool), address(0x9999999999999999999999999999999999999999), uint64(block.timestamp + 1 days), bytes32(0), false);
+            _envelope(inputs, address(pool), address(0x9999999999999999999999999999999999999999), uint64(block.timestamp + 1 days), false);
         vm.expectRevert();
         pool.spend(wrongPool);
 
         ProofEnvelopeLib.ProofEnvelope memory wrongChain =
-            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), bytes32(0), false);
+            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), false);
         wrongChain.chainId = block.chainid + 1;
         vm.expectRevert();
         pool.spend(wrongChain);
@@ -149,13 +167,12 @@ contract ShieldedPoolTest is Test {
 
     function test_SpendVerifiesEnvelopeAndRejectsDoubleSpend() public {
         _deposit(100, LABEL_OK);
-        bytes32[] memory inputs = new bytes32[](3);
-        inputs[0] = pool.currentRoot();
         bytes32 nullifier = keccak256("nullifier-1");
-        inputs[1] = nullifier;
-        inputs[2] = ASP_ROOT;
+        bytes32[] memory inputs = _inputs(
+            pool.currentRoot(), nullifier, keccak256("out-1"), bytes32(0), 0, address(0), 0, address(0)
+        );
         ProofEnvelopeLib.ProofEnvelope memory env =
-            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), bytes32(0), false);
+            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), false);
 
         bytes32 spent = pool.spend(env);
         assertEq(spent, nullifier);
@@ -167,47 +184,142 @@ contract ShieldedPoolTest is Test {
 
     function test_SpendRejectsUnknownRootUnknownAspAndDisabledVerifier() public {
         _deposit(100, LABEL_OK);
-        bytes32[] memory inputs = new bytes32[](3);
-        inputs[0] = pool.currentRoot();
-        inputs[1] = keccak256("nullifier-2");
-        inputs[2] = ASP_ROOT;
+        bytes32 nullifier = keccak256("nullifier-2");
+        bytes32[] memory base = _inputs(
+            pool.currentRoot(), nullifier, keccak256("out-2"), bytes32(0), 0, address(0), 0, address(0)
+        );
 
-        bytes32[] memory unknownRoot = new bytes32[](3);
-        unknownRoot[0] = keccak256("not-a-root");
-        unknownRoot[1] = inputs[1];
-        unknownRoot[2] = ASP_ROOT;
+        bytes32[] memory unknownRoot = _inputs(
+            keccak256("not-a-root"), nullifier, keccak256("out-2"), bytes32(0), 0, address(0), 0, address(0)
+        );
         ProofEnvelopeLib.ProofEnvelope memory env1 =
-            _envelope(unknownRoot, address(pool), address(pool), uint64(block.timestamp + 1 days), bytes32(0), false);
+            _envelope(unknownRoot, address(pool), address(pool), uint64(block.timestamp + 1 days), false);
         vm.expectRevert(bytes("unknown root"));
         pool.spend(env1);
 
-        bytes32[] memory unknownAsp = new bytes32[](3);
-        unknownAsp[0] = inputs[0];
-        unknownAsp[1] = inputs[1];
+        bytes32[] memory unknownAsp = _inputs(
+            pool.currentRoot(), nullifier, keccak256("out-2"), bytes32(0), 0, address(0), 0, address(0)
+        );
         unknownAsp[2] = keccak256("not-an-asp-root");
         ProofEnvelopeLib.ProofEnvelope memory env2 =
-            _envelope(unknownAsp, address(pool), address(pool), uint64(block.timestamp + 1 days), bytes32(0), false);
+            _envelope(unknownAsp, address(pool), address(pool), uint64(block.timestamp + 1 days), false);
         vm.expectRevert(bytes("asp root"));
         pool.spend(env2);
 
         verifier.setShouldVerify(false);
         ProofEnvelopeLib.ProofEnvelope memory env3 =
-            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), bytes32(0), false);
+            _envelope(base, address(pool), address(pool), uint64(block.timestamp + 1 days), false);
         vm.expectRevert(bytes("invalid proof"));
         pool.spend(env3);
     }
 
     function test_SpendRejectsWrongNoteVersion() public {
         _deposit(100, LABEL_OK);
-        bytes32[] memory inputs = new bytes32[](3);
-        inputs[0] = pool.currentRoot();
-        inputs[1] = keccak256("nullifier-note-version");
-        inputs[2] = ASP_ROOT;
+        bytes32[] memory inputs = _inputs(
+            pool.currentRoot(), keccak256("nullifier-note-version"), keccak256("out-1"), bytes32(0), 0, address(0), 0, address(0)
+        );
         ProofEnvelopeLib.ProofEnvelope memory env =
-            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), bytes32(0), false);
+            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), false);
         env.noteVersion = 1;
         vm.expectRevert(bytes("note version"));
         pool.spend(env);
+    }
+
+    function test_InPoolSpendInsertsOutputsWithoutMovingTokens() public {
+        _deposit(100, LABEL_OK);
+        bytes32 beforeRoot = pool.currentRoot();
+        bytes32 out0 = keccak256("out-a");
+        bytes32 out1 = keccak256("out-b");
+        bytes32[] memory inputs = _inputs(
+            beforeRoot, keccak256("nullifier-inpool"), out0, out1, 0, address(0), 0, address(0)
+        );
+        ProofEnvelopeLib.ProofEnvelope memory env =
+            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), false);
+
+        pool.spend(env);
+        assertEq(pool.leaves(1), out0);
+        assertEq(pool.leaves(2), out1);
+        assertEq(pool.nextLeafIndex(), 3);
+        assertTrue(pool.currentRoot() != beforeRoot);
+        assertEq(token.balanceOf(address(pool)), 100);
+    }
+
+    function test_WithdrawPaysRecipientAndRelayerFee() public {
+        _deposit(100, LABEL_OK);
+        address recipient = address(0xBEEF);
+        address relayer = address(0xCAFE);
+        bytes32 changeNote = keccak256("change-note");
+        bytes32[] memory inputs = _inputs(
+            pool.currentRoot(), keccak256("nullifier-withdraw"), changeNote, bytes32(0), 40, recipient, 5, relayer
+        );
+        ProofEnvelopeLib.ProofEnvelope memory env =
+            _envelope(inputs, address(pool), address(pool), uint64(block.timestamp + 1 days), false);
+
+        pool.spend(env);
+        assertEq(token.balanceOf(recipient), 40);
+        assertEq(token.balanceOf(relayer), 5);
+        assertEq(token.balanceOf(address(pool)), 55);
+        assertEq(pool.leaves(1), changeNote);
+    }
+
+    function test_SpendRejectsMalformedExitInputs() public {
+        _deposit(100, LABEL_OK);
+        address recipient = address(0xBEEF);
+        address relayer = address(0xCAFE);
+        uint64 expiry = uint64(block.timestamp + 1 days);
+
+        bytes32[] memory missingRecipient =
+            _inputs(pool.currentRoot(), keccak256("n1"), keccak256("o1"), bytes32(0), 10, address(0), 0, address(0));
+        vm.expectRevert(bytes("recipient"));
+        pool.spend(_envelope(missingRecipient, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory missingRelayer =
+            _inputs(pool.currentRoot(), keccak256("n2"), keccak256("o1"), bytes32(0), 10, recipient, 1, address(0));
+        vm.expectRevert(bytes("relayer"));
+        pool.spend(_envelope(missingRelayer, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory zeroWithdrawWithRecipient =
+            _inputs(pool.currentRoot(), keccak256("n3"), keccak256("o1"), bytes32(0), 0, recipient, 0, address(0));
+        vm.expectRevert(bytes("recipient"));
+        pool.spend(_envelope(zeroWithdrawWithRecipient, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory zeroWithdrawWithFee =
+            _inputs(pool.currentRoot(), keccak256("n4"), keccak256("o1"), bytes32(0), 0, address(0), 1, relayer);
+        vm.expectRevert(bytes("fee"));
+        pool.spend(_envelope(zeroWithdrawWithFee, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory zeroWithdrawWithRelayer =
+            _inputs(pool.currentRoot(), keccak256("n5"), keccak256("o1"), bytes32(0), 0, address(0), 0, relayer);
+        vm.expectRevert(bytes("relayer"));
+        pool.spend(_envelope(zeroWithdrawWithRelayer, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory noOutputs =
+            _inputs(pool.currentRoot(), keccak256("n6"), bytes32(0), bytes32(0), 0, address(0), 0, address(0));
+        vm.expectRevert(bytes("no outputs"));
+        pool.spend(_envelope(noOutputs, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory duplicateOutputs =
+            _inputs(pool.currentRoot(), keccak256("n7"), keccak256("same"), keccak256("same"), 0, address(0), 0, address(0));
+        vm.expectRevert(bytes("duplicate output"));
+        pool.spend(_envelope(duplicateOutputs, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory overdraw =
+            _inputs(pool.currentRoot(), keccak256("n8"), keccak256("o1"), bytes32(0), 90, recipient, 11, relayer);
+        vm.expectRevert(bytes("pool balance"));
+        pool.spend(_envelope(overdraw, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory dirtyRecipient =
+            _inputs(pool.currentRoot(), keccak256("n9"), keccak256("o1"), bytes32(0), 10, recipient, 0, address(0));
+        dirtyRecipient[6] = bytes32((uint256(1) << 200) | uint256(uint160(recipient)));
+        vm.expectRevert(bytes("recipient"));
+        pool.spend(_envelope(dirtyRecipient, address(pool), address(pool), expiry, false));
+
+        bytes32[] memory shortInputs = new bytes32[](3);
+        shortInputs[0] = pool.currentRoot();
+        shortInputs[1] = keccak256("n10");
+        shortInputs[2] = ASP_ROOT;
+        vm.expectRevert(bytes("inputs"));
+        pool.spend(_envelope(shortInputs, address(pool), address(pool), expiry, false));
     }
 
     function test_AspEventsAndRagequit() public {

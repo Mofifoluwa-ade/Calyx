@@ -34,7 +34,8 @@ Calyx coordinates work budgets through on-chain escrow sessions. Supported netwo
 - ERC-5564 and ERC-6538 are canonical on Robinhood and Elysium; Giwa and Tempo use reference deployments where canonical contracts are absent. A depth-24 Poseidon spend circuit exists in development-only testnet setup; final proofs move to transparent hash-based proving with versioned proof envelopes and note migration.
 - The escrow, SDK and worker `shield-*` commands exist now. Relay/gateway hosting and browser app integration are next steps; `/app` still uses the standard direct flow. The Phase 2 slice has started with versioned proof envelopes and a pool core.
 - Still public in Phase 1: requester address, budgets, payout amounts, timing, and the link from a session address to the withdrawal address. Public token transfers also reveal withdrawal destinations unless funds stay in-pool.
-- See `docs/privacy/SHIELD_PHASE_0_1.md`, `docs/privacy/SHIELD_ROADMAP.md`, `docs/privacy/SHIELD_POOL_DESIGN.md`, `docs/privacy/WHITEPAPER.md` and `docs/privacy/SHIELD_PLAN.md`.
+- Read the whitepaper at https://usecalyx.xyz/whitepaper (source: `docs/privacy/WHITEPAPER.md`).
+- See `docs/privacy/SHIELD_PHASE_0_1.md`, `docs/privacy/SHIELD_ROADMAP.md`, `docs/privacy/SHIELD_POOL_DESIGN.md` and `docs/privacy/SHIELD_PLAN.md`.
 
 ## Current limitations
 - A testnet with no escrow address configured returns `configured: false` and an empty list.
