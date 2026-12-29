@@ -58,8 +58,8 @@ const EVENT_TTL_MS = DAY_MS;
 const EVENT_TTL_S = EVENT_TTL_MS / 1000;
 // Daily aggregates are counts plus that day's rotating visitor ids (needed for
 // distinct counts). Keep them only as long as the admin view can show them.
-const DAILY_TTL_DAYS = 8;
-const DAILY_WINDOW_DAYS = 7;
+const DAILY_TTL_DAYS = 31;
+const DAILY_WINDOW_DAYS = 30;
 const DAILY_SUFFIXES = ['visitors', 'pageviews', 'wallet_connects', 'session_actions'] as const;
 const MAX_VISITORS = 2_000;
 const MAX_EVENTS = 500;
@@ -481,7 +481,7 @@ let lastKvMaintenance = 0;
  * LREM by value is safe against a concurrent LPUSH or LTRIM, unlike trimming
  * by index. Legacy per-day wallet sets are deleted for their whole old
  * 40-day lifetime, not only the days the admin view shows. Legacy daily keys
- * older than the 8-day window are deleted and the rest are capped to it.
+ * older than the 31-day window are deleted and the rest are capped to it.
  */
 async function maintainKv(now: number) {
   if (now - lastKvMaintenance < KV_MAINTENANCE_INTERVAL_MS) return;
