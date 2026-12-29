@@ -2,11 +2,14 @@
 
 Calyx Shield is Calyx's in-house privacy layer for **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (91342) and Elysium Testnet (99801)**. BNB Smart Chain Testnet (97) keeps Nym Private Agent Mode. Shield does not use Nym. Testnet only; tokens have no value.
 
-This file is the canonical implementation plan and invariant list. Detailed design lives in:
+This file is the canonical implementation plan and target invariant list — a plan and design target, **not** a description of what is live today. For what is actually deployed and the open gaps (no Spend verifier, no deposit-to-commitment binding, no context binding inside the verified statement, no ASP tree/timelock, immediate owner/ASP powers, Pass kinds not linked to escrow), read [WHITEPAPER.md](WHITEPAPER.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
 
-- [WHITEPAPER.md](WHITEPAPER.md) — product and privacy model, Work Proofs, Calyx Passes.
+Detailed design lives in:
+
+- [WHITEPAPER.md](WHITEPAPER.md) — product and privacy model, honest built-vs-planned status, formal model, Work Proofs, Calyx Passes.
+- [THREAT_MODEL.md](THREAT_MODEL.md) — actors, trust/failure matrix, residual risks and blockers.
 - [SHIELD_ROADMAP.md](SHIELD_ROADMAP.md) — phases, scope and migration plan.
-- [SHIELD_POOL_DESIGN.md](SHIELD_POOL_DESIGN.md) — pool contracts, notes, proof envelopes, compliance and withdrawal privacy.
+- [SHIELD_POOL_DESIGN.md](SHIELD_POOL_DESIGN.md) — pool contracts, notes, proof envelopes, compliance and withdrawal privacy (with implementation-status notes).
 - [SHIELD_PHASE_0_1.md](SHIELD_PHASE_0_1.md) — what is built, deployed, measured and tested now.
 
 ## 1. Targets
@@ -38,9 +41,10 @@ OHTTP gateway (operator B: sees content, not IP)
         ▼
 Onchain per chain
   CalyxEscrow          public sessions + *BySig actions (deployed)
-  CalyxShieldedPool    notes, tree roots, nullifiers, ASP root, ragequit
-  CalyxPrivateEscrow   private sessions funded/paid in notes
-  Versioned verifiers  proof-envelope verification and migration
+  CalyxShieldedPool    testnet slice: deposits, tree roots, nullifiers, ASP maps, ragequit; NO Spend verifier
+  CalyxPasses          testnet wrapper: create/accept/ragequit; kinds are metadata
+  CalyxPrivateEscrow   NOT BUILT: private sessions funded/paid in notes
+  Versioned verifiers  ZKBoo demo only; full transparent Spend verifier missing
   ERC-5564 / ERC-6538  stealth announcements / meta-addresses
 ```
 
@@ -55,30 +59,32 @@ Onchain per chain
 ## 4. Proof system and envelopes
 
 - Dev Groth16 `Spend(24)` is **testnet-only**; single-party development setup. No value may depend on it.
-- End state: transparent hash-based / post-quantum proofs with no trusted setup (hash-based sumcheck commitments, Reed-Solomon coding, Keccak Merkle openings and transcript). Proof-system decision gate after the Phase 2 spike and privacy end-to-end tests.
+- End state: transparent hash-based / post-quantum proofs with no trusted setup (target: hash-based sumcheck commitments, Reed-Solomon coding, Keccak Merkle openings and transcript). The measured ZKBoo demo spike is not a Spend proof; the full Spend relation/verifier and proof-system decision gate remain open after privacy end-to-end tests.
 - An own trusted-setup ceremony for Groth16 runs only if Groth16 remains the chosen end state after privacy end-to-end testing, with a published transcript.
 - Every proof is a versioned `ProofEnvelope`: envelope version, proof-system id/version, circuit id/version, chain id, pool, context hash, public inputs, proof bytes, note version.
-- Context hash binds reader, expiry, chain, pool, purpose, circuit id/version and statement fields. Proof forwarding is an explicit user choice; designated-verifier mode is planned.
+- Context hash is computed from reader, expiry, chain, pool, purpose, circuit id/version and statement fields, and checked by `validateEnvelope`. **Gap:** `verifyProof` does not receive the context hash/reader/expiry/purpose, so the proof is not bound to them yet; fix before relying on proof forwarding or expiry. Designated-verifier mode is planned.
 - OHTTP body defaults are sized for large transparent proofs (`CALYX_MAX_BODY_BYTES`, default 512 KB).
 
 ## 5. Compliance and controls
 
 - Respect token-level issuer freeze/blocklist; the pool cannot override it.
-- ASP screens deposits via labels, publishes approval/removal as events, maintains an on-chain approved root with history.
-- Unapproved deposits can always **ragequit** to the original depositor after a delay; no ASP or owner signature required.
-- On testnet the ASP auto-approves after a delay so both paths are exercised.
-- **No admin withdrawal.** Owner powers: two-step ownership, verifier allowlist, fee/fee-recipient updates, pause deposits only. Increasing fee powers are timelocked; lowering is immediate.
+**Design targets (not all implemented — deployed slice in parentheses):**
+
+- ASP screens deposits via labels, publishes approval/removal as events, maintains an on-chain approved root with history. (Deployed: immediate `setLabelApproved`/append-only `setAspRoot`; no membership tree, root expiry, auto-approval or deposit-time screening.)
+- Unapproved deposits can **ragequit** to the original depositor after a delay; no ASP or owner signature required. (Deployed with caveat: approving the label disables ragequit, so the ASP/owner can block it; this must be redesigned.)
+- On testnet the ASP auto-approves after a delay so both paths are exercised. (Not implemented.)
+- **No admin withdrawal.** Owner powers: two-step ownership, verifier allowlist, fee/fee-recipient updates, pause deposits only. Increasing fee powers are timelocked; lowering is immediate. (Deployed: no admin withdrawal and two-step ownership exist; owner can register any verifier immediately; no timelock, pause or fee parameters exist in the pool.)
 
 ## 6. Calyx Passes
 
 Umbrella name **Calyx Passes** with obvious labels in UI, API and proof context:
 
 - **Gift Pass** — `GIFT · no work required`; actions `Send Gift Pass` / `Redeem Gift Pass`.
-- **Work Payment Pass** — `WORK PAYMENT · escrow-backed`.
-- **Milestone Payout Pass** — `WORK PAYOUT · milestone`.
-- **Escrow Budget Pass** — `BUDGET · reserved in escrow`.
+- **Work Payment Pass** — `WORK PAYMENT · escrow link pending` (kind is metadata only; not linked to `CalyxEscrow` yet).
+- **Milestone Payout Pass** — `WORK PAYOUT · escrow link pending` (kind is metadata only; no milestone/escrow link yet).
+- **Escrow Budget Pass** — `BUDGET · escrow link pending` (kind is metadata only; not reserved in `CalyxEscrow` yet).
 
-A handoff link is only transport; a Gift Pass must not look like a work payment or payout obligation.
+A handoff link is only transport; a Gift Pass must not look like a work payment or payout obligation. Acceptance is paused in `/app` and accepted Passes cannot be redeemed: the deployed `CalyxPasses` has no redemption function and no Spend verifier is registered, so acceptance permanently locks the deposit in the current contract. `/app` disables acceptance for that reason, though direct on-chain `acceptPass` remains possible.
 
 ## 7. Calyx Work Proofs
 
@@ -86,24 +92,27 @@ Differentiated proof family: Settled Work, Verified Delivery, Work Record/Reputa
 
 ## 8. Phases
 
-- **Phase 0/1 (built):** notes/keys/stealth/dev circuit/first verifier, Shield escrow on all four EVM testnets, OHTTP relay/gateway/relayer, worker `shield-*` CLI.
-- **Phase 2 (in progress):** versioned proof envelopes + transparent proof spike + pool core with roots/nullifiers/ASP/ragequit/versioned verifiers.
-- **Phase 3:** private escrow, Calyx Passes UI/API, browser integration, relayed proof submission, note migration.
+- **Phase 0/1 (built):** notes/keys/stealth/dev circuit/first verifier, Shield escrow on all four EVM testnets, OHTTP relay/gateway/relayer (hosted deployment pending), worker `shield-*` CLI.
+- **Phase 2 (in progress):** versioned proof envelopes + transparent ZKBoo demo spike + deployed testnet pool/Pass slice with roots/nullifiers/ASP maps/ragequit/versioned verifiers. Missing: full Spend relation/verifier, deposit-to-commitment binding, context binding inside the verified statement, ASP tree/timelock.
+- **Phase 3:** `CalyxPrivateEscrow`, full Pass redemption and escrow/session linkage, browser private-session integration, viewing-key export, anonymity-set UI, relayed proof submission, note migration.
 - **Phase 4:** Work Proofs and scoped disclosure.
 - **Phase 5:** audits/fuzzing, two-operator hosting, transparent verifier rollout and migration.
 
 ## 9. Invariants
 
-1. Shield never uses Nym; BSC Nym mode is untouched.
-2. Testnet only; mainnet chain ids rejected by deploy scripts.
-3. No admin withdrawal of pool notes.
-4. Token issuer freeze remains effective.
-5. Nullifiers are single-use; roots must be in the active window.
-6. Proofs bind chain id, pool, context hash and circuit version.
-7. Ragequit cannot be blocked by ASP or owner.
-8. Migration conserves value (old notes spent = new notes + fees).
-9. Dev Groth16 setup is never used for value.
-10. Calyx Passes always display Gift vs Work Payment/Payout type.
+Target invariants (with current deployed status where it differs):
+
+1. Shield never uses Nym; BSC Nym mode is untouched. (Holds.)
+2. Testnet only; mainnet chain ids rejected by deploy scripts. (Holds.)
+3. No admin withdrawal of pool notes. (Holds; but the owner can register any verifier immediately once spends exist — trust assumption.)
+4. Token issuer freeze remains effective. (Holds; respected at token level.)
+5. Nullifiers are single-use; roots must be in the active window. (Mapping/root-window checks hold; a sound verifier to bind nullifiers is not built.)
+6. Proofs bind chain id, pool, context hash and circuit version. (Chain id/pool/circuit/version/envelope checks hold; context hash/reader/expiry/purpose are not passed into `verifyProof`, so binding is incomplete.)
+7. Ragequit cannot be blocked by ASP or owner. (**Does not hold today:** approving the label disables ragequit, and owner/ASP powers are immediate.)
+8. Migration conserves value (old notes spent = new notes + fees). (Not implemented.)
+9. Dev Groth16 setup is never used for value. (Holds: not registered; testnet-only.)
+10. Calyx Passes always display Gift vs Work Payment/Payout type. (Holds; work kinds now say "escrow link pending" because kinds are metadata only.)
+11. Deposit amount is bound to the inserted commitment (backing invariant). (**Does not hold today:** `deposit` accepts an arbitrary commitment; fix before any Spend verifier.)
 
 ## 10. Repository map
 
@@ -111,7 +120,7 @@ Differentiated proof family: Settled Work, Verified Delivery, Work Record/Reputa
 | --- | --- |
 | `packages/shield-circuits/` | circom circuits, dev Groth16 setup, tree mirror, chain smoke |
 | `packages/shield-sdk/` | keys, stealth, session keys, notes, relay authorizations, proof envelopes, OHTTP/BHTTP |
-| `contracts/src/privacy/` | ERC-5564/6538, dev verifier, pool core, private escrow (Phase 2+) |
+| `contracts/src/privacy/` | ERC-5564/6538, dev Groth16 verifier, ZKBoo demo verifier, deployed pool/Pass testnet slice; `CalyxPrivateEscrow` is not built |
 | `services/shield-relay/` | OHTTP relay, allowlisted gateway, relayer |
 | `services/agent-worker/` | Nym mode on BSC; Shield mode on Tempo/Robinhood/Giwa/Elysium |
-| `apps/web/` | public escrow flow; private-session, shielded wallet and Passes UI in Phase 3 |
+| `apps/web/` | public escrow flow; Shield keys/worker actions, OHTTP reads when configured and Pass create/ragequit UI; private sessions, viewing-key export and anonymity-set UI are not built |

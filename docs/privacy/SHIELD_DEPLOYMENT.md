@@ -35,16 +35,30 @@ code was verified on-chain at every address below.
 Status and limits:
 
 - `CalyxPasses` can create value-backed Passes and ragequit unaccepted Passes
-  after the screening delay while their label is unapproved.
-- The Spend verifier is **not registered** on any pool. An accepted Pass cannot
-  be redeemed until a transparent Spend verifier is deployed and registered, so
-  the `/app` Pass UI disables acceptance. Acceptance could still be called
-  directly on-chain; do not accept a Pass until a verifier is live.
+  after the pool's 3600-second ragequit delay while their label is unapproved.
+  Pass kind is on-chain metadata only: Work Payment, Milestone Payout and
+  Escrow Budget Passes are **not linked** to `CalyxEscrow`, a budget or a
+  milestone (UI labels say `escrow link pending`).
+- The Spend verifier is **not registered** on any pool, and `CalyxPasses` has
+  **no redemption function** at all. An accepted Pass is therefore locked
+  permanently in the current contract; unlocking it would need a new
+  `CalyxPasses` version/redemption flow plus a transparent Spend verifier.
+  The `/app` Pass UI disables acceptance. Acceptance could still be called
+  directly on-chain; do not accept a Pass.
+- **Open contract gaps** (see [THREAT_MODEL.md](THREAT_MODEL.md)): the deployed
+  pool's `deposit(amount, commitment, label)` does not bind `amount` to the
+  off-chain commitment, so backing is not established; `verifyProof` does not
+  receive the proof-envelope context hash/reader/expiry/purpose, so context is
+  not bound inside the proof; owner/ASP powers (`setVerifier`,
+  `setLabelApproved`, `setAspRoot`) are immediate with no timelock, pause or
+  ASP root expiry; approving a label disables ragequit. Do not register a
+  Spend verifier or hold value in this pool version.
 - The `/app` reads `passCount` and `getPass` through the OHTTP read transport
   when relay configuration is present. Pass history is public on-chain.
 - Pass kind, amount, creator, recipient hash, accepter and ragequit are public.
   The note preimage and recipient salt stay off-chain (the salt is carried in a
-  URL fragment and is never sent to Calyx servers).
+  URL fragment and is never sent to Calyx servers). Pass note preimages are
+  stored unencrypted in browser `localStorage`; there is no backup/recovery.
 
 ## 2. Relay and gateway: separate operators
 
@@ -239,9 +253,10 @@ wallet.
 - `CalyxPasses`: Pass kind, amount, creator, recipient hash, commitment leaf,
   expiry, metadata hash, accepter, ragequit/cancel. The Pass is a public wrapper
   around a pool note.
-- Public exits from the pool: the `spend` call reveals recipient, withdrawal
-  amount, relayer fee and relayer address. Privacy ends at the pool boundary
-  when value exits to a transparent address.
+- Public exits from the pool (not live yet; described for the deployed `spend`
+  code path): the `spend` call reveals recipient, withdrawal amount, relayer
+  fee and relayer address. Privacy ends at the pool boundary when value exits
+  to a transparent address.
 - Public token transfers (including escrow withdrawals) reveal sender,
   recipient and amount.
 - The chain, public RPC providers and block explorers see all of the above.
@@ -302,3 +317,10 @@ wallet.
 - Hosted live OHTTP E2E and browser Pass acceptance/redemption against the newly
   deployed testnet pools remain pending: no hosting credentials/endpoint and no
   Spend verifier yet.
+- Privacy is **not end to end** on the deployed pools: no Spend verifier, no
+  deposit-to-commitment binding, no context binding inside the verified
+  statement, no ASP membership tree/timelock, no Pass escrow linkage and no
+  in-pool private escrow. The browser OHTTP path is built but unconfigured
+  builds use direct RPC and page loads/API routes/wallet submission stay
+  outside OHTTP. See [WHITEPAPER.md](WHITEPAPER.md) and
+  [THREAT_MODEL.md](THREAT_MODEL.md).

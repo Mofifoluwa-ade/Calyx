@@ -158,7 +158,8 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
           <h2>Shield keys and worker payouts</h2>
           <p>
             One wallet signature derives your Shield keys for this tab only. Each session gets a fresh
-            worker address that never needs gas; the relayer submits signed actions through OHTTP.
+            worker address that never needs gas; when the relay is configured, signed actions are submitted
+            through OHTTP and the relayer. Unconfigured builds use direct wallet paths for public escrow actions.
           </p>
         </div>
         <span className="cx-tag" style={{ flexShrink: 0 }}>

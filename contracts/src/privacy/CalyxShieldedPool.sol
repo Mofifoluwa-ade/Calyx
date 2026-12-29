@@ -218,7 +218,8 @@ contract CalyxShieldedPool {
     }
 
     /// @notice Withdraws an unapproved deposit back to its original depositor
-    /// after the screening delay. Cannot be blocked by the owner or ASP.
+    /// after the ragequit delay. Approving the deposit label disables this
+    /// path, so the ASP/owner can block ragequit by approving the label.
     function ragequit(uint256 leafIndex) external nonReentrant {
         DepositRecord storage entry = deposits[leafIndex];
         require(entry.depositor == msg.sender, "not depositor");

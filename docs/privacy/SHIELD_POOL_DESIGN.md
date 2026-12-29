@@ -1,6 +1,8 @@
 # Calyx Shield pool design
 
-This document specifies the Phase 2+ shielded pool, proofs, disclosure and migration. It is a design plus testnet implementation target, not a claim that the pool is production-ready. `CalyxShieldedPool` and `CalyxPasses` are deployed on all four Shield testnets with no Spend verifier registered yet; addresses and operator configuration are in [SHIELD_DEPLOYMENT.md](SHIELD_DEPLOYMENT.md). See [SHIELD_ROADMAP.md](SHIELD_ROADMAP.md) and [WHITEPAPER.md](WHITEPAPER.md).
+This document specifies the Phase 2+ shielded pool, proofs, disclosure and migration. It is a design plus testnet implementation target, not a claim that the pool is production-ready. `CalyxShieldedPool` and `CalyxPasses` are deployed on all four Shield testnets with no Spend verifier registered yet; addresses and operator configuration are in [SHIELD_DEPLOYMENT.md](SHIELD_DEPLOYMENT.md). See [SHIELD_ROADMAP.md](SHIELD_ROADMAP.md), [WHITEPAPER.md](WHITEPAPER.md) and the full [THREAT_MODEL.md](THREAT_MODEL.md).
+
+**Implementation status (29 December 2026).** The deployed testnet slice implements deposits with a balance-delta check, the depth-24 tree and 64-root window, the nullifier mapping, variable verifier registration, envelope validation, `spend` with in-pool outputs/public exits (tested only against a mock verifier), ragequit for unapproved labels, and the `CalyxPasses` create/accept/ragequit wrapper. It does **not** implement: deposit-to-commitment value binding, an ASP membership tree or deposit screening, timelocks, deposit pause, a Spend verifier, Pass-to-escrow linkage, `CalyxPrivateEscrow`, note migration, or scoped/Work Proofs. Owner/ASP powers are immediate; approving a deposit label disables that deposit's ragequit. Everything below marked "target" or "design" is not live.
 
 Testnet only. Tokens have no value. Scope: Tempo Moderato (42431), Robinhood (46630), Giwa (91342), Elysium (99801). BSC (97) stays on Nym.
 
@@ -10,18 +12,20 @@ Testnet only. Tokens have no value. Scope: Tempo Moderato (42431), Robinhood (46
 
 One pool per chain and token (or one pool with token-tagged notes; per-token trees keep anonymity sets and asset risks separate). Responsibilities:
 
-- **Deposit:** pull the token (balance-delta check, no fee-on-transfer surprises) and insert a note commitment into an incremental Merkle tree (versioned hash scheme). The commitment is computed off-chain so its preimage never enters calldata. Emit the commitment and a screening label; encrypted note delivery is off-chain/announcer work in progress. A deposit can be screened out by the ASP; it remains ragequittable.
-- **Commitment tree:** depth 24, zero leaf = 0, root history ring buffer of the last 64 roots. A proof may use any root in the window so concurrent transactions do not invalidate each other. The dev Groth16 notes use Poseidon-BN254 (`noteVersion` 1); the Phase 2 transparent-path pool core uses Keccak-256 (`noteVersion` 2) so it needs no trusted setup. Both are versioned, and v1→v2 migration spends old notes into new ones.
-- **Nullifiers:** `mapping(bytes32 => bool) nullifierSpent`; double-spend is impossible. The dev hash scheme uses `Poseidon(commitment, spendingKey, leafIndex)`; the transparent hash scheme uses the version-2 Keccak equivalent, bound in the proof envelope.
-- **ASP registry:** approve/remove labels, publish the ASP root on-chain with an event per change. Spends prove membership in a current approved ASP root. The Phase 2 slice keeps an approved-ASP-root set plus events, not an ASP membership tree; the full Spend relation must define and bind ASP membership, and a bounded ASP root history is part of the hardening work. Deployed pools have no approved ASP root yet.
-- **Ragequit:** a deposit whose label is not approved can be withdrawn by the original depositor to the original depositor address after the screening delay. Public event; no ASP cooperation required.
-- **Fees:** relayer fee is paid inside the proof as a note or included in the public fee bound to the recipient/relayer in the proof context. A fee cannot exceed the input note value; change is returned as a note to the owner.
-- **Versioned verifiers:** `verifyProof(bytes32 circuitId, bytes32 circuitVersion, bytes calldata proof, bytes32[] calldata publicInputs)`; the pool stores the allowed verifier per `(circuitId, circuitVersion)`. Unknown versions revert. This is what makes a proof-system migration possible.
-- **No admin withdrawal.** Owner powers are limited to allowlisted verifiers, ASP root updates through the ASP role, fee/guard parameters with timelocks for increases, and pausing deposits (never withdrawals/ragequit).
+- **Deposit (deployed slice).** Pull the token with a balance-delta check and insert a note commitment into an incremental Merkle tree (versioned hash scheme). The commitment is computed off-chain so its preimage never enters calldata. Emit the commitment and the caller-supplied label; there is no encrypted note delivery or deposit screening on-chain yet. **Gap:** `deposit(amount, commitment, label)` does not check that `commitment` opens to `amount`. A deposit can therefore insert an inflated commitment; a new pool version must bind deposit amount to commitment before any Spend verifier is registered.
+- **Commitment tree (deployed).** Depth 24, zero leaf = 0, root history ring buffer of the last 64 roots. A proof may use any root in the window so concurrent transactions do not invalidate each other. The dev Groth16 notes use Poseidon-BN254 (`noteVersion` 1); the Phase 2 transparent-path pool core uses Keccak-256 (`noteVersion` 2) so it needs no trusted setup. Both are versioned. **Target, not implemented:** a v1→v2 migration operation that spends old notes into new ones.
+- **Nullifiers (mapping deployed).** `mapping(bytes32 => bool) nullifierSpent` rejects a repeated nullifier, and `spend` marks it before outputs/transfers under `nonReentrant`. This is only a single-use guard on the supplied nullifier: no verifier is registered, so binding a nullifier to a real note commitment is not live. The dev hash scheme uses `Poseidon(commitment, spendingKey, leafIndex)`; the transparent hash scheme uses the version-2 Keccak equivalent, bound in the proof envelope.
+- **ASP registry (partial, immediate powers).** The deployed slice lets the ASP manager or owner call `setLabelApproved(label, bool)` (events emitted) and `setAspRoot(newRoot)` (event emitted; `approvedAspRoots[newRoot] = true` is append-only and never cleared, and there is no root expiry). `spend` checks `approvedAspRoots[aspRootUsed]`, but no approved root exists at deployment and there is no ASP membership tree. **Target:** a real membership tree/root history with bounded expiry, bound into the full Spend relation.
+- **Ragequit (deployed with caveat).** A deposit whose label is not approved can be withdrawn by the original depositor to the original depositor address after `ragequitDelay` (3600 seconds on the deployed testnets), emitting a public event and requiring no ASP signature. **Caveat:** approving the label disables ragequit, so the owner/ASP can block this path immediately. The design goal that ragequit cannot be blocked is not met yet.
+- **Fees (in `spend`, not live).** The `spend` path accepts a public `fee` and `relayer` and transfers the fee with the exit when a verifier is registered. Relayer-fee soundness (fee value bound inside the proof and not exceeding the input note) depends on the unbuilt Spend relation; change is an output commitment.
+- **Versioned verifiers (deployed, immediate owner control).** `verifyProof(bytes32 circuitId, bytes32 circuitVersion, bytes calldata proof, bytes32[] calldata publicInputs)`; the pool stores the allowed verifier per `(circuitId, circuitVersion)`. Unknown versions revert. The owner can call `setVerifier` immediately with no timelock and no immutable path. Once a verifier is registered, a malicious owner could register one that approves forged spends, so this is a material trust assumption before value-bearing use.
+- **No admin withdrawal (deployed).** No owner/ASP function calls `token.transfer`; value leaves only through `ragequit` or `spend`. **Design target, not implemented:** timelocked fee/guard parameters and pausing deposits only. The deployed pool has no pause, no fee parameters and no timelock.
 
 ### 1.2 `CalyxPrivateEscrow`
 
 Separate from the public `CalyxEscrow` so the public escrow's approvals remain auditable and its state machine does not acquire private-circuit coupling.
+
+**Not implemented or deployed.** Design targets only:
 
 - **Open private session:** spend cash note(s) into an escrow note committing to token, budget, requester key, worker key or 0 for market, expiry, task hash and fee bps. Invite mode encrypts session details to the worker; market mode publishes only a budget band and task hash.
 - **Settle:** verify requester-signed voucher (or private equivalent) and spend the escrow note into worker, fee and change notes. The worker's note is encrypted to the worker viewing key.
@@ -32,16 +36,16 @@ Separate from the public `CalyxEscrow` so the public escrow's approvals remain a
 
 Implemented in `contracts/src/privacy/CalyxPasses.sol` and deployed with the pool on Tempo, Robinhood, Giwa and Elysium. A Pass is a value-backed pool deposit with an explicit kind, creator, optional salted recipient hash, expiry and metadata hash. `createPass` pulls the pool token and calls `pool.deposit`; `acceptPass` requires the recipient salt when the Pass is bound; `ragequitPass` forwards the pool's delayed unapproved-deposit ragequit to the creator and requires the exact amount returned. No admin withdrawal exists. Pass kind, amount, creator, recipient hash, accepter and ragequit are public on-chain; the note preimage and salt stay off-chain. The salt is a testnet convenience (a public handoff URL fragment), not a production identity scheme. The contract is tested by `contracts/test/CalyxPasses.t.sol`.
 
-Because the pool has no registered Spend verifier, an accepted Pass cannot be redeemed yet; `/app` therefore disables acceptance and keeps creator ragequit available for unaccepted Passes after the screening delay. Pass kinds are not secrets where the user needs clarity:
+Because the pool has no registered Spend verifier and `CalyxPasses` has no redemption function, an accepted Pass cannot be redeemed or cancelled in the current contract; `/app` therefore disables acceptance and keeps creator ragequit available for unaccepted Passes after the pool ragequit delay while their label is unapproved. Unlocking an accepted Pass would need a new `CalyxPasses` version/redemption flow plus a verifier. Anyone calling `acceptPass` directly on-chain can still lock it permanently in the current contract. Pass kinds are labels on a pool deposit and are **not** linked to a `CalyxEscrow` session, budget or milestone today:
 
-| Pass kind | Label | Work required | Escrow-backed |
+| Pass kind | Visible label | Work required by label | Contract enforcement today |
 | --- | --- | --- | --- |
-| Gift Pass | `GIFT · no work required` | no | no |
-| Work Payment Pass | `WORK PAYMENT · escrow-backed` | yes | yes |
-| Milestone Payout Pass | `WORK PAYOUT · milestone` | yes | yes |
-| Escrow Budget Pass | `BUDGET · reserved in escrow` | open-market listing | yes |
+| Gift Pass | `GIFT · no work required` | no | records kind only; no work link |
+| Work Payment Pass | `WORK PAYMENT · escrow link pending` | yes | records kind only; not linked to `CalyxEscrow` |
+| Milestone Payout Pass | `WORK PAYOUT · escrow link pending` | yes (milestone) | records kind only; not linked to a milestone or escrow |
+| Escrow Budget Pass | `BUDGET · escrow link pending` | open-market listing | records kind only; not reserved in `CalyxEscrow` |
 
-Product copy uses the Pass type and action (`Send Pass`, `Open Pass`, `Accept Pass`, `Redeem Gift Pass`) rather than an ambiguous link label; a handoff link is only transport and the UI shows the Pass type and action.
+Product copy uses the Pass type and action (`Send Pass`, `Open Pass`, `Accept Pass`, `Redeem Gift Pass`) rather than an ambiguous link label; a handoff link is only transport and the UI shows the Pass type and action. Escrow/session linkage for work Pass kinds is planned, not implemented.
 
 ## 2. Notes and keys
 
@@ -57,8 +61,8 @@ ciphertext = ECDH(viewing key) + AEAD(note fields)
 
 - Keys derive from one fixed wallet signature; signing is deterministic and checked.
 - Spending key and note-viewing key are separate. A viewing key decrypts notes but cannot spend or forge nullifiers.
-- The viewing key is shareable for audit/disclosure. For most disclosures, issue a scoped proof instead of sharing the master viewing key.
-- Notes carry `version` and `migrationTag`. A migration operation spends old-version notes and creates new-version notes, so a verifier upgrade does not strand balances.
+- The viewing key is shareable for audit/disclosure in the SDK design; `/app` does not yet provide a viewing-key export flow. For most disclosures, issue a scoped proof instead of sharing the master viewing key.
+- Notes carry `version` and `migrationTag`. **Target, not implemented:** a migration operation spends old-version notes and creates new-version notes so a verifier upgrade does not strand balances. No migration function or flow exists yet.
 
 ## 3. Proof envelope and context
 
@@ -80,40 +84,47 @@ interface ProofEnvelope {
 
 `contextHash = keccak256(abi.encode(domain, reader, expiry, chainId, pool, purpose, circuitId, circuitVersion, statementFields))`.
 
-Rules:
+Rules as intended, with the current gap stated:
 
-- The on-chain pool recomputes the expected context hash from its own chain id, address, active circuit version and the statement fields; any mismatch rejects.
-- Cross-chain and cross-pool replay fails because chain id and pool address are bound.
-- Proof forwarding is a choice: a user can produce a proof context addressed to a named reader with an expiry. A relayed proof cannot be re-addressed by the relayer.
-- Designated-verifier mode (later): the proof is encrypted or bound to a verifier key so it is verified without becoming a public disclosure.
-- Version bumps are explicit: old verifier versions stay accepted only while the migration window is open, and migration events are public.
+- The on-chain pool's `validateEnvelope` checks envelope version, chain id, pool address, required fields, expiry and that the envelope's `contextHash` equals the hash recomputed from its own fields; mismatches reject. Cross-chain/cross-pool replay of the envelope metadata fails because chain id and pool address are checked.
+- **Gap:** `IShieldVerifier.verifyProof` receives only `(circuitId, circuitVersion, proof, publicInputs)`. It is not passed `contextHash`, `reader`, `expiry` or `purpose`, so the proof is not cryptographically bound to those fields. A valid proof can be re-wrapped with a different reader, expiry or purpose and a self-consistent context hash unless the circuit/verifier statement includes the context hash. This must be fixed before relying on proof forwarding, reader binding or expiry.
+- Designated-verifier mode (later): the proof is encrypted or bound to a verifier key so it is verified without becoming a public disclosure. Not implemented.
+- Version bumps are explicit: old verifier versions stay accepted only while a `(circuitId, circuitVersion)` mapping is active; the owner controls that mapping immediately, and migration events are planned rather than implemented.
 
 ## 4. Transparent proof path (end state)
 
-The final proof system is transparent and hash-based:
+The intended final proof system is transparent and hash-based:
 
 - no trusted setup and no ceremony keys;
 - hash-based sumcheck/commitment scheme over a committed witness vector;
 - Reed-Solomon style encoding for proximity/opening checks;
 - Keccak Merkle commitments and Fiat-Shamir transcript over domain-separated statements;
 - post-quantum orientation: security relies on hash collision/preimage resistance and standard coding assumptions rather than pairing-friendly curves;
-- proofs are large (hundreds of KB), so the OHTTP gateway body cap is raised (`CALYX_MAX_BODY_BYTES`, default 512 KB) and clients batch/split where needed.
+- proofs are expected to be large (hundreds of KB), so the OHTTP gateway body cap is raised (`CALYX_MAX_BODY_BYTES`, default 512 KB) and clients would need to batch/split.
 
-The dev Groth16 `Spend(24)` circuit stays in the repo as a testnet-only baseline for circuit logic and wallet/relayer end-to-end tests. It must not hold value. No trusted-setup ceremony is run before privacy end-to-end testing; if Groth16 remains an end state after the spike, run an own multi-party ceremony with a published transcript and then bind it to a new verifier version.
+**What exists:** a ZKBoo/MPC-in-the-head demo spike (`TransparentHashVerifier`) for a fixed tiny arithmetic circuit, measured in [TRANSPARENT_PROOF_SPIKE.md](TRANSPARENT_PROOF_SPIKE.md). It is not a Spend proof, proves no note relation, and is not registered. The full transparent Spend relation (depth-24 Keccak-v2 membership, nullifiers, value conservation, range checks, token/chain binding, ASP membership and fee/recipient binding) and a viable proof system for it are **not implemented or measured**.
+
+The dev Groth16 `Spend(24)` circuit stays in the repo as a testnet-only baseline for circuit logic and wallet/relayer end-to-end tests. It must not hold value and is not registered on any pool. No trusted-setup ceremony is run before privacy end-to-end testing; if Groth16 remains an end state after the spike, run an own multi-party ceremony with a published transcript and then bind it to a new verifier version.
 
 ## 5. ASP, compliance and ragequit
 
+**Deployed today:**
+
 - Token-level issuer freeze/blocklist is respected; the pool cannot override the underlying token.
-- Deposits receive a label at deposit time. The ASP approves labels into the association set or leaves them out.
-- ASP changes emit events and update an on-chain ASP root with history.
-- Spends prove membership in an ASP root; the proof signals which ASP root it used.
-- An unapproved deposit can **ragequit** to the original depositor after the delay, with a public event. No admin or ASP signature is needed.
-- On testnet the ASP auto-approves after a short delay so the approved and ragequit paths are exercised.
-- No admin withdrawal. Owner guard: two-step ownership, timelock for fee/fee-recipient/guard increases, immediate lowering, and ability to pause deposits only. Pausing withdrawals or ragequit is not an owner power.
+- Deposits carry a caller-supplied label. The ASP manager/owner can approve or unapprove any label (`setLabelApproved`) and set an append-only `aspRoot` (`setAspRoot`). There is no membership tree, no root expiry, no automated screening and no label enforcement at deposit.
+- `spend` checks `approvedAspRoots[aspRootUsed]`, but no approved root or verifier exists at deployment, so no spend is live.
+- An unapproved deposit can **ragequit** to the original depositor after `ragequitDelay` with a public event and no ASP signature. **Caveat:** approving the label disables ragequit, so the ASP/owner can block this exit path.
+- No admin withdrawal exists. The pool has no pause function and no timelock; owner and ASP powers are immediate. Ownership transfer is two-step, but there is no fee/guard parameter system in the deployed pool.
+
+**Design targets, not implemented:**
+
+- An ASP membership tree with bounded root history and events per change; spends prove membership in an approved set.
+- On testnet, an ASP policy (e.g. auto-approval after a delay) so both approved and ragequit paths are exercised.
+- A timelocked owner guard (fee/fee-recipient/guard increases) and the ability to pause deposits only — never withdrawals or ragequit. The current code cannot satisfy "ragequit cannot be blocked" until label approval and immediate powers are redesigned.
 
 ## 6. Withdrawal privacy on transparent chains
 
-A token transfer that leaves the pool is public. Calyx limits the leak by:
+A token transfer that leaves the pool is public. The design intends to limit the leak by:
 
 - allowing in-pool work flows to settle note-to-note with no public transfer;
 - using fresh session addresses and ERC-5564 stealth addresses for exits;
@@ -121,18 +132,20 @@ A token transfer that leaves the pool is public. Calyx limits the leak by:
 - splitting and delaying exits where the user chooses;
 - showing the anonymity set and the public-transfer warning in the UI.
 
-This is stated plainly: privacy ends at the pool boundary when value exits publicly.
+**Only the fresh per-session worker address, stealth meta-address derivation and relayer for escrow actions are live; pool exits, in-pool work flows, exit splitting/delaying and the anonymity-set UI are not built.** This is stated plainly: privacy ends at the pool boundary when value exits publicly, and a public exit reveals recipient and amount.
 
-## 7. Invariants and test targets
+## 7. Invariants and current status
 
-1. A commitment cannot be inserted without the matching token transfer (balance-delta measured).
-2. A nullifier can be spent once.
-3. A proof only verifies against a root in the active root window.
-4. A proof binds chain id, pool, context hash, circuit version and fee/recipient.
-5. An unapproved deposit cannot be spent except by ragequit to the original depositor.
-6. Ragequit cannot be blocked by the ASP or owner.
-7. No function lets an admin move user notes.
-8. Verifier version mismatch rejects; migration conservation holds (sum of old notes = sum of new notes minus fees).
-9. ASP root changes are evented and cannot silently shrink a user's set without a visible root change.
+Target invariants and what the deployed slice actually satisfies:
 
-Test matrix: forge unit/fuzz tests for pool, private escrow and verifier registry; SDK tests for envelopes, context binding, encryption, tree mirror and migration; anvil end-to-end for deposit → private open → settle → exit/ragequit through the OHTTP relay; chain smoke measurements on Tempo, Robinhood, Giwa and Elysium.
+1. **Matching token transfer on deposit:** partially holds — `deposit` measures the token balance delta for `amount`, but does **not** bind `amount` to the inserted `commitment`. **Broken for backing:** a small deposit can insert a commitment opening to a larger value. Fix before any Spend verifier.
+2. **Nullifier single-use:** holds at the mapping level (`!nullifierSpent[n]` then set under `nonReentrant`); no verifier exists to bind a nullifier to a real note, so full double-spend soundness is not live.
+3. **Proof only against a root in the active window:** `spend` requires `isKnownRoot[root]` over the last 64 roots (duplicate-counted); tested with a mock verifier.
+4. **Proof binds chain id, pool, context, circuit version and fee/recipient:** chain id, pool, circuit/version and expiry are checked in envelope validation; **context hash/reader/expiry/purpose are not passed to the verifier**, so binding is incomplete. Fee/recipient soundness depends on the unbuilt Spend relation.
+5. **Unapproved deposit cannot be spent except by ragequit:** no verifier is registered, so no deposit can be spent; ragequit path exists for unapproved labels.
+6. **Ragequit cannot be blocked by ASP or owner:** **does not hold today** — approving the label disables ragequit, and owner/ASP powers are immediate.
+7. **No function lets an admin move user notes:** holds for direct token transfers (no admin withdrawal), but the owner can register an arbitrary verifier immediately; before value-bearing use this is equivalent to a trust assumption over all spends.
+8. **Verifier version mismatch rejects; migration conservation:** unknown `(circuitId, circuitVersion)` reverts; migration is not implemented, so conservation has no live operation to hold over.
+9. **ASP root changes are evented and cannot silently shrink a user's set:** events are emitted, but `approvedAspRoots` is append-only (old roots never expire) and label approval can immediately disable ragequit. The stronger property is not met.
+
+Test matrix (current and planned): forge unit tests for pool core (15), Passes (8), proof envelope (1) and mock/transparent verifier spikes; SDK tests for envelopes, encryption, tree mirror and ZKBoo; anvil end-to-end for escrow voucher → OHTTP relay/gateway/relayer settlement; chain smoke measurements on Tempo, Robinhood, Giwa and Elysium. Missing: full Spend relation/verifier tests, private escrow, ASP tree, migration, fuzzing and external audit.

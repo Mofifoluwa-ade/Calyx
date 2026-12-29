@@ -10,7 +10,7 @@ import '../docs/docs.css';
 export const metadata: Metadata = {
   title: 'Whitepaper',
   description:
-    'Calyx whitepaper: private work settlement, Calyx Passes, Work Proofs, Shield architecture, transparent proof roadmap and honest privacy limits.',
+    'Calyx whitepaper: private work settlement, Calyx Passes, Work Proofs, Shield architecture, formal invariants, evidence, threat model and honest privacy limits.',
   alternates: { canonical: '/whitepaper' },
   openGraph: {
     type: 'article',
@@ -35,37 +35,114 @@ export const metadata: Metadata = {
   },
 };
 
+const THREAT_MODEL_URL =
+  'https://github.com/Mofifoluwa-ade/Calyx/blob/main/docs/privacy/THREAT_MODEL.md';
+const WHITEPAPER_MD_URL =
+  'https://github.com/Mofifoluwa-ade/Calyx/blob/main/docs/privacy/WHITEPAPER.md';
+
 const toc = [
   { id: 'why', num: '01', label: 'Why private work' },
-  { id: 'surfaces', num: '02', label: 'Product surfaces' },
+  { id: 'surfaces', num: '02', label: 'Surfaces & status' },
   { id: 'privacy', num: '03', label: 'Privacy model' },
-  { id: 'architecture', num: '04', label: 'Architecture' },
-  { id: 'roadmap', num: '05', label: 'Roadmap' },
-  { id: 'limits', num: '06', label: 'Limits' },
+  { id: 'built', num: '04', label: 'Built vs not' },
+  { id: 'formal', num: '05', label: 'Formal model' },
+  { id: 'observer', num: '06', label: 'Observer limits' },
+  { id: 'evidence', num: '07', label: 'Evidence' },
+  { id: 'trust', num: '08', label: 'Trust & failure' },
+  { id: 'example', num: '09', label: 'Worked example' },
+  { id: 'architecture', num: '10', label: 'Architecture' },
+  { id: 'roadmap', num: '11', label: 'Roadmap' },
+  { id: 'limits', num: '12', label: 'Limits' },
 ];
 
 const passes = [
-  ['Gift Pass', 'A gift with no work required', 'GIFT · no work required'],
-  ['Work Payment Pass', 'Payment tied to an escrowed work session', 'WORK PAYMENT · escrow-backed'],
-  ['Milestone Payout Pass', 'A release against an earned milestone', 'WORK PAYOUT · milestone'],
-  ['Escrow Budget Pass', 'A reserved budget offered to workers', 'BUDGET · reserved in escrow'],
+  [
+    'Gift Pass',
+    'A gift with no work required',
+    'GIFT · no work required',
+    'Records kind only; no work link',
+  ],
+  [
+    'Work Payment Pass',
+    'A payment label for work',
+    'WORK PAYMENT · escrow link pending',
+    'Records kind only; not linked to CalyxEscrow',
+  ],
+  [
+    'Milestone Payout Pass',
+    'A payout label for a milestone',
+    'WORK PAYOUT · escrow link pending',
+    'Records kind only; no milestone or escrow link',
+  ],
+  [
+    'Escrow Budget Pass',
+    'A budget label offered to workers',
+    'BUDGET · escrow link pending',
+    'Records kind only; not reserved in CalyxEscrow',
+  ],
 ];
 
 const workProofs = [
   ['Settled Work', 'A named session or work commitment settled for an amount within a range', 'Worker, client or auditor'],
   ['Verified Delivery', 'A deliverable hash matches an accepted commitment and the release condition was met', 'Client, platform or dispute resolver'],
-  ['Work Record / Reputation', 'A key accumulated N settled sessions or a bounded earnings band over a period', 'Prospective client, DAO or reputation consumer'],
+  ['Work Record / Reputation', 'A key accumulated N settled sessions or a bounded earnings band over a period', 'Prospective client, DAO, reputation consumer'],
   ['Escrow Reserve', 'A requester can cover a budget for a named token without revealing the whole balance', 'Worker before accepting'],
   ['Milestone / Settlement Receipt', 'A specific milestone was paid, with memo hash and timestamp bound', 'Counterparty or accountant'],
   ['Batch Work Settlement', 'Many sessions settled with per-session totals or only an aggregate', 'Payroll operator or auditor'],
 ];
 
+const builtRows = [
+  ['CalyxEscrow public sessions + vouchers', 'Live on 5 testnets', 'EIP-712 cumulative vouchers, expiry + 3-day grace refund, fee snapshot, pull-payment fallback, memo flag.'],
+  ['Shield escrow *BySig worker actions', 'Live on 4 Shield testnets', 'claimSessionBySig, settleSessionBySig, releaseClaimBySig, withdrawClaimableBySig; relayer pays gas.'],
+  ['Requester voucher URL-fragment handoff', 'Built in /app', 'Off-chain EIP-712 signature; not sent to Calyx servers; settlement still public on-chain.'],
+  ['OHTTP relay/gateway/relayer service', 'Built, not hosted', 'Code and Anvil E2E exist; no public endpoint or separate operators yet.'],
+  ['OHTTP reads and worker actions in /app', 'Built, conditional', 'Used only when relay + gateway env are configured; fail closed. Page loads, APIs, wallet submission and admin are outside OHTTP.'],
+  ['CalyxShieldedPool', 'Deployed testnet slice', 'Deposit/tree/root window/nullifier map/ragequit/envelope checks. No verifier, no ASP root, no Spend. Deposit-to-commitment binding missing.'],
+  ['CalyxPasses', 'Deployed testnet slice', 'Create/accept/ragequit. Pass kinds are metadata; acceptance disabled in /app; no redemption function exists (needs a new contract version + verifier).'],
+  ['Versioned proof envelopes', 'Implemented + tested', 'Cross-language vectors. Context hash is not yet bound inside the verified proof statement.'],
+  ['Transparent ZKBoo spike', 'Demo spike only', 'Tiny demo circuit, measured; not a Spend proof and not registered.'],
+  ['Dev Groth16 Spend(24) circuit', 'Dev baseline only', 'Testnet-only single-party setup; not registered on any pool.'],
+  ['CalyxPrivateEscrow / private sessions', 'Not implemented', 'Design only.'],
+  ['Work Proofs / scoped disclosure', 'Not implemented', 'Snapshot-not-hold semantics documented.'],
+  ['ASP tree, screening, timelock', 'Not implemented', 'Owner/ASP powers are immediate and append-only today.'],
+  ['Mainnet', 'Disabled', 'Testnet-only; tokens have no value.'],
+];
+
+const evidenceRows = [
+  ['Escrow lifecycle, vouchers, Shield *BySig actions', 'forge test: 94 passed, 0 failed (CalyxEscrow 12, ShieldRelayedActions 18, regressions 26, etc.)', 'Tested locally'],
+  ['Pool core: deposits, roots, nullifiers, envelope/ragequit/exit checks', 'forge test --match-path test/ShieldedPool.t.sol: 15 passed', 'Tested with mock verifier'],
+  ['Calyx Passes create/accept/expiry/binding/ragequit', 'forge test --match-path test/CalyxPasses.t.sol: 8 passed', 'Tested locally'],
+  ['Transparent ZKBoo demo verifier', 'forge test --match-path test/TransparentHashVerifier.t.sol: 6 passed; SDK ZKBoo tests. 137 reps, 113,984 bytes, 3,198,866 logged verify gas (7,934,996 total test gas), ~449 ms JS prove', 'Demo circuit only'],
+  ['Proof-envelope context vector', 'forge test --match-path test/ProofEnvelope.t.sol: 1 passed; same vector in SDK', 'Tested; proof binding gap'],
+  ['OHTTP relay/gateway/relayer end-to-end', 'Anvil E2E through OHTTP, including replay/foreign-escrow rejection; SDK + relay tests 35/35', 'Tested locally'],
+  ['Browser /app build', 'tsc --noEmit and next build passed on 2026-12-29', 'No hosted browser E2E'],
+  ['Live testnet pool/Pass deploy', 'Bytecode verified on 4 chains; Giwa smoke createPass Gift #0 tx 0x9b023f…60a02 in block 45202610; passCount/nextLeafIndex read 1', 'Live testnet smoke'],
+  ['Hosted OHTTP E2E on testnet', 'No hosted relay/gateway endpoint', 'Not done'],
+  ['Spend proof, Pass redemption, acceptance', 'No full Spend relation/verifier; no verifier registered', 'Not built'],
+  ['Private sessions, Work Proofs, ASP tree, timelock, migration, screening', 'Design only', 'Not built'],
+  ['External audit', 'None', 'Not done'],
+];
+
+const trustRows = [
+  ['Owner registers a malicious verifier', 'Once a verifier is live, forged spends could drain the pool; backing/nullifier claims break', 'Open gap: setVerifier is immediate; no timelock or immutable verifier. Do not hold value.'],
+  ['Owner/ASP approves a label or changes ASP root', 'Can exclude notes or let them spend; approving a label removes that deposit ragequit option', 'Immediate powers, public events, append-only approvedAspRoots'],
+  ['Relay and gateway same operator or collude', 'None directly', 'Can link client IP to request content; split trust is lost. Not hosted yet.'],
+  ['Relay unavailable or refuses', 'No direct loss; configured app fails closed', 'IP/size/timing visible to relay; user can self-run or use direct path'],
+  ['Gateway key not pinned', 'None directly', 'Relay could substitute its own gateway key; pin the key config'],
+  ['Relayer key compromised', 'Can submit valid signed actions early or censor; cannot alter/replay', 'Keep key off Vercel; dedicated test-gas key'],
+  ['RPC returns false reads or censors', 'Client can be shown wrong state; signed txs still execute', 'OHTTP hides IP but does not authenticate RPC answers'],
+  ['Web host compromised / malicious bundle', 'Malicious JS can read in-memory keys and localStorage Pass notes', 'Open-source repo does not prevent a compromised deployment'],
+  ['Device or browser compromised', 'Note secrets, wallet sessions, pending vouchers can be stolen', 'Pass preimages stored unencrypted in localStorage; no backup or passkey lock'],
+  ['User clears browser storage or loses device', 'Note preimages lost; accepted Passes cannot be redeemed or cancelled', 'No recovery service; write down the note'],
+  ['Maintainers disappear', 'Deployed testnet contracts keep running; hosted app/relay/gateway stop; owner actions may stop', 'Open-source code can be self-run; no company, entity or recovery guarantee'],
+];
+
 const roadmap = [
-  ['Phase 0/1', 'Foundations and Shield transport', 'built', 'Notes, keys, stealth addresses, dev spend circuit, OHTTP relay/gateway/relayer, Shield escrow on Tempo, Robinhood, Giwa and Elysium.'],
-  ['Phase 2', 'Proof spike and pool core', 'in progress', 'Versioned proof envelopes, deployed testnet CalyxShieldedPool and CalyxPasses contracts, and a transparent ZKBoo spike exist. The full transparent Spend relation/verifier is still missing, so pools have no registered verifier and accepted Passes cannot be redeemed yet.'],
-  ['Phase 3', 'Private escrow and Calyx Passes', 'partly started', 'Calyx Passes contract/UI, requester voucher handoff and Shield worker settlement exist on testnet. In-pool private escrow open/settle/refund, full pooled redemption, relayed proof submission and note migration remain.'],
-  ['Phase 4', 'Calyx Work Proofs', 'planned', 'Settled Work, Verified Delivery, Work Record, Escrow Reserve and Milestone Receipt proofs, plus batch settlement proofs and scoped disclosure.'],
-  ['Phase 5', 'Hardening and transparent migration', 'planned', 'Fuzzing and audits, two-operator network deployment, transparent hash-based verifier rollout, versioned note migration and public testnet verification reports.'],
+  ['Phase 0/1', 'Foundations and Shield transport', 'built, deployed', 'Notes, keys, stealth addresses, dev Spend circuit, OHTTP relay/gateway/relayer code, Shield escrow on Tempo, Robinhood, Giwa and Elysium. Hosted relay/gateway operators pending.'],
+  ['Phase 2', 'Proof spike and pool core', 'in progress', 'Testnet pool/Pass contracts, versioned proof envelopes, ZKBoo demo spike. Full transparent Spend relation/verifier missing. Gate: fix deposit binding and context binding, define Spend relation + ASP tree, implement and measure transparent proof, fix owner/verifier powers.'],
+  ['Phase 3', 'Private escrow and full Passes', 'partly started', 'Pass contract/UI, voucher handoff and Shield worker settlement exist. In-pool CalyxPrivateEscrow, Pass redemption, escrow/session linkage, relayed proof submission and note migration remain.'],
+  ['Phase 4', 'Calyx Work Proofs', 'planned', 'Settled Work, Verified Delivery, Work Record, Escrow Reserve, Milestone Receipt and Batch Settlement proofs with snapshot semantics and scoped disclosure.'],
+  ['Phase 5', 'Hardening and transparent migration', 'planned', 'External audits and fuzzing, two-operator OHTTP hosting, timelocked/immutable verifier controls, transparent verifier rollout, note migration and public reports.'],
 ];
 
 export default function WhitepaperPage() {
@@ -81,7 +158,9 @@ export default function WhitepaperPage() {
           <a href="#why">Why</a>
           <a href="#surfaces">Surfaces</a>
           <a href="#privacy">Privacy</a>
-          <a href="#roadmap">Roadmap</a>
+          <a href="#built">Built</a>
+          <a href="#evidence">Evidence</a>
+          <a href="#trust">Trust</a>
           <Link href="/docs">Docs</Link>
         </nav>
         <div className="dc-nav-right">
@@ -94,12 +173,12 @@ export default function WhitepaperPage() {
 
       <div className="dc-wrap">
         <section className="dc-hero">
-          <span className="dc-kicker">Calyx Whitepaper · Testnet</span>
+          <span className="dc-kicker">Calyx Whitepaper · Version 0.9 · Testnet · 29 December 2026</span>
           <h1>
             Private work <em>settlement.</em>
           </h1>
           <p className="dc-hero-lead">
-            Work that proves itself gets paid — without broadcasting who did it. Calyx is a testnet escrow and private settlement protocol for coordinating work with autonomous agents and the people who commission them.
+            Work that proves itself gets paid — without broadcasting who did it. Calyx is a testnet escrow and private settlement protocol for coordinating work with autonomous agents and the people who commission them. This version separates what is live from what is designed, and records the gaps.
           </p>
           <div className="dc-hero-actions">
             <Link href="/app" className="dc-btn dc-btn-primary">
@@ -108,13 +187,11 @@ export default function WhitepaperPage() {
             <Link href="/docs" className="dc-btn dc-btn-ghost">
               <BookOpen size={14} /> Documentation
             </Link>
-            <a
-              href="https://github.com/Mofifoluwa-ade/Calyx/blob/main/docs/privacy/WHITEPAPER.md"
-              target="_blank"
-              rel="noreferrer"
-              className="dc-btn dc-btn-ghost"
-            >
+            <a href={WHITEPAPER_MD_URL} target="_blank" rel="noreferrer" className="dc-btn dc-btn-ghost">
               <Github size={14} /> Source markdown
+            </a>
+            <a href={THREAT_MODEL_URL} target="_blank" rel="noreferrer" className="dc-btn dc-btn-ghost">
+              <ShieldCheck size={14} /> Threat model
             </a>
           </div>
         </section>
@@ -129,11 +206,11 @@ export default function WhitepaperPage() {
               </a>
             ))}
             <div className="dc-toc-card">
-              <strong>Read the implementation docs</strong>
-              <p>Contract addresses, session lifecycle, security limits and live networks.</p>
-              <Link href="/docs">
-                Open docs <ArrowUpRight size={11} />
-              </Link>
+              <strong>Read the threat model</strong>
+              <p>Actors, trust boundaries, failure matrix and the gaps that block privacy end-to-end.</p>
+              <a href={THREAT_MODEL_URL} target="_blank" rel="noreferrer">
+                Open THREAT_MODEL.md <ArrowUpRight size={11} />
+              </a>
             </div>
           </aside>
 
@@ -143,7 +220,7 @@ export default function WhitepaperPage() {
                 <ShieldCheck size={12} />
               </span>
               <span>
-                <strong>Testnet only.</strong> Tokens on Calyx testnets have no value. Mainnet transactions are intentionally disabled.
+                <strong>Testnet only.</strong> Tokens on Calyx testnets have no value. Mainnet transactions are intentionally disabled. No external audit has been completed.
               </span>
             </div>
 
@@ -179,7 +256,7 @@ export default function WhitepaperPage() {
               </div>
               <div className="dc-prose" style={{ marginTop: 18 }}>
                 <p>
-                  Calyx treats privacy as a set of <strong>independent surfaces</strong>: network metadata, wallet linkage, note ownership, settlement amounts, work records and disclosure. A session can be public, partly private or fully private. The user sees which mode is active and what remains observable.
+                  Calyx treats privacy as a set of <strong>independent surfaces</strong>: network metadata, wallet linkage, note ownership, settlement amounts, work records and disclosure. This paper states which surfaces are live today and which are design targets.
                 </p>
               </div>
             </section>
@@ -187,23 +264,23 @@ export default function WhitepaperPage() {
             <section className="dc-section" id="surfaces">
               <p className="dc-eyebrow">02 — Product surfaces</p>
               <h2>
-                Escrow, Passes and <em>Work Proofs.</em>
+                Escrow, Passes and <em>designed Work Proofs.</em>
               </h2>
 
-              <h3>Escrow sessions</h3>
+              <h3>Escrow sessions — live, public</h3>
               <div className="dc-prose">
                 <p>
-                  A session reserves a maximum budget in an allowlisted stablecoin. Progress is authorised off-chain with cumulative EIP-712 vouchers; settlement on-chain pays only the earned delta and returns any unused budget. On the Shield-enabled escrow, four worker actions have signature-authorised forms: <code>claimSessionBySig</code>, <code>settleSessionBySig</code>, <code>releaseClaimBySig</code> and <code>withdrawClaimableBySig</code>.
+                  A session reserves a maximum budget in an allowlisted testnet stablecoin. Progress is authorised off-chain with cumulative EIP-712 vouchers; settlement on-chain pays only the earned delta (net of the protocol fee) and returns any unused budget. The session, parties, amounts, task hash and settlements are public on-chain.
                 </p>
                 <p>
-                  A relayer can submit these authorisations and pay gas. Relayed settlements credit the worker&apos;s share to a pull-payment balance, which the worker withdraws to an address of their choice. The direct paths remain available.
+                  On the Shield-enabled escrow, four worker actions have signature-authorised forms: <code>claimSessionBySig</code>, <code>settleSessionBySig</code>, <code>releaseClaimBySig</code> and <code>withdrawClaimableBySig</code>. A relayer can submit them and pay gas; relayed settlements credit the worker&apos;s pull-payment balance. A relayer cannot change the action, recipient, amount, nonce or deadline. The requester signs settlement vouchers off-chain; browser handoff puts the voucher in a URL fragment, never sent to Calyx servers. Settlement is still public on-chain.
                 </p>
               </div>
 
-              <h3>Calyx Passes</h3>
+              <h3>Calyx Passes — deployed testnet wrapper, not full product</h3>
               <div className="dc-prose">
                 <p>
-                  <strong>Calyx Passes</strong> is the umbrella for transferable value instruments inside Calyx. Every Pass carries an explicit type label in the UI, API and proof context:
+                  <strong>Calyx Passes</strong> is the umbrella for transferable value instruments inside Calyx. A Pass is a value-backed pool deposit plus a public metadata wrapper. The note preimage and recipient salt stay off-chain; the salt is carried in a URL fragment. Pass kinds currently record metadata only — they are not linked to a session, budget or milestone.
                 </p>
               </div>
               <div className="dc-table-wrap">
@@ -213,14 +290,16 @@ export default function WhitepaperPage() {
                       <th>Pass</th>
                       <th>Meaning</th>
                       <th>Visible label</th>
+                      <th>Contract enforcement today</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {passes.map(([name, meaning, label]) => (
+                    {passes.map(([name, meaning, label, enforcement]) => (
                       <tr key={name}>
                         <td><strong>{name}</strong></td>
                         <td>{meaning}</td>
                         <td><code>{label}</code></td>
+                        <td>{enforcement}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -228,41 +307,27 @@ export default function WhitepaperPage() {
               </div>
               <div className="dc-prose">
                 <p>
-                  The interface uses <strong>Send Pass</strong>, <strong>Open Pass</strong>, <strong>Accept Pass</strong> and <strong>Redeem Gift Pass</strong>. A handoff link is only a transport detail, and a Gift Pass must never look like a work payment or a payout obligation. Gift Passes say plainly that no work is expected; Work Payment Passes say plainly that escrow backs them. Pass kind, amount, creator, recipient hash, accepter and ragequit are public on-chain; the note preimage and recipient salt stay off-chain. The testnet contract and pool are deployed on Tempo, Robinhood, Giwa and Elysium, but acceptance is paused in the app until a transparent Spend verifier is registered because an accepted Pass cannot yet be redeemed.
+                  Planned action names are <strong>Send Pass</strong>, <strong>Open Pass</strong>, <strong>Accept Pass</strong> and <strong>Redeem Gift Pass</strong>. The current testnet UI has Create Pass, Copy recipient-bound handoff, Accept Pass (disabled while no verifier exists) and Ragequit Pass. A handoff link is transport only. <code>createPass</code> pulls the token and calls <code>pool.deposit</code>; <code>acceptPass</code> verifies the recipient salt when bound; <code>ragequitPass</code> is creator-only while the Pass is Open, after the pool ragequit delay and while the label is unapproved, and forwards the exact amount returned by the pool. There is no admin withdrawal.
                 </p>
-              </div>
-
-              <h3>Private sessions</h3>
-              <div className="dc-grid dc-grid-2">
-                <article className="dc-card">
-                  <span className="dc-card-num">I</span>
-                  <h3>Invite session</h3>
-                  <p>The worker&apos;s shielded address is chosen by the requester; the session details are encrypted to the worker. Only a commitment and minimal timing data appear on-chain.</p>
-                </article>
-                <article className="dc-card">
-                  <span className="dc-card-num">M</span>
-                  <h3>Market session</h3>
-                  <p>The work board shows a budget band and the task hash, not the exact notes or both parties.</p>
-                </article>
-              </div>
-              <div className="dc-prose" style={{ marginTop: 16 }}>
                 <p>
-                  In-pool settlement keeps value shielded end to end: the requester&apos;s budget note becomes an escrow note, voucher settlement splits it into worker, fee and change notes, and a refund returns the remainder to the requester&apos;s note. No public token transfer occurs.
+                  <strong>Acceptance is paused in /app</strong> because no Spend verifier is registered and <code>CalyxPasses</code> has no redemption function at all: an accepted Pass cannot be redeemed by the current contract and the creator loses ragequit. Unlocking an accepted Pass would need both a Spend verifier and a new <code>CalyxPasses</code> version/redemption flow. Anyone can still call <code>acceptPass</code> directly on-chain; do not accept a Pass. Expiry only blocks acceptance after the timestamp; it does not refund an Open Pass.
                 </p>
               </div>
 
-              <h3>Calyx Work Proofs</h3>
+              <h3>Private sessions — designed, not built</h3>
               <div className="dc-prose">
                 <p>
-                  Calyx&apos;s differentiated proof family proves facts about <strong>work</strong>, not only facts about money:
+                  The target is a session funded from shielded notes and paid out as shielded notes: invite sessions encrypt details to the worker; market sessions show only a budget band and task hash. In-pool settlement would keep value note-to-note with no public transfer. <code>CalyxPrivateEscrow</code> is <strong>not implemented or deployed</strong>.
                 </p>
               </div>
+
+              <h3>Calyx Work Proofs — designed, not built</h3>
               <div className="dc-table-wrap">
                 <table className="dc-table">
                   <thead>
                     <tr>
                       <th>Proof</th>
-                      <th>What it proves</th>
+                      <th>What it would prove</th>
                       <th>Typical disclosure</th>
                     </tr>
                   </thead>
@@ -279,7 +344,7 @@ export default function WhitepaperPage() {
               </div>
               <div className="dc-prose">
                 <p>
-                  Proofs are scoped. A Work Proof can disclose one fact to one reader without exposing other sessions, balances or notes.
+                  <strong>Work Proofs are snapshots, not holds.</strong> A proof can show that a settlement happened or a note existed at the time of proof; it does not lock funds, stop a later spend, or prove funds are still unspent unless it checks the live nullifier set. A settlement receipt proves settlement happened, not that the worker still holds the money. None of these proofs is implemented yet.
                 </p>
               </div>
             </section>
@@ -290,15 +355,14 @@ export default function WhitepaperPage() {
                 What Shield hides — <em>and what it does not.</em>
               </h2>
 
-              <h3>What Shield hides and what it does not</h3>
               <div className="dc-table-wrap">
                 <table className="dc-table">
                   <thead>
                     <tr>
                       <th>Surface</th>
                       <th>Public session</th>
-                      <th>Shielded worker session</th>
-                      <th>Private session</th>
+                      <th>Shielded worker escrow (live)</th>
+                      <th>Pool / planned private session</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -306,31 +370,37 @@ export default function WhitepaperPage() {
                       <td><strong>Requester address</strong></td>
                       <td>Public</td>
                       <td>Public unless using a fresh address</td>
-                      <td>Hidden behind notes</td>
+                      <td>Target: hidden behind notes; not live</td>
                     </tr>
                     <tr>
                       <td><strong>Worker wallet linkage</strong></td>
                       <td>Public</td>
-                      <td>Per-session fresh address, no gas funding link</td>
-                      <td>Hidden behind notes</td>
+                      <td>Per-session fresh address; wallet signs one local message; relayer pays gas</td>
+                      <td>Target: hidden behind notes; not live</td>
                     </tr>
                     <tr>
                       <td><strong>Budget / payout amounts</strong></td>
                       <td>Public</td>
-                      <td>Public</td>
-                      <td>Hidden or banded</td>
+                      <td>Public on the escrow; public token transfer on withdrawal</td>
+                      <td>Deposits public on-chain. In-pool settlement is target; public exits reveal recipient and amount</td>
                     </tr>
                     <tr>
                       <td><strong>Network metadata</strong></td>
                       <td>RPC sees IP</td>
-                      <td>OHTTP relay/gateway split</td>
-                      <td>OHTTP relay/gateway split</td>
+                      <td>OHTTP relay/gateway split when configured; hosting pending</td>
+                      <td>Same transport target; not yet hosted</td>
                     </tr>
                     <tr>
                       <td><strong>Withdrawal destination</strong></td>
                       <td>Public</td>
-                      <td>Fresh address or stealth address; public token transfer when leaving pool</td>
-                      <td>In-pool until a deliberate exit</td>
+                      <td>Chosen by worker; fresh or stealth address; public token transfer</td>
+                      <td>Public at exit; privacy ends at the pool boundary</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Work details</strong></td>
+                      <td>Title/description local; task hash public</td>
+                      <td>Same</td>
+                      <td>Invite/session encryption designed, not built</td>
                     </tr>
                   </tbody>
                 </table>
@@ -338,17 +408,17 @@ export default function WhitepaperPage() {
               <div className="dc-callout">
                 <span className="dc-callout-mark">!</span>
                 <span>
-                  <strong>Honest edges.</strong> On a transparent chain, value that leaves a pool becomes a public token transfer. Shield hides recipient identity through fresh or stealth addresses, relayers, splitting and delayed exits, and keeps in-pool work flows in-pool. It does not make a public transfer invisible. OHTTP is a two-party trust design: it protects only when the relay and gateway are operated separately. Timing and small anonymity sets remain real limits, and the UI shows the current anonymity set.
+                  <strong>Honest edges.</strong> On a transparent chain, value that leaves a pool becomes a public token transfer. Shield hides recipient identity through fresh or stealth addresses, relayers, splitting and delaying exits where those controls exist, and by keeping work flows in-pool when that path is built. The browser does not show an anonymity set or automate exit splitting/delaying today. OHTTP protects only when relay and gateway are separate operators, and hosting is pending. When OHTTP is configured, chain reads and Shield worker actions go through it and fail closed; page loads, Next.js APIs, injected-wallet submission, wallet RPC and the admin console stay outside OHTTP. Unconfigured builds use direct RPC.
                 </span>
               </div>
 
               <h3>Keys and notes</h3>
               <div className="dc-prose">
                 <p>
-                  Keys are derived from one fixed wallet signature. Spending keys authorise notes and private vouchers. A separate owner-held note-viewing key decrypts incoming notes and can be shared for audit without granting spend authority.
+                  Keys derive from one fixed wallet signature in the browser and stay in memory for that tab. Spending keys authorise notes and private vouchers. A separate owner-held note-viewing key is intended to decrypt incoming notes and be shareable for audit without spend authority; /app does not yet provide a viewing-key export flow.
                 </p>
                 <p>
-                  The development Groth16 circuit uses Poseidon-BN254 note commitments (<code>noteVersion</code> 1). The transparent path uses a Keccak-256 note version (<code>noteVersion</code> 2) so the pool core can be exercised without a trusted setup; both share the same note fields and Merkle structure. Notes live in an incremental Merkle tree with a root-history window, and each spend reveals a nullifier so it cannot be spent twice without revealing which leaf it came from. The version tag is what lets old notes migrate to a new proof system.
+                  The deployed pool uses Keccak-256 note commitments (<code>noteVersion</code> 2): <code>commitment = keccak256(abi.encode(&quot;CalyxNote@2&quot;, token, amount, ownerKey, blinding, kind, 2))</code>. The Phase 0 development circuit uses Poseidon-BN254 (<code>noteVersion</code> 1) with a testnet-only Groth16 setup; it is a baseline and is not registered on the pool, which accepts only version 2. The tree is depth 24 with a 64-root history window; a spend is designed to reveal a nullifier. Version and migration tags exist, but a migration operation is not implemented. Pass note preimages are stored unencrypted in browser <code>localStorage</code>; there is no encrypted backup or recovery service.
                 </p>
               </div>
 
@@ -357,94 +427,244 @@ export default function WhitepaperPage() {
                 <p>Tempo, Robinhood, Giwa and Elysium use Calyx Shield&apos;s own network layer, not Nym:</p>
               </div>
               <ul className="dc-list">
-                <li>Oblivious HTTP relay and gateway with separate operators.</li>
-                <li>Allowlisted RPC reads, session feed access and proof submission through the gateway.</li>
-                <li>Clients download the full pool log and decrypt notes locally, so reads do not reveal which notes belong to whom.</li>
-                <li>The worker guard allows only the relay host and fails closed.</li>
+                <li>Oblivious HTTP (RFC 9458) relay and gateway intended for separate operators. Relay sees IP and ciphertext; gateway sees content and relay IP.</li>
+                <li>Allowlisted JSON-RPC reads (<code>/rpc/&lt;chainId&gt;</code>), worker action submission and the relayer live behind the gateway.</li>
+                <li>The agent worker guard allows only the relay host and fails closed. /app reads fail closed when OHTTP is configured and key loading/transport fails.</li>
+                <li>The gateway key config must be pinned out of band; if omitted, the browser fetches it through the relay and trusts the relay not to substitute a key.</li>
+                <li>No padding or batching: relay sees ciphertext size and timing. Hosted relay/gateway deployment is pending; without it /app uses direct RPC.</li>
               </ul>
               <div className="dc-prose">
-                <p>BNB Smart Chain Testnet keeps Nym Private Agent Mode for agent network metadata. Shield never requires Nym.</p>
+                <p>BNB Smart Chain Testnet keeps Nym Private Agent Mode for agent network metadata. Nym hides IP/RPC destinations, not on-chain addresses, amounts or settlements. Shield never requires Nym.</p>
               </div>
 
-              <h3>Proofs and migration</h3>
+              <h3>Proofs and migration: what exists and what does not</h3>
+              <ul className="dc-list">
+                <li><strong>Exists:</strong> versioned proof envelopes with fixed cross-language vectors, and a transparent ZKBoo demo spike (137 reps, 113,984-byte proof, ~449 ms JS prove, 3,198,866 logged verify gas / 7,934,996 total test gas) implementing the verifier seam for a tiny demo circuit. The ZKBoo verifier is not registered and is not a Spend proof.</li>
+                <li><strong>Exists only as a dev baseline:</strong> testnet-only Groth16 Spend(24) circuit with a single-party setup, not registered on the pool.</li>
+                <li><strong>Missing:</strong> the full transparent Spend relation/verifier (depth-24 Keccak-v2 membership, nullifiers, value conservation, range, token/chain binding, ASP membership, fee/recipient binding). A naive ZKBoo circuit is impractical and the alternative is not measured; the 512 KB OHTTP body cap is a constraint.</li>
+                <li><strong>Missing:</strong> context binding inside the verified statement. <code>validateEnvelope</code> checks a self-consistent context hash, but <code>verifyProof</code> receives only circuit id/version, proof and public inputs — not context hash, reader, expiry or purpose. A valid proof can be re-wrapped with a new reader/expiry/purpose.</li>
+                <li><strong>Missing:</strong> deposit-to-commitment binding. <code>deposit(amount, commitment, label)</code> checks tokens arrived, not that the commitment opens to <code>amount</code>. A sound Spend proof would still allow a small deposit with an inflated note commitment. Backing is not established by the current pool.</li>
+                <li><strong>Missing:</strong> any registered verifier or approved ASP root on the four deployed pools. Spend and Pass redemption are not live.</li>
+              </ul>
               <div className="dc-prose">
                 <p>
-                  Development circuits use a testnet-only Groth16 setup. It is a development setup, not a production ceremony, and nothing holding value may depend on it. The end state is a <strong>transparent hash-based proof system</strong> with no trusted setup: hash-based sumchecks over committed vectors, Reed-Solomon style encodings and Keccak Merkle openings. Proofs are larger and slower than Groth16 but remove the ceremony trust assumption and align with post-quantum hashing.
-                </p>
-                <p>
-                  From day one, every proof travels in a versioned <strong>Proof Envelope</strong> (implemented in <code>packages/shield-sdk/src/proofEnvelope.ts</code> and <code>contracts/src/privacy/ProofEnvelopeLib.sol</code>):
-                </p>
-              </div>
-              <CodeBlock
-                title="ProofEnvelope"
-                code={`version, proof system id/version, circuit id/version,
-chain id, pool address, context hash,
-public inputs, proof bytes, migration tag`}
-              />
-              <div className="dc-prose">
-                <p>
-                  The context hash binds the reader or disclosure purpose, expiry, chain, pool, circuit version and statement. A verifier rejects an envelope whose version or context does not match the on-chain configuration. Notes are versioned too, so a verifier upgrade or proof-system migration can be staged without abandoning old notes. A trusted setup for Groth16 is considered only if Groth16 remains an end state after privacy end-to-end testing; the transparent path is the default.
+                  The default end state is transparent, hash-based proving with no trusted setup, using hash commitments, Fiat-Shamir over Keccak, note versions and proof envelopes for migration. Groth16 is testnet-only; a trusted-setup ceremony would be considered only if Groth16 remained an end state after privacy end-to-end testing, and none has run.
                 </p>
               </div>
 
               <h3>Disclosure</h3>
               <div className="dc-prose">
-                <p>Viewing keys are for the owner. For third parties, Calyx prefers <strong>scoped proofs</strong> over handing over a master viewing key:</p>
+                <p>
+                  Viewing keys are for the owner. For third parties, Calyx prefers scoped proofs over a master viewing key: prove one fact, bind reader/expiry/chain/pool/purpose into the context, forward only by explicit choice, and plan a designated-verifier mode. Context binding is not enforced inside the verified statement yet, and scoped/Work Proofs are not implemented. A proof is a snapshot, not a hold.
+                </p>
               </div>
-              <ul className="dc-list">
-                <li>Prove one payment, one session or one balance band.</li>
-                <li>Bind the reader identity, expiry, chain, pool and purpose into the proof context.</li>
-                <li>Forward a proof only as an explicit user disclosure choice.</li>
-                <li>Support a designated-verifier mode later for proofs that should not be public at all.</li>
-              </ul>
 
               <h3>Compliance</h3>
               <div className="dc-prose">
-                <p>Calyx respects token-level issuer controls: an issuer&apos;s freeze or blocklist remains effective on the underlying token contract. At the pool level:</p>
+                <p>
+                  Calyx respects token-level issuer controls: an issuer&apos;s freeze, pause or blocklist remains effective on the underlying token. The deployed pool has no admin withdrawal function. What is <strong>not</strong> live despite earlier design notes: no automated sanctions or deposit screening exists in /app, the relay or the pool; no OFAC/Chainalysis integration exists; deposits carry a caller-supplied label; the contract does not check an ASP membership set on deposit; the owner/ASP can approve labels and set arbitrary append-only <code>approvedAspRoots</code>; there is no ASP membership tree; ragequit works only for an unapproved label after 3600 seconds, and approving a label removes ragequit; there is no timelock or pause function, so owner/ASP powers are immediate; the contract is permissionless, so callers can bypass the app. This is not a compliance system.
+                </p>
+              </div>
+            </section>
+
+            <section className="dc-section" id="built">
+              <p className="dc-eyebrow">04 — Built vs not</p>
+              <h2>
+                The ledger of <em>what exists.</em>
+              </h2>
+              <div className="dc-table-wrap">
+                <table className="dc-table">
+                  <thead>
+                    <tr>
+                      <th>Piece</th>
+                      <th>Status</th>
+                      <th>Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {builtRows.map(([piece, status, notes]) => (
+                      <tr key={piece}>
+                        <td><strong>{piece}</strong></td>
+                        <td>{status}</td>
+                        <td>{notes}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="dc-section" id="formal">
+              <p className="dc-eyebrow">05 — Formal model (deployed pool slice)</p>
+              <h2>
+                What the contract <em>enforces.</em>
+              </h2>
+              <div className="dc-prose">
+                <p>
+                  <strong>Definitions.</strong> A note has token, amount, owner key, blinding and kind; its commitment is <code>keccak256(abi.encode(&quot;CalyxNote@2&quot;, ...))</code>. The pool stores leaves, a depth-24 tree, a 64-root rolling window, deposit records, approved label/ASP-root maps, a verifier map and a nullifier map. A Pass is a value-backed deposit plus a public metadata record; <code>CalyxPasses</code> is the pool depositor for Passes.
+                </p>
               </div>
               <ul className="dc-list">
-                <li>Deposits are screened through an Association Set Provider (ASP) process.</li>
-                <li>ASP additions and removals are public events, not silent edits.</li>
-                <li>Spends prove membership in the approved set.</li>
-                <li>An unapproved deposit can always <strong>ragequit</strong> back to its original depositor.</li>
-                <li>There is no admin withdrawal function.</li>
-                <li>Owner powers are guarded and timelocked for increasing powers.</li>
-                <li>On testnet the ASP auto-approves after a delay so the real paths are exercised.</li>
+                <li><strong>P1 — Nullifier single-use (contract-enforced).</strong> <code>spend</code> checks <code>!nullifierSpent[n]</code>, then sets it true before outputs/transfers, under <code>nonReentrant</code>. A second spend of the same <code>n</code> reverts. Caveat: a sound verifier is still required to bind <code>n</code> to a real note; it does not exist yet.</li>
+                <li><strong>P2 — Ragequit exact return.</strong> Direct <code>ragequit</code> returns exactly the recorded deposit to the recorded depositor, once, after delay, only while the label is unapproved; <code>ragequitPass</code> is creator-only while Open and forwards the exact amount received. Approving the label disables ragequit; fee-on-transfer outbound tokens can deliver less.</li>
+                <li><strong>P3 — Accepted Pass cannot be cancelled or redeemed.</strong> <code>acceptPass</code> requires Open and sets Accepted; only <code>ragequitPass</code> calls pool ragequit and requires Open. <code>CalyxPasses</code> has no redemption function, so acceptance permanently locks the deposit in the current contract. /app disables acceptance, but direct calls remain possible.</li>
+                <li><strong>P4 — Root window.</strong> <code>isKnownRoot</code> is true while a root is among the last 64 recorded roots (with duplicate counts); <code>spend</code> requires a known root. An old root stays valid for the window.</li>
+                <li><strong>P5 — Backing is NOT established.</strong> The target invariant is <code>token.balanceOf(pool) ≥ Σ unspent note values</code>. <code>deposit(amount, commitment, label)</code> never checks that the caller-supplied commitment opens to <code>amount</code>. A small deposit can insert an inflated commitment; a perfect Spend verifier would then allow withdrawing more than was deposited. A new pool version must bind deposit amount to commitment before registering a verifier.</li>
+                <li><strong>P6 — Envelope validation is metadata consistency.</strong> <code>validateEnvelope</code> checks version, chain, pool, required fields, expiry and recomputes the context hash. The verifier does not see the context hash or reader/expiry/purpose, so the proof is not bound to them; re-wrapping with a different context is possible.</li>
+                <li><strong>Escrow settlement.</strong> EIP-712 vouchers bind session, generation, worker, cumulative amount, final flag and memo; the escrow pays only the delta, applies the snapshotted fee, closes on final/full, refunds remainder, and only the assigned worker may submit a partial voucher. It does not verify work or read <code>VerifierRegistry</code>.</li>
               </ul>
             </section>
 
+            <section className="dc-section" id="observer">
+              <p className="dc-eyebrow">06 — Observer limits and guidance</p>
+              <h2>
+                You hide in <em>a crowd.</em>
+              </h2>
+              <div className="dc-prose">
+                <p>
+                  For a future public exit of <code>x</code> in asset <code>a</code> at root <code>r</code>, its candidate set is every public entry in <code>a</code> that was in the tree at <code>r</code> and was worth at least <code>x</code>. If in-pool payments split notes without increasing value, the origin of a cash-out must be one of those candidates. Without a private payment in between, a unique amount can point straight back to the deposit. Calyx has not built a history simulator, has not measured its own pools, and has no live Spend path.
+                </p>
+              </div>
+              <ul className="dc-list">
+                <li>Public escrow sessions show requester, worker, token, budget, claimed/settled amounts, task hash, timing and memos.</li>
+                <li>Pool deposits and Pass records show depositor/creator, amount, kind, commitment, leaf, label, recipient hash, accepter, expiry and ragequit.</li>
+                <li>Timing, repeated amounts, reused addresses and off-chain context can link entries even when cryptography does not.</li>
+                <li>Outside OHTTP: page loads, Next.js APIs, wallet RPC and Vercel logs see IP/URLs. Inside OHTTP: relay sees size/timing/IP; gateway sees content; upstream RPC sees gateway IP.</li>
+              </ul>
+              <div className="dc-prose">
+                <p>
+                  <strong>Guidance:</strong> treat public sessions as public; use fresh addresses if linkage matters; do not exit the exact deposited amount soon after or to a reused address; prefer fresh withdrawal addresses; enable OHTTP only with a pinned key config and separate operators; do not share voucher/Pass URL fragments widely; write down Pass note preimages; treat any proof as a snapshot, not a hold. In-app recent-deposit warnings, split/delay exits, fresh-address prompts, an anonymity-set display and a privacy simulator are not built yet.
+                </p>
+              </div>
+            </section>
+
+            <section className="dc-section" id="evidence">
+              <p className="dc-eyebrow">07 — Evidence</p>
+              <h2>
+                What has been <em>checked.</em>
+              </h2>
+              <p className="dc-lead">Status as of 29 December 2026. Local tests only; none of this is an external audit.</p>
+              <div className="dc-table-wrap">
+                <table className="dc-table">
+                  <thead>
+                    <tr>
+                      <th>Claim</th>
+                      <th>Evidence</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {evidenceRows.map(([claim, evidence, status]) => (
+                      <tr key={claim}>
+                        <td><strong>{claim}</strong></td>
+                        <td>{evidence}</td>
+                        <td>{status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="dc-prose">
+                <p>
+                  Reproduce contracts from <code>contracts/</code> with <code>forge test</code>. Tests needing Anvil or a local solc skip without them. Test counts are not security guarantees.
+                </p>
+              </div>
+            </section>
+
+            <section className="dc-section" id="trust">
+              <p className="dc-eyebrow">08 — Trust and failure</p>
+              <h2>
+                Who can do what — <em>and what breaks.</em>
+              </h2>
+              <div className="dc-table-wrap">
+                <table className="dc-table">
+                  <thead>
+                    <tr>
+                      <th>If this fails or acts maliciously</th>
+                      <th>Effect on funds / state</th>
+                      <th>Control or residual risk</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trustRows.map(([actor, effect, control]) => (
+                      <tr key={actor}>
+                        <td><strong>{actor}</strong></td>
+                        <td>{effect}</td>
+                        <td>{control}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="dc-prose">
+                <p>
+                  The chain observer sees all public fields and can correlate amounts and timing but cannot read off-chain note preimages. The relay can delay/refuse and see IP/size/timing but cannot read ciphertext with a pinned gateway key. The gateway can censor and see content but not the client IP when reached only by the relay. The relayer can submit valid signed actions but cannot alter or replay them. The token issuer can freeze or block tokens. Calyx has no company, entity or foundation; if the maintainers disappear, contracts remain on-chain and the code can be self-run, but hosted services and owner actions may stop.
+                </p>
+                <p>
+                  Full actor matrix, public/private boundary and gap analysis are in{' '}
+                  <a href={THREAT_MODEL_URL} target="_blank" rel="noreferrer" className="dc-link">
+                    THREAT_MODEL.md <ArrowUpRight size={11} />
+                  </a>
+                  .
+                </p>
+              </div>
+            </section>
+
+            <section className="dc-section" id="example">
+              <p className="dc-eyebrow">09 — Worked example</p>
+              <h2>
+                One budget, <em>three views.</em>
+              </h2>
+              <div className="dc-prose">
+                <p>
+                  <strong>Public escrow (live).</strong> Alice opens a 500 tUSD session for a 7-day task hash. Bob claims it and submits Alice&apos;s final cumulative voucher for 300 tUSD. The escrow pays Bob 295.50 after the 1.5% fee, returns 200 to Alice, and records the task hash and memo on-chain. Anyone can read Alice&apos;s address, Bob&apos;s worker address, the 500 budget, the 300 settlement, the fee, the refund and the timing. Alice&apos;s written brief stays in her browser.
+                </p>
+                <p>
+                  <strong>Shield worker session (live, hosted transport pending).</strong> Bob uses a fresh session address derived from one local signature. He signs <code>claimSessionBySig</code>; the relayer pays gas. Alice signs the same voucher and hands it to Bob in a URL fragment, so Calyx servers never see it. Settlement is still public on-chain: the session shows the budget, worker session address and settled amount. Bob withdraws by signature to an address he chooses. With hosted two-operator OHTTP, reads and relayer requests hide IP from the gateway/RPC and content from the relay; page loads, wallet submission and API calls still go to the usual places.
+                </p>
+                <p>
+                  <strong>Calyx Pass (deployed wrapper, acceptance paused).</strong> Alice creates a 25 tUSD Gift Pass. The chain shows the kind, amount, creator, salted recipient hash, commitment, leaf 0 and expiry. Alice&apos;s browser keeps the note preimage in <code>localStorage</code>; the recipient handoff puts the salt in a URL fragment. Accepting a bound Pass reveals the recipient. Acceptance is disabled in /app because no verifier exists; creation and creator ragequit (after 1 hour, while unapproved) work on testnet. No in-pool spend occurs.
+                </p>
+                <p>
+                  <strong>Intended private path (not live).</strong> A private session would open from a shielded note, settle inside the pool into worker, fee and change notes, and let the worker exit later to a fresh address. That requires the full Spend relation, deposit binding, a registered verifier, <code>CalyxPrivateEscrow</code> and note recovery; none is implemented.
+                </p>
+              </div>
+            </section>
+
             <section className="dc-section" id="architecture">
-              <p className="dc-eyebrow">04 — Architecture</p>
+              <p className="dc-eyebrow">10 — Architecture</p>
               <h2>
                 One private path, <em>two views.</em>
               </h2>
               <CodeBlock
                 title="Calyx architecture"
                 code={`Browser app / agent worker
-  keys: spending key + viewing key (one signature)
-  local prover, local scanner, scoped Work Proofs
+  keys: spending key + viewing key (one signature, in memory)
+  local scanner; scoped Work Proofs (target)
         │
         ▼
-OHTTP relay (sees IP, not content)
+OHTTP relay (sees IP, not content)          [code built, not hosted]
         │
         ▼
-OHTTP gateway (sees content, not IP)
-  ├── allowlisted RPC proxy
-  ├── transaction/proof relayer (pays gas, paid from notes)
-  └── Calyx feed API
+OHTTP gateway (sees content, not IP)        [code built, not hosted]
+  ├── allowlisted RPC proxy /rpc/<chainId>
+  ├── relayer for the four *BySig escrow actions
+  └── Calyx feed API (target; current /api stays direct)
         │
         ▼
-Per-chain contracts
-  CalyxEscrow            public sessions + *BySig actions
-  CalyxShieldedPool      notes, Merkle roots, nullifiers, ASP root, ragequit
-  CalyxPrivateEscrow     private sessions funded by and paid to notes
-  Versioned verifiers    proof-envelope verification and migration
-  ERC-5564 / ERC-6538    stealth announcements and meta-addresses`}
+Per-chain contracts (testnets)
+  CalyxEscrow            LIVE: public sessions + *BySig actions
+  VerifierRegistry       LIVE: self-reported verifier records
+  CalyxShieldedPool      LIVE slice: deposits, roots, nullifiers, ASP map, ragequit; NO verifier
+  CalyxPasses            LIVE slice: wrapper create/accept/ragequit; kinds are metadata
+  CalyxPrivateEscrow     NOT BUILT
+  Versioned verifiers    PARTIAL: ZKBoo demo verifier exists, Spend verifier missing
+  ERC-5564 / ERC-6538    LIVE: stealth announcements and meta-addresses`}
               />
             </section>
 
             <section className="dc-section" id="roadmap">
-              <p className="dc-eyebrow">05 — Roadmap</p>
+              <p className="dc-eyebrow">11 — Roadmap and gates</p>
               <h2>
                 From deployed escrow to <em>transparent privacy.</em>
               </h2>
@@ -458,29 +678,40 @@ Per-chain contracts
                   </article>
                 ))}
               </div>
+              <div className="dc-prose" style={{ marginTop: 16 }}>
+                <p>No dates are promised. A step opens only after the previous gate holds and, before any value-bearing use, an external review.</p>
+              </div>
             </section>
 
             <section className="dc-section" id="limits">
-              <p className="dc-eyebrow">06 — Limits and commitments</p>
+              <p className="dc-eyebrow">12 — Limits, prior work and commitments</p>
               <h2>
                 What Calyx will <em>not promise.</em>
               </h2>
               <ul className="dc-list warn">
-                <li>Testnet only; tokens have no value.</li>
-                <li>No admin withdrawal from the pool.</li>
-                <li>The development Groth16 setup is testnet-only; no value-bearing use before the proof-system decision and review.</li>
-                <li>Privacy is stated per surface in the UI; the protocol does not promise secrecy it cannot provide.</li>
-                <li>Issuer-level token freezes are respected and disclosed.</li>
-                <li>Public work-board sessions intentionally reveal a listing; private sessions do not.</li>
-                <li>Calyx does not use Nym for Shield and does not require a token sale.</li>
-                <li>The testnet pools have no Spend verifier registered yet; spends and accepted-Pass redemption are not live.</li>
+                <li>Testnet only; tokens have no value; mainnet transactions are disabled.</li>
+                <li>No external audit; pool/Pass contracts have internal tests only. No admin withdrawal exists, but the owner can set any verifier immediately today — not trustless custody.</li>
+                <li>The development Groth16 setup is testnet-only and not registered.</li>
+                <li>No full Spend verifier, Pass redemption, private sessions, Work Proofs, ASP tree/screening, timelock or note migration.</li>
+                <li>Privacy is stated per surface; public exits and public escrow sessions are public. OHTTP does not cover page loads, API routes, wallet submission or admin.</li>
+                <li>Issuer-level token freezes and pauses are respected and disclosed.</li>
+                <li>Browser note storage is unencrypted with no backup/recovery; losing it loses note access and unaccepted Pass recovery paths.</li>
+                <li>No company, legal entity, foundation, token sale, audit, bounty or compliance programme exists yet. &quot;Calyx&quot; is the open-source repo, testnet contracts and whoever runs hosted pieces.</li>
               </ul>
+              <div className="dc-prose">
+                <p>
+                  <strong>Prior work / not new:</strong> notes, nullifiers and Merkle trees follow Zerocash and the Zcash line; Tornado, Railgun and Cloak use similar shielded-pool patterns; Oblivious HTTP is RFC 9458; Nym is a separate mixnet; stealth addresses use ERC-5564/ERC-6538; vouchers use EIP-712; the ZKBoo demo uses MPC-in-the-head and Fiat-Shamir. Calyx&apos;s intended addition is the work-settlement surface (sessions, vouchers, typed Passes, Work Proofs, scoped disclosure) and the combination with OHTTP transport, not the underlying primitives.
+                </p>
+                <p>
+                  <strong>Not decided:</strong> mainnet timing/chain, proof-system end state if transparent proving cannot fit the gas/size budget, future governance/ownership/multisig, whether Groth16 is ever acceptable as a fallback, and what compliance or screening (if any) belongs at the application edge.
+                </p>
+              </div>
               <div className="dc-callout mint">
                 <span className="dc-callout-mark">
                   <ShieldCheck size={12} />
                 </span>
                 <span>
-                  For live addresses, the session lifecycle and current deployment status, read the <Link href="/docs" className="dc-link">documentation</Link>. For machine-readable context, see <a href="https://usecalyx.xyz/llms.txt" target="_blank" rel="noreferrer" className="dc-link">llms.txt</a>.
+                  For live addresses, session lifecycle and deployment status, read the <Link href="/docs" className="dc-link">documentation</Link>. For machine-readable context, see <a href="https://usecalyx.xyz/llms.txt" target="_blank" rel="noreferrer" className="dc-link">llms.txt</a>. Source markdown is in <a href={WHITEPAPER_MD_URL} target="_blank" rel="noreferrer" className="dc-link">docs/privacy/WHITEPAPER.md</a>.
                 </span>
               </div>
             </section>

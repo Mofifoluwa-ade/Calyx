@@ -24,28 +24,28 @@ const PREVIEW = [
     key: 'gift',
     name: 'Gift Pass',
     label: 'GIFT · no work required',
-    description: 'A spendable note sent as a gift with no work attached. The receiver opens or redeems it from the Shield wallet.',
+    description: 'A value-backed pool deposit labelled as a gift with no work attached. No Spend verifier or Pass redemption function exists yet, so redemption is not live; the creator can ragequit after the delay while the label is unapproved.',
     icon: Gift,
   },
   {
     key: 'payment',
     name: 'Work Payment Pass',
-    label: 'WORK PAYMENT · escrow-backed',
-    description: 'A work budget reserved for a worker. Settlement splits it into worker, fee and change notes.',
+    label: 'WORK PAYMENT · escrow link pending',
+    description: 'A work-payment label on a value-backed pool deposit. It is not linked to CalyxEscrow yet; creating one does not reserve a session budget.',
     icon: Send,
   },
   {
     key: 'payout',
     name: 'Milestone Payout Pass',
-    label: 'WORK PAYOUT · milestone',
-    description: 'A worker payout released when an agreed milestone is reached, without a public exit between sessions.',
+    label: 'WORK PAYOUT · escrow link pending',
+    description: 'A payout label on a value-backed pool deposit. It is not linked to a milestone or escrow session yet.',
     icon: Milestone,
   },
   {
     key: 'budget',
     name: 'Escrow Budget Pass',
-    label: 'BUDGET · reserved in escrow',
-    description: 'A requester budget held until settlement or refund; unused budget returns to the requester note.',
+    label: 'BUDGET · escrow link pending',
+    description: 'A budget label on a value-backed pool deposit. It is not reserved in CalyxEscrow yet, and acceptance is paused until a Spend verifier and Pass redemption path exist.',
     icon: Lock,
   },
 ] as const;
@@ -68,9 +68,10 @@ function passLabel(kind: number) {
 /**
  * Calyx Passes panel. Reads the deployed CalyxShieldedPool and CalyxPasses on
  * the selected testnet, creates value-backed Passes from unlocked Shield keys,
- * and exposes acceptance and creator ragequit. Before the transparent Spend
- * verifier is registered, an accepted Pass cannot be redeemed, so acceptance
- * is disabled and the UI says why.
+ * and exposes acceptance and creator ragequit. The deployed CalyxPasses has no
+ * redemption function and no transparent Spend verifier is registered, so an
+ * accepted Pass would be locked permanently; acceptance is disabled and the
+ * UI says why.
  */
 export function PassesPanel() {
   const {
@@ -190,7 +191,7 @@ export function PassesPanel() {
       return;
     }
     if (!board?.spendVerifierReady) {
-      setLocalError('Accepting is paused: the transparent Spend verifier is not registered on this pool yet, so an accepted Pass cannot be redeemed. An unaccepted Pass can still ragequit after the screening delay.');
+      setLocalError('Accepting is paused: no transparent Spend verifier is registered and CalyxPasses has no redemption function yet, so an accepted Pass would be locked in the current contract. An unaccepted Pass can still ragequit after the pool ragequit delay while its label is unapproved.');
       return;
     }
     if (item.expiry !== 0n && BigInt(Math.floor(Date.now() / 1000)) > item.expiry) {
@@ -345,9 +346,10 @@ export function PassesPanel() {
       {!board?.spendVerifierReady && (
         <div className="cx-alert" role="note" style={{ marginBottom: 12 }}>
           <p>
-            <AlertTriangle size={13} /> The transparent Spend verifier is not registered on this pool yet. An
-            Accepted Pass cannot be redeemed until it is, so acceptance is disabled. An unaccepted Open Pass
-            can be ragequit by its creator after the screening delay while its label is not approved.
+            <AlertTriangle size={13} /> No transparent Spend verifier is registered and CalyxPasses has no
+            redemption function yet. An Accepted Pass would be locked in the current contract, so acceptance is
+            disabled. An unaccepted Open Pass can be ragequit by its creator after the pool ragequit delay while
+            its label is not approved.
           </p>
         </div>
       )}
@@ -368,7 +370,8 @@ export function PassesPanel() {
       <p style={{ margin: '6px 0 10px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
         Pass kind, amount, creator, recipient hash and ragequit are public on-chain. The note preimage and
         future spend stay off-chain. Write down the note: if this browser storage is cleared before the
-        Pool spend path is available, recovery is only the creator ragequit while the Pass is unaccepted.
+        pool spend path is available, recovery is only the creator ragequit while the Pass is unaccepted and
+        its label is unapproved.
       </p>
 
       {!address ? (
@@ -588,7 +591,7 @@ export function PassesPanel() {
                       disabled={acceptDisabled}
                       title={
                         !board?.spendVerifierReady
-                          ? 'Acceptance is disabled until the transparent Spend verifier is registered.'
+                          ? 'Acceptance is disabled: no Spend verifier or Pass redemption function exists yet.'
                           : expired
                             ? 'This Pass has expired.'
                             : item.recipientHash !== ZERO_HASH && !/^0x[0-9a-fA-F]{64}$/.test(saltValue.trim())
@@ -608,7 +611,7 @@ export function PassesPanel() {
                           board?.labelApproved
                             ? 'The Pass label is approved, so ragequit is no longer available.'
                             : ragequitIn > 0n
-                              ? `Ragequit unlocks after the screening delay (${Math.ceil(Number(ragequitIn) / 60)} min left).`
+                              ? `Ragequit unlocks after the pool ragequit delay (${Math.ceil(Number(ragequitIn) / 60)} min left).`
                               : 'Return this unaccepted Pass deposit to the creator.'
                         }
                       >
@@ -625,8 +628,9 @@ export function PassesPanel() {
 
       <p style={{ margin: '12px 0 0', color: 'var(--cx-faint)', fontSize: 10, lineHeight: 1.5 }}>
         Actions use the names Send Pass, Open Pass, Accept Pass and Redeem Gift Pass. Public exits from the pool
-        reveal the recipient and amount; in-pool transfers keep value as notes. A handoff link is transport
-        only: always check the Pass type and action before accepting.
+        would reveal the recipient and amount; in-pool transfers are not live yet because no Spend verifier is
+        registered. Pass kinds are labels, not escrow links. A handoff link is transport only: always check the
+        Pass type and action before accepting.
       </p>
     </section>
   );

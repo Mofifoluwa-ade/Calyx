@@ -21,11 +21,15 @@ import { ensureWalletChain } from './chainSwitch';
 import { createShieldReadClient } from './shield';
 import { getWalletProvider } from './wallets';
 
+// Pass kind is on-chain metadata only today. Work Payment, Milestone Payout
+// and Escrow Budget labels deliberately say "escrow link pending" because
+// CalyxPasses does not bind a Pass to a CalyxEscrow session, budget or
+// milestone yet.
 export const PASS_KINDS = [
   { value: 0, key: 'gift', name: 'Gift Pass', label: 'GIFT · no work required' },
-  { value: 1, key: 'payment', name: 'Work Payment Pass', label: 'WORK PAYMENT · escrow-backed' },
-  { value: 2, key: 'payout', name: 'Milestone Payout Pass', label: 'WORK PAYOUT · milestone' },
-  { value: 3, key: 'budget', name: 'Escrow Budget Pass', label: 'BUDGET · reserved in escrow' },
+  { value: 1, key: 'payment', name: 'Work Payment Pass', label: 'WORK PAYMENT · escrow link pending' },
+  { value: 2, key: 'payout', name: 'Milestone Payout Pass', label: 'WORK PAYOUT · escrow link pending' },
+  { value: 3, key: 'budget', name: 'Escrow Budget Pass', label: 'BUDGET · escrow link pending' },
 ] as const;
 
 export const PASS_STATE = ['Open', 'Accepted', 'Cancelled'] as const;

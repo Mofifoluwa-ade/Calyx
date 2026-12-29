@@ -1,6 +1,6 @@
 # Calyx Shield roadmap
 
-Status: **Phases 0 and 1 are built and deployed on testnet.** Phase 2 has versioned proof envelopes, deployed testnet pool/Pass contracts and a transparent ZKBoo spike; the full transparent Spend verifier is still missing. Phases 2–5 are the active plan. See [WHITEPAPER.md](WHITEPAPER.md), [SHIELD_POOL_DESIGN.md](SHIELD_POOL_DESIGN.md), [SHIELD_PLAN.md](SHIELD_PLAN.md) and [SHIELD_PHASE_0_1.md](SHIELD_PHASE_0_1.md).
+Status: **Phases 0 and 1 are built and deployed on testnet.** Phase 2 has versioned proof envelopes, deployed testnet pool/Pass contracts and a transparent ZKBoo spike; the full transparent Spend verifier is still missing. **The deployed pool slice is not end-to-end private funding:** it lacks deposit-to-commitment value binding, context binding inside the verified statement, an ASP membership tree/timelock, a registered Spend verifier and Pass-to-escrow linkage; owner/ASP powers are immediate. Phases 2–5 are the active plan. See [WHITEPAPER.md](WHITEPAPER.md), [THREAT_MODEL.md](THREAT_MODEL.md), [SHIELD_POOL_DESIGN.md](SHIELD_POOL_DESIGN.md), [SHIELD_PLAN.md](SHIELD_PLAN.md) and [SHIELD_PHASE_0_1.md](SHIELD_PHASE_0_1.md).
 
 Scope: **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (91342) and Elysium Testnet (99801)**. BNB Smart Chain Testnet (97) keeps Nym Private Agent Mode. Shield does not use Nym. Testnet only; tokens have no value.
 
@@ -24,9 +24,9 @@ Scope: **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (
 
 Goals:
 
-1. **Versioned proof envelope and context binding.** A proof carries version, proof-system id/version, circuit id/version, chain id, pool, context hash (reader/expiry/chain/pool/purpose/circuit), public inputs and proof bytes. Notes carry a version/migration tag. Reject unknown or mismatched versions. (SDK groundwork started.)
+1. **Versioned proof envelope and context binding.** A proof carries version, proof-system id/version, circuit id/version, chain id, pool, context hash (reader/expiry/chain/pool/purpose/circuit), public inputs and proof bytes. Notes carry a version/migration tag. Reject unknown or mismatched versions. **Implemented:** envelope and fixed vectors. **Gap:** the pool's verifier call receives only circuit id/version, proof and public inputs, so the context hash/reader/expiry/purpose are not yet bound inside the verified statement.
 2. **Transparent proof spike.** Prototype the hash-based, post-quantum verifier path: hash-based sumcheck commitments, Reed-Solomon style encoding, Keccak Merkle openings and transcript binding. Measure proof size, proving time and gas on the four testnets. Compare against the dev Groth16 verifier only as a baseline. **First slice done:** ZKBoo/MPC-in-the-head demo circuit with Keccak commitments and a `TransparentHashVerifier` implementing `IShieldVerifier` (137 reps, ~114 KB proof, ~3.2M Foundry gas); results and gaps are in `TRANSPARENT_PROOF_SPIKE.md`. **Blocker:** the full Spend relation for depth-24 Keccak-v2 notes is not implemented; naive ZKBoo circuit scaling is impractical and no viable Ligero/STARK/hash-sumcheck full-Spend construction has been measured. The pool stays unregistered until that relation and verifier exist.
-3. **Pool core.** `CalyxShieldedPool` with deposit, commitment tree, root history, nullifier set, ASP root history with public events, deposit screening, ragequit, relayer fee handling and versioned verifier registration. No admin withdrawal. **Deployed on Tempo, Robinhood, Giwa and Elysium (2026-12-29)** with `CalyxPasses`; no Spend verifier is registered yet, so pool spends and accepted-Pass redemption are not live.
+3. **Pool core.** `CalyxShieldedPool` with deposit, commitment tree, root history, nullifier set, ASP root/label events, ragequit, relayer fee handling and versioned verifier registration. No admin withdrawal. **Deployed on Tempo, Robinhood, Giwa and Elysium (2026-12-29)** with `CalyxPasses`; no Spend verifier is registered yet, so pool spends and accepted-Pass redemption are not live. **Deployed-slice gaps:** arbitrary off-chain commitment is accepted without proving it opens to the deposited amount (backing not established); labels/ASP roots are immediate owner/ASP powers with no tree, expiry or timelock; approving a label disables ragequit. Fix these in a new pool version before registering any Spend verifier.
 4. **Proof-system decision gate.** Choose the production proof system from the spike. If Groth16 remains an end state, run an own ceremony only after privacy end-to-end tests; the default is the transparent hash-based path with no trusted setup.
 
 Deliverables: audited testnet pool contract, pool unit/fuzz tests, SDK proof-envelope and pool helpers, measured gas/size report.
@@ -35,15 +35,15 @@ Deliverables: audited testnet pool contract, pool unit/fuzz tests, SDK proof-env
 
 - `CalyxPrivateEscrow` (separate from `CalyxEscrow`): open, settle and refund private sessions entirely from notes.
 - Two discovery modes: invite (encrypted session details) and market (public budget band).
-- **Calyx Passes** contract (`CalyxPasses.sol`, deployed with the pool on all four testnets) and `/app` UI with explicit labels: creation, acceptance and creator ragequit read/write on-chain; acceptance is disabled in `/app` until a Spend verifier is registered.
-  - **Gift Pass** — `GIFT · no work required`; actions `Send Gift Pass` / `Redeem Gift Pass`.
-  - **Work Payment Pass** — `WORK PAYMENT · escrow-backed`.
-  - **Milestone Payout Pass** — `WORK PAYOUT · milestone`.
-  - **Escrow Budget Pass** — `BUDGET · reserved in escrow`.
+- **Calyx Passes** contract (`CalyxPasses.sol`, deployed with the pool on all four testnets) and `/app` UI with explicit labels: creation and creator ragequit are wired; acceptance is disabled in `/app` (anyone can still call `acceptPass` directly on-chain, locking an accepted Pass permanently in the current contract because `CalyxPasses` has no redemption function and no Spend verifier is registered). Pass kind is on-chain metadata only — work kinds are **not** linked to `CalyxEscrow` yet.
+  - **Gift Pass** — `GIFT · no work required`; planned actions `Send Gift Pass` / `Redeem Gift Pass` (redemption requires a new `CalyxPasses` version plus verifier; not live).
+  - **Work Payment Pass** — `WORK PAYMENT · escrow link pending`.
+  - **Milestone Payout Pass** — `WORK PAYOUT · escrow link pending`.
+  - **Escrow Budget Pass** — `BUDGET · escrow link pending`.
   - Handoff links are transport only; the UI always shows the Pass type and action.
-- Browser `/app` integration: shielded wallet, private-session toggle, viewing-key export, anonymity-set display, explicit public/private per session.
+- Browser `/app` integration still to build: shielded wallet/pool spend flow, private-session toggle, viewing-key export, anonymity-set display, explicit public/private per session. (The current `/app` has Shield keys, per-session worker addresses, OHTTP transport when configured, and Pass create/ragequit; it has no private-session, viewing-key export or anonymity-set UI.)
 - Relayed proof submission through OHTTP with random delay and batching; fee paid inside the proof as a shielded note.
-- Note migration path exercised: version-1 dev notes can be migrated or spent out without changing user funds on testnet.
+- Note migration path exercised: version-1 dev notes can be migrated or spent out without changing user funds on testnet. **Not implemented.**
 
 ## Phase 4 — Calyx Work Proofs
 
@@ -61,7 +61,7 @@ Disclosure rules: scoped one-fact proofs are preferred over handing over a maste
 ## Phase 5 — Hardening and transparent migration
 
 - Contract and circuit/proof-system audits, fuzzing (double-spend, root expiry, fee/recipient binding, ragequit, ASP revocation, cross-chain replay) and reproducible builds.
-- Timelocked owner guard for increasing powers and fee changes; keep no admin withdrawal. Testnet ASP auto-approves after a delay; ASP changes are public events.
+- Timelocked owner guard for verifier registration and fee/guard changes; keep no admin withdrawal. Redesign label approval/ASP membership so ragequit cannot be blocked. Testnet ASP policy (e.g. auto-approve after a delay) and public events remain to be implemented.
 - Two-operator OHTTP hosting and routing report v2 (flows, source-IP comparison, bypass check, latency).
 - Transparent hash-based verifier rollout with versioned verifier registry and migration; retire dev Groth16 verifiers.
 - Publish testnet verification reports, measurements, anonymity-set warnings and honest-edge documentation.

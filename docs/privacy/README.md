@@ -110,6 +110,7 @@ The web app's own analytics are covered separately in [`WEB_ANALYTICS.md`](WEB_A
 ## Files
 
 - `WHITEPAPER.md` — Calyx-native privacy and private-work whitepaper.
+- `THREAT_MODEL.md` — assets, actors, public/private surfaces, trust/failure matrix and open blockers.
 - `SHIELD_ROADMAP.md` — phased roadmap from deployed Shield escrow to transparent proofs.
 - `TRANSPARENT_PROOF_SPIKE.md` — Phase 2 transparent hash-based ZKBoo spike: scope, gas/size measurements and remaining Spend-circuit work.
 - `SHIELD_POOL_DESIGN.md` — shielded pool, note, proof-envelope, compliance and migration design.

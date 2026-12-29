@@ -182,7 +182,7 @@ contract CalyxPasses {
     /**
      * @notice Ragequits an unaccepted Pass through the pool. The pool sends
      * the deposit back here and this contract forwards it to the creator.
-     * The pool enforces the screening delay and rejects ASP-approved labels;
+     * The pool enforces the ragequit delay and rejects approved labels;
      * this contract never blocks or accelerates that path.
      */
     function ragequitPass(uint256 passId) external nonReentrant {
