@@ -56,7 +56,7 @@ function toSecp256k1Key(bytes: Uint8Array): Hex {
 
 /**
  * Derive every Shield key from the wallet's signature over
- * SHIELD_KEY_TYPED_DATA (Railgun-style). The wallet address and the derived
+ * SHIELD_KEY_TYPED_DATA. The wallet address and the derived
  * keys are never linked onchain.
  *
  * The signature must be deterministic (RFC 6979). Most EOAs are; some smart

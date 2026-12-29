@@ -19,7 +19,9 @@ import { accountFromKey, createAgentContext, parseAddress, parsePrivateKey, type
 import { createShieldTransport, type HttpTransport } from './transport.js';
 
 /**
- * Calyx Shield worker mode for Giwa Sepolia and Robinhood Chain Testnet.
+ * Calyx Shield worker mode for Calyx's four EVM privacy testnets:
+ * Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia
+ * (91342) and Elysium Testnet (99801). BSC testnet keeps Nym mode.
  *
  * - Network: every request (RPC reads and relayed actions) is Oblivious HTTP
  *   through a relay to the Calyx gateway. The guard blocks any other socket.
@@ -28,8 +30,15 @@ import { createShieldTransport, type HttpTransport } from './transport.js';
  *   session, which never holds gas. Claim, settle and withdraw are EIP-712
  *   authorizations that the relayer submits and pays for.
  */
-export const SHIELD_CHAIN_IDS = [46630, 91342] as const;
+export const SHIELD_CHAIN_IDS = [42431, 46630, 91342, 99801] as const;
 export const GATEWAY_ORIGIN = 'https://gateway.calyx.invalid';
+
+const SHIELD_ENV_PREFIX: Record<number, string> = {
+  42431: 'TEMPO',
+  46630: 'ROBINHOOD',
+  91342: 'GIWA',
+  99801: 'ELYSIUM',
+};
 
 export interface ShieldEnv {
   chainId: number;
@@ -55,7 +64,7 @@ export function loadShieldEnv(env: NodeJS.ProcessEnv = process.env): ShieldEnv {
   if (!keyConfigHex || !/^0x[0-9a-fA-F]+$/.test(keyConfigHex)) {
     throw new Error('Set CALYX_SHIELD_GATEWAY_KEY_CONFIG to the gateway key config list (hex, from `calyx-shield-relay keygen`).');
   }
-  const prefix = chainId === 46630 ? 'ROBINHOOD' : 'GIWA';
+  const prefix = SHIELD_ENV_PREFIX[chainId];
   return {
     chainId,
     escrow: parseAddress(env[`CALYX_${prefix}_ESCROW`] ?? env.CALYX_SHIELD_ESCROW, `CALYX_${prefix}_ESCROW`),

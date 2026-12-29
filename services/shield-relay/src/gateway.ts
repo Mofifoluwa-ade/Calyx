@@ -57,7 +57,10 @@ const MAX_BATCH = 20;
 const MAX_LOG_RANGE = 10_000n;
 
 export function createGatewayHandler(options: GatewayOptions) {
-  const maxBody = options.maxBodyBytes ?? 128 * 1024;
+  // Proof envelopes are large (hundreds of KB for transparent proofs), so the
+  // default is deliberately higher than Phase 1's 128 KB. Relays can raise
+  // their own limit with CALYX_MAX_BODY_BYTES.
+  const maxBody = options.maxBodyBytes ?? 512 * 1024;
   const keyConfig = encodeKeyConfigList([options.keys]);
   const doFetch = options.fetchImpl ?? fetch;
   const timeout = options.upstreamTimeoutMs ?? 30_000;

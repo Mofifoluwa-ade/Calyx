@@ -45,15 +45,15 @@ node services/agent-worker/dist/cli.js routing-report --runs 3 --escrow 0x...
 
 Every command defaults to `--mode private`. Use `CALYX_AGENT_MODE=direct` or `--mode direct` only for an intentional clearnet latency baseline or local debugging; direct mode records flows as `clearnet` and prints no mixnet bypass guarantee.
 
-## Calyx Shield mode (Giwa Sepolia and Robinhood Chain Testnet)
+## Calyx Shield mode (Tempo, Robinhood, Giwa and Elysium)
 
-Giwa Sepolia (91342) and Robinhood Chain Testnet (46630) use Calyx Shield instead of Nym. The worker routes every request through Oblivious HTTP (relay → gateway), derives a fresh gasless session address from one local signature, and submits claim/settle/withdraw through the relayer. The enforcing guard allows only the relay host.
+Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (91342) and Elysium Testnet (99801) use Calyx Shield instead of Nym. BNB Smart Chain Testnet (97) keeps Nym mode. The worker routes every request through Oblivious HTTP (relay → gateway), derives a fresh gasless session address from one local signature, and submits claim/settle/withdraw through the relayer. The enforcing guard allows only the relay host.
 
 ```sh
-export CALYX_SHIELD_CHAIN_ID=46630                       # or 91342
+export CALYX_SHIELD_CHAIN_ID=46630                       # or 42431 / 91342 / 99801
 export CALYX_SHIELD_RELAY_URL=https://relay.example/ohttp
 export CALYX_SHIELD_GATEWAY_KEY_CONFIG=0x...             # pinned, from gateway keygen
-export CALYX_ROBINHOOD_ESCROW=0x...                      # CALYX_GIWA_ESCROW for 91342
+export CALYX_ROBINHOOD_ESCROW=0x...                      # CALYX_TEMPO_ESCROW / GIWA / ELYSIUM for the others
 export CALYX_WORKER_PRIVATE_KEY=0x...                    # signs locally; needs no funds
 
 node services/agent-worker/dist/cli.js shield-claim [--session 0x...]
@@ -84,10 +84,10 @@ See [`docs/privacy/SHIELD_PHASE_0_1.md`](../../docs/privacy/SHIELD_PHASE_0_1.md)
 | `CALYX_WORKER_ADDRESS` | Alternative to `CALYX_WORKER_PRIVATE_KEY`: pre-assign a worker at `openSession` (claims are skipped) |
 | `CALYX_TEST_BUDGET` / `CALYX_TEST_CUMULATIVE` | Token amounts in whole units (default `10` / `6`, 6 decimals) |
 | `CALYX_SKIP_MINT` | Set to `1` for an existing token instead of minting `MockTIP20` |
-| `CALYX_SHIELD_CHAIN_ID` | `46630` (Robinhood) or `91342` (Giwa) for `shield-*` commands |
+| `CALYX_SHIELD_CHAIN_ID` | `42431` (Tempo), `46630` (Robinhood), `91342` (Giwa) or `99801` (Elysium) for `shield-*` commands |
 | `CALYX_SHIELD_RELAY_URL` | HTTPS OHTTP relay endpoint (HTTP allowed only for localhost) |
 | `CALYX_SHIELD_GATEWAY_KEY_CONFIG` | Pinned gateway key config list from `calyx-shield-relay keygen` |
-| `CALYX_ROBINHOOD_ESCROW` / `CALYX_GIWA_ESCROW` | Shield-enabled escrow address for the selected chain |
+| `CALYX_TEMPO_ESCROW` / `CALYX_ROBINHOOD_ESCROW` / `CALYX_GIWA_ESCROW` / `CALYX_ELYSIUM_ESCROW` | Shield-enabled escrow address for the selected chain |
 | `CALYX_SHIELD_ESCROW` | Generic fallback escrow address when no per-chain variable is set |
 
 ## Routing Report

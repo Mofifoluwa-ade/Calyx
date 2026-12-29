@@ -2,7 +2,7 @@
 
 Calyx's escrow sessions coordinate work on testnets. Private Agent Mode protects the **network metadata** of the agent worker that discovers and claims that work: its IP address, which BSC testnet RPC methods it calls, and which Calyx API endpoints it fetches.
 
-For Giwa Sepolia and Robinhood Chain Testnet, Calyx runs its own privacy layer instead of Nym. See [Calyx Shield, Phase 0 and 1](SHIELD_PHASE_0_1.md).
+For Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia and Elysium Testnet, Calyx runs its own privacy layer instead of Nym. See [Calyx Shield, Phase 0 and 1](SHIELD_PHASE_0_1.md), the [Calyx privacy whitepaper](WHITEPAPER.md), the [Shield roadmap](SHIELD_ROADMAP.md) and the [shielded pool design](SHIELD_POOL_DESIGN.md). BNB Smart Chain Testnet keeps Nym Private Agent Mode.
 
 It does **not** claim onchain privacy. Escrow sessions, balances, addresses and voucher settlements remain public on BNB Smart Chain Testnet, as with every Calyx testnet deployment. The privacy boundary is the agent's network traffic.
 
@@ -109,6 +109,11 @@ The web app's own analytics are covered separately in [`WEB_ANALYTICS.md`](WEB_A
 
 ## Files
 
+- `WHITEPAPER.md` — Calyx-native privacy and private-work whitepaper.
+- `SHIELD_ROADMAP.md` — phased roadmap from deployed Shield escrow to transparent proofs.
+- `SHIELD_POOL_DESIGN.md` — shielded pool, note, proof-envelope, compliance and migration design.
+- `SHIELD_PLAN.md` — canonical implementation plan and invariants.
+- `SHIELD_PHASE_0_1.md` — deployed Phase 0/1 status, measurements and tests.
 - `services/agent-worker/src/transport.ts` — mix-fetch transport, fail-closed setup, direct baseline transport.
 - `services/agent-worker/src/leakGuard.ts` — Node bypass guard and version gate.
 - `services/agent-worker/src/auditFetch.ts` — audited JSON-RPC/fetch and EIP-1193 provider.

@@ -38,6 +38,7 @@ export interface RelayChainConfig {
   name: string;
   rpcUrl: string;
   escrow: Address;
+  nativeCurrency?: { name: string; symbol: string; decimals: number };
 }
 
 export interface RelayerOptions {
@@ -118,7 +119,7 @@ export class Relayer {
       const chain = defineChain({
         id: config.chainId,
         name: config.name,
-        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        nativeCurrency: config.nativeCurrency ?? { name: 'Ether', symbol: 'ETH', decimals: 18 },
         rpcUrls: { default: { http: [config.rpcUrl] } },
       });
       const provided = options.clients?.[config.chainId];

@@ -310,7 +310,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x559fF006D3A8A3459e932e35918B86531FD99C76" /></dd>
+                      <dd><CopyInline value="0x29d93C432F1F7464D6113c9b20e00E3398796a55" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -318,7 +318,15 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x65E21b5EDc6AfB1546c73464AEa85E9cf5135D78" /></dd>
+                      <dd><CopyInline value="0x1C78aD7A2cEdC152734a17C33ddf8aA0369dD882" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-5564 announcer</dt>
+                      <dd><CopyInline value="0x55649E01B5Df198D18D95b5cc5051630cfD45564" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-6538 registry</dt>
+                      <dd><CopyInline value="0x5845Cac877701B52382fDCD4844F088195FC93f9" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -329,7 +337,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://explore.testnet.tempo.xyz" target="_blank" rel="noreferrer">explore.testnet.tempo.xyz</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Uses the official OUSD test stablecoin. The in-app faucet calls Tempo&apos;s <code>tempo_fundAddress</code>, funding OUSD and test gas tokens.</p>
+                  <p className="dc-net-note">Uses the official OUSD test stablecoin. The in-app faucet calls Tempo&apos;s <code>tempo_fundAddress</code>, funding OUSD and test gas tokens. The escrow was upgraded to the Shield-enabled build on 2026-12-29; Tempo has the canonical ERC-5564 announcer and the reference ERC-6538 registry.</p>
                 </article>
 
                 <article className="dc-net">
@@ -450,7 +458,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF" /></dd>
+                      <dd><CopyInline value="0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -458,7 +466,15 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x74a8125F35eA852F4946D5156F91bC5a4026113D" /></dd>
+                      <dd><CopyInline value="0x2c812238A548231E311F7f252169Bc5CFB5B90D2" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-5564 announcer</dt>
+                      <dd><CopyInline value="0x55649E01B5Df198D18D95b5cc5051630cfD45564" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-6538 registry</dt>
+                      <dd><CopyInline value="0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -469,7 +485,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://elysium.kinetiq.xyz/testnet-explorer" target="_blank" rel="noreferrer">elysium.kinetiq.xyz/testnet-explorer</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Sessions use canonical bridged testnet USDC (6 decimals, bridged from HyperEVM testnet). HYPE is the native gas token; bridge it from HyperEVM testnet. The faucet button opens Circle&apos;s testnet faucet for HyperEVM USDC; bridge it to Elysium. Legacy mock tUSD sessions remain readable on earlier contracts.</p>
+                  <p className="dc-net-note">Sessions use canonical bridged testnet USDC (6 decimals, bridged from HyperEVM testnet). HYPE is the native gas token; bridge it from HyperEVM testnet. The faucet button opens Circle&apos;s testnet faucet for HyperEVM USDC; bridge it to Elysium. The escrow was upgraded to the Shield-enabled build on 2026-12-29; legacy mock tUSD sessions remain readable on earlier contracts. Elysium uses the canonical ERC-5564 announcer and ERC-6538 registry.</p>
                 </article>
               </div>
 
@@ -644,16 +660,16 @@ Live testnets. <em>One escrow model.</em>
                 </p>
               </div>
 
-              <h3>Calyx Shield (Giwa Sepolia and Robinhood Chain Testnet)</h3>
+              <h3>Calyx Shield (Tempo, Robinhood, Giwa and Elysium)</h3>
               <div className="dc-prose">
                 <p>
-                  Giwa Sepolia and Robinhood Chain Testnet use <strong>Calyx Shield</strong>, an in-house privacy layer that does not use Nym. A worker signs one fixed message locally to derive a fresh session address, which never needs gas: the claim, settlement, release and withdrawal are EIP-712 authorizations submitted by a relayer through <code>claimSessionBySig</code>, <code>settleSessionBySig</code>, <code>releaseClaimBySig</code> and <code>withdrawClaimableBySig</code>.
+                  Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia and Elysium Testnet use <strong>Calyx Shield</strong>, an in-house privacy layer that does not use Nym. A worker signs one fixed message locally to derive a fresh session address, which never needs gas: the claim, settlement, release and withdrawal are EIP-712 authorizations submitted by a relayer through <code>claimSessionBySig</code>, <code>settleSessionBySig</code>, <code>releaseClaimBySig</code> and <code>withdrawClaimableBySig</code>.
                 </p>
                 <p>
-                  Worker network requests use Oblivious HTTP: a relay sees the worker IP but only ciphertext, and a gateway sees the request but only the relay IP. An enforcing socket guard allows only the relay host. ERC-5564 announcer and ERC-6538 registry reference contracts are deployed on Giwa; Robinhood uses the canonical deployments. The Shield-enabled escrow and Giwa stealth contracts are deployed; relay/gateway hosting, browser app integration and the Phase 2 shielded pool are still next steps.
+                  Worker network requests use Oblivious HTTP: a relay sees the worker IP but only ciphertext, and a gateway sees the request but only the relay IP. An enforcing socket guard allows only the relay host. ERC-5564 and ERC-6538 are canonical on Robinhood and Elysium; Giwa and Tempo use reference deployments where canonical contracts are absent. The Shield-enabled escrow is deployed on all four chains; relay/gateway hosting and browser app integration are next steps, and the Phase 2 slice has started with versioned proof envelopes and a pool core.
                 </p>
                 <p>
-                  BSC testnet keeps Nym Private Agent Mode. Tempo Moderato and Elysium do not have a network-privacy layer yet. See <code>docs/privacy/SHIELD_PHASE_0_1.md</code> for the full status and limits; the circuit setup is development-only until a trusted-setup ceremony is completed.
+                  BNB Smart Chain Testnet keeps Nym Private Agent Mode. The privacy roadmap moves final proofs to a transparent hash-based design with versioned proof envelopes and note migration, while keeping the development Groth16 setup testnet-only. See <code>docs/privacy/SHIELD_ROADMAP.md</code>, <code>docs/privacy/SHIELD_POOL_DESIGN.md</code> and <code>docs/privacy/WHITEPAPER.md</code> for the design and status.
                 </p>
               </div>
             </section>
@@ -670,7 +686,7 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>Local briefs.</strong> Titles and descriptions are stored in browser local storage, not on-chain and not synced between devices.</li>
                 <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Giwa and legacy Robinhood/Elysium sessions) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
                 <li><strong>Nym privacy scope.</strong> Private Agent Mode hides agent network metadata (IP and RPC/API destinations) on BSC testnet, not onchain addresses, amounts or sessions. Browser wallet traffic stays outside the worker boundary.</li>
-                <li><strong>Calyx Shield scope.</strong> On Giwa and Robinhood, Shield targets worker network metadata and wallet-to-session linkage through OHTTP, fresh per-session addresses and a gasless relayer. Amounts, timing and withdrawal destinations remain public; the browser app is not yet routed through Shield, and the circuit setup is development-only until a real ceremony is run.</li>
+                <li><strong>Calyx Shield scope.</strong> On Tempo, Robinhood, Giwa and Elysium, Shield targets worker network metadata and wallet-to-session linkage through OHTTP, fresh per-session addresses and a gasless relayer. Public token transfers still reveal withdrawal destinations and amounts unless funds stay in-pool; the browser app is not yet routed through Shield, and the development Groth16 circuit setup is testnet-only.</li>
                 <li><strong>Not audited.</strong> This is testnet software. Treat it as a prototype, not production custody.</li>
               </ul>
 

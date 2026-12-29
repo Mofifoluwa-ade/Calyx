@@ -19,9 +19,9 @@ const OWNER: Address = '0x0ECD411c781A1917899F0b7a5F26823a22cace4e';
 
 export const VERIFIED_DEPLOYMENTS: Partial<Record<SupportedChainId, VerifiedDeployment>> = {
   42431: {
-    escrow: '0x559fF006D3A8A3459e932e35918B86531FD99C76',
+    escrow: '0x29d93C432F1F7464D6113c9b20e00E3398796a55',
     token: '0x20c0000000000000000000006a37DA5C996874BE',
-    verifier: '0x65E21b5EDc6AfB1546c73464AEa85E9cf5135D78',
+    verifier: '0x1C78aD7A2cEdC152734a17C33ddf8aA0369dD882',
     owner: OWNER,
   },
   46630: {
@@ -37,9 +37,9 @@ export const VERIFIED_DEPLOYMENTS: Partial<Record<SupportedChainId, VerifiedDepl
     owner: OWNER,
   },
   99801: {
-    escrow: '0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF',
+    escrow: '0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8',
     token: '0x7D29d8047B905000459c0E80c34a26CeedcB47b2',
-    verifier: '0x74a8125F35eA852F4946D5156F91bC5a4026113D',
+    verifier: '0x2c812238A548231E311F7f252169Bc5CFB5B90D2',
     owner: OWNER,
   },
   97: {

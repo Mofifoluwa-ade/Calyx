@@ -28,7 +28,7 @@ export interface RelayOptions {
 export const RELAY_TOKEN_HEADER = 'x-calyx-relay-token';
 
 export function createRelayHandler(options: RelayOptions) {
-  const maxBody = options.maxBodyBytes ?? 128 * 1024;
+  const maxBody = options.maxBodyBytes ?? 512 * 1024;
   const limiter = new WindowLimiter(options.perClientPerMinute ?? 120, 60_000);
   const doFetch = options.fetchImpl ?? fetch;
   const timeout = options.upstreamTimeoutMs ?? 30_000;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { createOhttpFetch, decodeKeyConfigList, generateGatewayKeyPair } from '@calyx/shield-sdk';
-import { checkRpcCall, createGatewayHandler, createRelayHandler, WindowLimiter } from '../dist/index.js';
+import { chainsFromEnv, checkRpcCall, createGatewayHandler, createRelayHandler, SHIELD_CHAINS, WindowLimiter } from '../dist/index.js';
 
 async function listen(handler) {
   const server = createServer(handler);
@@ -133,4 +133,21 @@ test('window limiter forgets keys each window', () => {
   assert.ok(limiter.take('b'));
   now = 1000;
   assert.ok(limiter.take('a'));
+});
+
+test('shield chain config covers Tempo, Robinhood, Giwa and Elysium', () => {
+  for (const id of [42431, 46630, 91342, 99801]) assert.ok(SHIELD_CHAINS[id]);
+  const escrow = '0x1111111111111111111111111111111111111111';
+  const { rpc, relay } = chainsFromEnv({
+    CALYX_SHIELD_CHAINS: '42431,46630,91342,99801',
+    CALYX_TEMPO_ESCROW: escrow,
+    CALYX_ELYSIUM_ESCROW: escrow,
+    CALYX_ELYSIUM_RPC_URL: 'https://elysium.example',
+  });
+  assert.deepEqual(Object.keys(rpc).map(Number).sort((a, b) => a - b), [42431, 46630, 91342, 99801]);
+  assert.equal(rpc[99801], 'https://elysium.example');
+  assert.equal(relay.length, 2);
+  const tempo = relay.find((chain) => chain.chainId === 42431);
+  assert.equal(tempo.nativeCurrency.symbol, 'USD');
+  assert.equal(relay.find((chain) => chain.chainId === 99801).nativeCurrency.symbol, 'HYPE');
 });

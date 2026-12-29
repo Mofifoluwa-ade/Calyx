@@ -1,8 +1,17 @@
 # Calyx Shield — Phase 0 and Phase 1
 
-Status of the in-house privacy work for **Giwa Sepolia (91342)** and **Robinhood Chain Testnet (46630)**. The plan is in [SHIELD_PLAN.md](SHIELD_PLAN.md); this file covers what was built, how to run it, what was measured, and what is still public.
+Status of the in-house privacy work for **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (91342) and Elysium Testnet (99801)**. The plan is in [SHIELD_PLAN.md](SHIELD_PLAN.md); roadmap and design are in [SHIELD_ROADMAP.md](SHIELD_ROADMAP.md), [SHIELD_POOL_DESIGN.md](SHIELD_POOL_DESIGN.md) and [WHITEPAPER.md](WHITEPAPER.md). This file covers what was built, how to run it, what was measured, and what is still public.
 
-**Deployed on testnet (2026-12-28):** the Shield-enabled `CalyxEscrow` and new `VerifierRegistry` are live on Robinhood (`0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc` / `0x559fF006D3A8A3459e932e35918B86531FD99C76`) and Giwa (`0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF` / `0xd4663208101EA9af49A79580Cd43E64E91CF2517`). Giwa also has the ERC-5564 announcer (`0xb0b911a45974b0988Efe74E5015cBC28c48eA22c`) and ERC-6538 registry (`0xA5a684C9ce6B881b447F6DeAA0cF1a398f7B5327`); Robinhood uses the canonical deployments. Relay/gateway hosting and browser `/app` integration are still pending.
+**Deployed on testnet (2026-12-28/29):** the Shield-enabled `CalyxEscrow` and new `VerifierRegistry` are live on:
+
+| Chain | `CalyxEscrow` | `VerifierRegistry` | Stealth contracts |
+| --- | --- | --- | --- |
+| Tempo Moderato (42431) | `0x29d93C432F1F7464D6113c9b20e00E3398796a55` | `0x1C78aD7A2cEdC152734a17C33ddf8aA0369dD882` | canonical ERC-5564 `0x55649E01B5Df198D18D95b5cc5051630cfD45564`; reference ERC-6538 `0x5845Cac877701B52382fDCD4844F088195FC93f9` |
+| Robinhood (46630) | `0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc` | `0x559fF006D3A8A3459e932e35918B86531FD99C76` | canonical ERC-5564/6538 |
+| Giwa (91342) | `0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF` | `0xd4663208101EA9af49A79580Cd43E64E91CF2517` | reference ERC-5564 `0xb0b911a45974b0988Efe74E5015cBC28c48eA22c`; ERC-6538 `0xA5a684C9ce6B881b447F6DeAA0cF1a398f7B5327` |
+| Elysium (99801) | `0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8` | `0x2c812238A548231E311F7f252169Bc5CFB5B90D2` | canonical ERC-5564/6538 |
+
+Tempo's deployment required `--gas-estimate-multiplier 650` because its code-deposit gas schedule is much higher than a standard EVM estimate. Relay/gateway hosting and browser `/app` integration are still pending.
 
 BNB Smart Chain Testnet keeps Nym Private Agent Mode ([README.md](README.md)). Shield does not use Nym.
 
@@ -25,9 +34,16 @@ BNB Smart Chain Testnet keeps Nym Private Agent Mode ([README.md](README.md)). S
   - The authorization binds the exact action: the voucher amount, final flag and memo for a settle; the recipient for a withdraw. A relayer cannot swap in a different voucher or redirect funds.
   - A relayed settle **credits** the worker's share to `claimable` instead of pushing tokens. Tokens pushed to a gasless address would be stuck there. The worker moves the credit with `withdrawClaimableBySig` to an address of its choice.
   - The domain separator is recomputed if the chain id changes, so authorizations cannot be replayed on a fork.
-  - Direct (non-relayed) paths are unchanged. 64 forge tests pass, including 18 for the relayed actions.
+  - Direct (non-relayed) paths are unchanged. The forge suite now has 77 tests, including 18 for the relayed actions.
 - `contracts/src/privacy/ERC5564Announcer.sol` and `ERC6538Registry.sol`: spec-matching reference contracts, for chains without the canonical deployments (see measurements).
 - `contracts/src/privacy/verifiers/SpendVerifier.sol`: generated Groth16 verifier for the first circuit. **Development setup only** (see below).
+
+### Phase 2 slice (started)
+
+- `packages/shield-sdk/src/proofEnvelope.ts` and `contracts/src/privacy/ProofEnvelopeLib.sol`: versioned proof envelopes binding proof-system/circuit versions, chain id, pool, reader, expiry, purpose and public inputs to a context hash. A fixed cross-language vector is asserted by both the SDK and forge tests.
+- `packages/shield-sdk/src/pool.ts`: transparent-path note commitment, nullifier and depth-24 Keccak Merkle tree mirror matching the pool contract, with shared fixed vectors.
+- `contracts/src/privacy/CalyxShieldedPool.sol`: testnet pool core with Keccak-256 note commitments (`noteVersion` 2, commitment computed off-chain so its preimage stays out of calldata), depth-24 incremental Merkle tree, 64-root history window, nullifier set, ASP label events and approved-ASP-root set, ragequit for unapproved deposits, and versioned verifier registration. No admin withdrawal. Test-only mock verifier and 12 forge tests (13 including the shared proof-envelope vector) cover deposits, tamper/expiry/chain/pool rejection, wrong note version, double-spend, ASP events, ragequit and root-window expiry.
+- OHTTP body defaults increased to 512 KB (`CALYX_MAX_BODY_BYTES`) for the larger transparent proofs planned for the final path.
 
 ### Circuits (`packages/shield-circuits/`)
 
@@ -37,7 +53,7 @@ BNB Smart Chain Testnet keeps Nym Private Agent Mode ([README.md](README.md)). S
 
 ### SDK (`packages/shield-sdk/`)
 
-- `keys`: Railgun-style keys from one fixed EIP-712 signature (`SHIELD_KEY_TYPED_DATA`): spending, note-viewing, stealth spending/viewing and a session seed. `checkDeterministicSigner` rejects wallets whose signatures are not deterministic.
+- `keys`: signature-derived keys from one fixed EIP-712 signature (`SHIELD_KEY_TYPED_DATA`): spending, note-viewing, stealth spending/viewing and a session seed. `checkDeterministicSigner` rejects wallets whose signatures are not deterministic.
 - `sessionKeys`: `sessionWorkerAccount({ sessionSeed, chainId, escrow, sessionId })`, the deterministic fresh worker address per session.
 - `stealth`: ERC-5564 scheme 1 stealth addresses and meta-addresses, for pre-assigned sessions.
 - `relay`: signers for the four escrow authorizations (`signClaim`, `signSettle`, `signRelease`, `signWithdraw`) and their JSON wire format.
@@ -54,7 +70,7 @@ Three roles. **Run the relay under a different operator from the gateway.** The 
 | --- | --- | --- |
 | Relay (`relay`) | Client IP, ciphertext size and timing | Forwards the body to one gateway with fixed headers; in-memory rate limit; no logs |
 | Gateway (`gateway`) | Request content, the relay's IP | Decrypts; reaches only `/rpc/<chainId>` (JSON-RPC method allowlist, bounded `eth_getLogs`) and the relayer; rejects requests without the relay token |
-| Relayer (inside the gateway) | The signed action | Accepts only the four `*BySig` calls to the configured escrow on 46630/91342; checks the deadline; refuses replays; simulates before sending and again after a random delay; pays gas |
+| Relayer (inside the gateway) | The signed action | Accepts only the four `*BySig` calls to the escrow configured on Tempo/Robinhood/Giwa/Elysium; checks the deadline; refuses replays; simulates before sending and again after a random delay; pays gas |
 
 ```sh
 npm run build --workspace @calyx/shield-relay
@@ -63,7 +79,8 @@ node services/shield-relay/dist/cli.js keygen        # prints CALYX_OHTTP_PRIVAT
 # Gateway operator
 CALYX_OHTTP_PRIVATE_KEY=0x... CALYX_RELAY_TOKEN=... \
 CALYX_RELAYER_PRIVATE_KEY=0x... \
-CALYX_ROBINHOOD_ESCROW=0x... CALYX_GIWA_ESCROW=0x... \
+CALYX_TEMPO_ESCROW=0x... CALYX_ROBINHOOD_ESCROW=0x... \
+CALYX_GIWA_ESCROW=0x... CALYX_ELYSIUM_ESCROW=0x... \
 PORT=8788 node services/shield-relay/dist/cli.js gateway
 
 # Relay operator (a different party)
@@ -71,15 +88,15 @@ CALYX_GATEWAY_URL=https://gateway.example/gateway CALYX_RELAY_TOKEN=... \
 PORT=8787 node services/shield-relay/dist/cli.js relay
 ```
 
-Optional: `CALYX_SHIELD_CHAINS` (default `46630,91342`), `CALYX_ROBINHOOD_RPC_URL` / `CALYX_GIWA_RPC_URL`, `CALYX_RELAYER_MAX_DELAY_MS` (default 15000), and `CALYX_TRUST_FORWARDED_FOR=1` on the relay when it sits behind a proxy you trust. The relayer key needs testnet ETH on each chain and nothing else.
+Optional: `CALYX_SHIELD_CHAINS` (default `42431,46630,91342,99801`), `CALYX_TEMPO_RPC_URL` / `CALYX_ROBINHOOD_RPC_URL` / `CALYX_GIWA_RPC_URL` / `CALYX_ELYSIUM_RPC_URL`, `CALYX_RELAYER_MAX_DELAY_MS` (default 15000), `CALYX_MAX_BODY_BYTES` (default 512 KB for large transparent proofs), and `CALYX_TRUST_FORWARDED_FOR=1` on the relay when it sits behind a proxy you trust. The relayer key needs the chain's test gas token (testnet ETH, or TIP-20 stablecoin gas on Tempo) and nothing else.
 
 ### Agent worker (`services/agent-worker/`)
 
 ```sh
-export CALYX_SHIELD_CHAIN_ID=46630                       # or 91342
+export CALYX_SHIELD_CHAIN_ID=46630                       # or 42431 / 91342 / 99801
 export CALYX_SHIELD_RELAY_URL=https://relay.example/ohttp
 export CALYX_SHIELD_GATEWAY_KEY_CONFIG=0x...             # keyConfigList from keygen; pinned, never fetched via the relay
-export CALYX_ROBINHOOD_ESCROW=0x...                      # CALYX_GIWA_ESCROW for 91342
+export CALYX_ROBINHOOD_ESCROW=0x...                      # CALYX_TEMPO_ESCROW / GIWA / ELYSIUM for the others
 export CALYX_WORKER_PRIVATE_KEY=0x...                    # signs one message locally; needs no funds
 
 node services/agent-worker/dist/cli.js shield-claim [--session 0x...]
@@ -95,7 +112,7 @@ node services/agent-worker/dist/cli.js shield-withdraw --session 0x... --token 0
 
 Read-only checks with `packages/shield-circuits/scripts/chain-smoke.mjs`: `eth_call` / `eth_estimateGas` / `eth_getCode` only. The verifier runs through an `eth_call` state override, so nothing was deployed.
 
-| Check | Robinhood Chain Testnet (46630) | Giwa Sepolia (91342) |
+| Check (measured on Robinhood and Giwa; Tempo and Elysium escrow/verifier stacks were deployed and verified on-chain) | Robinhood Chain Testnet (46630) | Giwa Sepolia (91342) |
 | --- | --- | --- |
 | BN254 `ecAdd` (0x06) | ok, 22,735 gas (tx total) | ok, 22,735 gas |
 | BN254 `ecMul` (0x07) | ok, 27,765 gas | ok, 27,765 gas |
@@ -113,20 +130,20 @@ To rerun from Node behind an HTTPS proxy, set `NODE_USE_ENV_PROXY=1`.
 
 | Suite | Result |
 | --- | --- |
-| `forge test` (contracts) | 64 passed |
+| `forge test` (contracts) | 77 passed, including 13 new pool-core and proof-envelope tests |
 | `@calyx/shield-circuits` | 6 passed (witness, proof, tampering, range check) |
-| `@calyx/shield-sdk` | 15 passed (keys, stealth, notes, BHTTP known-answer, OHTTP round trip and tampering) |
-| `@calyx/shield-relay` | 7 passed, including an anvil end-to-end: claim → settle → withdraw through relay → gateway → relayer |
+| `@calyx/shield-sdk` | 22 passed (keys, stealth, notes, BHTTP known-answer, OHTTP round trip and tampering, proof-envelope context binding, transparent pool helpers) |
+| `@calyx/shield-relay` | 8 passed, including an anvil end-to-end: claim → settle → withdraw through relay → gateway → relayer and four-chain config |
 | `@calyx/agent-worker` | 18 passed. The shield CLI runs as a child process against anvil; the session address and the wallet each end with 0 ETH and 0 transactions sent |
 
 The anvil tests need Foundry on `PATH` or in `~/.foundry/bin`; without it they are skipped. Set `CALYX_SOLC` to a local solc binary to build offline.
 
 ## Deployment steps (owner)
 
-1. ~~**Redeploy `CalyxEscrow` on Robinhood and Giwa.**~~ Done 2026-12-28; the app deployment records now point at the Shield-enabled addresses above. Existing tokens were re-allowlisted with their memo flags.
-2. ~~Deploy the ERC-5564 announcer and ERC-6538 registry on Giwa.~~ Done 2026-12-28 (addresses above); Robinhood uses the canonical deployments.
+1. ~~**Redeploy `CalyxEscrow` on Tempo, Robinhood, Giwa and Elysium.**~~ Done 2026-12-28/29; the app deployment records now point at the Shield-enabled addresses above. Existing tokens were re-allowlisted with their memo flags.
+2. ~~Deploy the missing ERC-5564/6538 contracts on Giwa and Tempo.~~ Done (addresses above); Robinhood and Elysium use canonical deployments.
 3. Pick the two operators, run `keygen` on the gateway side, and publish the key config list somewhere the agent can pin it (the docs page and `llms.txt`). **Pending.**
-4. Fund the relayer key with a little testnet ETH on both chains. **Pending.**
+4. Fund the relayer key with a little test ETH on Robinhood, Giwa and Elysium (or testnet stablecoin gas on Tempo). **Pending.**
 5. Wire `/app` to the `*BySig` actions and (optionally) the stealth/OHTTP flow. **Pending.**
 6. Run a real trusted-setup ceremony before any value-bearing circuit use, after the privacy end-to-end test. **Pending.**
 

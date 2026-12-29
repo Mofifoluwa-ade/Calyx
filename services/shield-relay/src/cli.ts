@@ -38,7 +38,9 @@ async function main() {
         : undefined;
       const relayToken = process.env.CALYX_RELAY_TOKEN;
       if (!relayToken) console.error('warning: CALYX_RELAY_TOKEN is unset, so the gateway accepts requests from anyone, not only your relay.');
-      const handler = createGatewayHandler({ keys, rpc, relayer, relayToken });
+      const maxBodyBytes = Number(process.env.CALYX_MAX_BODY_BYTES ?? 512 * 1024);
+      if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1024) throw new Error('CALYX_MAX_BODY_BYTES must be an integer >= 1024.');
+      const handler = createGatewayHandler({ keys, rpc, relayer, relayToken, maxBodyBytes });
       createServer(handler).listen(port(8788), () => {
         console.error(`gateway listening on :${port(8788)} chains=${Object.keys(rpc).join(',')} relayer=${relayer ? relayer.account.address : 'off'}`);
       });
@@ -47,11 +49,14 @@ async function main() {
     case 'relay': {
       const gatewayUrl = process.env.CALYX_GATEWAY_URL;
       if (!gatewayUrl) throw new Error('Set CALYX_GATEWAY_URL, e.g. https://gateway.example/gateway');
+      const maxBodyBytes = Number(process.env.CALYX_MAX_BODY_BYTES ?? 512 * 1024);
+      if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1024) throw new Error('CALYX_MAX_BODY_BYTES must be an integer >= 1024.');
       const handler = createRelayHandler({
         gatewayUrl,
         gatewayKeysUrl: process.env.CALYX_GATEWAY_KEYS_URL ?? new URL('/ohttp-keys', gatewayUrl).toString(),
         relayToken: process.env.CALYX_RELAY_TOKEN,
         trustForwardedFor: process.env.CALYX_TRUST_FORWARDED_FOR === '1',
+        maxBodyBytes,
       });
       createServer(handler).listen(port(8787), () => console.error(`relay listening on :${port(8787)} -> ${new URL(gatewayUrl).host}`));
       return;
