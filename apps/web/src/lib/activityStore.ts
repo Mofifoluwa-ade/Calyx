@@ -87,9 +87,15 @@ function getMemoryData(): StoredData {
   return globalStore[GLOBAL_KEY]!;
 }
 
+function envValue(name: string) {
+  const value = process.env[name]?.trim();
+  return value ? value : undefined;
+}
+
 function kvConfig() {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  // Marketplace / legacy Vercel KV injects KV_*; a manual Upstash database uses UPSTASH_*.
+  const url = envValue('KV_REST_API_URL') || envValue('UPSTASH_REDIS_REST_URL');
+  const token = envValue('KV_REST_API_TOKEN') || envValue('UPSTASH_REDIS_REST_TOKEN');
   if (!url || !token) return null;
   return { url: url.replace(/\/$/, ''), token };
 }
@@ -110,7 +116,7 @@ function storageMode(): ActivityStorage['mode'] {
 
 function storageInfo(mode: ActivityStorage['mode']): ActivityStorage {
   if (mode === 'kv') {
-    return { mode, persistent: true, label: 'Persisted · Vercel KV / Upstash Redis' };
+    return { mode, persistent: true, label: 'Persisted · Upstash Redis' };
   }
   if (mode === 'file') {
     return { mode, persistent: true, label: 'Persisted · local file' };
@@ -118,7 +124,8 @@ function storageInfo(mode: ActivityStorage['mode']): ActivityStorage {
   return {
     mode,
     persistent: false,
-    label: 'Ephemeral · in-memory (connect Vercel KV or Upstash Redis for durable history)',
+    label: 'Not durable · in-memory on this server instance',
+    hint: 'Vercel runs many short-lived instances that do not share memory, so these counters reset and usually stay at zero even while the public site has traffic. Connect Upstash Redis from the Vercel Marketplace so KV_REST_API_URL and KV_REST_API_TOKEN are set, then redeploy. Until then, Vercel Web Analytics is the reliable traffic view. Counts will not match Vercel exactly: this dashboard skips Do Not Track, Global Privacy Control, the Settings opt-out, and /admin, and it identifies a visitor by a daily browser id rather than Vercel’s own visitor hash.',
   };
 }
 
@@ -423,6 +430,13 @@ async function kvPipeline(commands: Array<Array<string | number>>): Promise<unkn
   });
 }
 
+async function pingKv() {
+  const [pong] = await kvPipeline([['PING']]);
+  if (pong !== 'PONG' && pong !== 'pong') {
+    throw new Error('Activity KV ping failed.');
+  }
+}
+
 function visitorKey(id: string) {
   return `${KV_PREFIX}visitor:${id}`;
 }
@@ -559,6 +573,7 @@ async function recordKvActivity(input: ActivityInput) {
 
 async function getKvSnapshot(): Promise<ActivitySnapshot> {
   const now = Date.now();
+  await pingKv();
   await maintainKv(now);
   const eventCutoff = now - EVENT_TTL_MS;
   const dates = lastNDates(DAILY_WINDOW_DAYS, now);
@@ -681,15 +696,12 @@ export async function recordActivity(input: ActivityInput) {
   if (mode === 'kv') {
     try {
       await recordKvActivity(input);
-      return;
     } catch (error) {
-      console.error('[calyx-activity] KV write failed, falling back to memory:', error);
-      const now = Date.now();
-      const data = getMemoryData();
-      applyActivityToData(data, input, now);
-      pruneData(data, now);
-      return;
+      // Keep the public site unaffected, but do not hide the miss in a
+      // per-instance memory store the admin dashboard will never read.
+      console.error('[calyx-activity] KV write failed:', error);
     }
+    return;
   }
   if (mode === 'file') {
     await recordFileActivity(input);
@@ -703,14 +715,15 @@ export async function recordActivity(input: ActivityInput) {
 
 export async function getActivitySnapshot(): Promise<ActivitySnapshot> {
   const mode = storageMode();
-  if (mode === 'kv') {
-    try {
-      return await getKvSnapshot();
-    } catch (error) {
-      console.error('[calyx-activity] KV read failed, falling back to memory:', error);
-      return buildSnapshotFromData(getMemoryData(), Date.now(), 'memory');
-    }
-  }
+  if (mode === 'kv') return getKvSnapshot();
   if (mode === 'file') return getFileSnapshot();
   return buildSnapshotFromData(getMemoryData(), Date.now(), 'memory');
+}
+
+/** Test-only: drop process memory so cases do not leak into each other. */
+export function resetActivityStoreForTests() {
+  const globalStore = globalThis as unknown as Record<string, StoredData | undefined>;
+  delete globalStore[GLOBAL_KEY];
+  memoryScrubbed = false;
+  lastKvMaintenance = 0;
 }

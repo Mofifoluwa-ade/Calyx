@@ -58,9 +58,11 @@ function dayTotal(day: DailyActivity) {
 export function DailyActivityChart({
   daily,
   todayKey,
+  emptyMessage,
 }: {
   daily: DailyActivity[];
   todayKey?: string;
+  emptyMessage?: string;
 }) {
   const [visible, setVisible] = useState<Record<MetricKey, boolean>>({
     visitors: true,
@@ -123,27 +125,29 @@ export function DailyActivityChart({
             ))}
           </div>
         </div>
-        <p className="adm-empty">No site activity was recorded in the last {range} days. Counts will appear here after visitors browse the public site.</p>
-        <table className="adm-sr-only">
-          <caption>Daily comparison for the last {range} days</caption>
-          <thead>
-            <tr>
-              <th>Day</th>
-              {METRICS.map((metric) => <th key={metric.key}>{metric.label}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {days.map((day) => (
-              <tr key={day.date}>
-                <td>{day.date}</td>
-                <td>{day.visitors}</td>
-                <td>{day.pageviews}</td>
-                <td>{day.walletConnections}</td>
-                <td>{day.sessionActions}</td>
+        <p className="adm-empty">{emptyMessage ?? `No site activity was recorded in the last ${range} days. Counts will appear here after visitors browse the public site.`}</p>
+        <div className="adm-sr-only">
+          <table>
+            <caption>Daily comparison for the last {range} days</caption>
+            <thead>
+              <tr>
+                <th>Day</th>
+                {METRICS.map((metric) => <th key={metric.key}>{metric.label}</th>)}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {days.map((day) => (
+                <tr key={day.date}>
+                  <td>{day.date}</td>
+                  <td>{day.visitors}</td>
+                  <td>{day.pageviews}</td>
+                  <td>{day.walletConnections}</td>
+                  <td>{day.sessionActions}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   }
@@ -358,26 +362,28 @@ export function DailyActivityChart({
         </div>
       )}
 
-      <table className="adm-sr-only">
-        <caption>Daily comparison for the last {range} days</caption>
-        <thead>
-          <tr>
-            <th>Day</th>
-            {METRICS.map((metric) => <th key={metric.key}>{metric.label}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((day) => (
-            <tr key={day.date}>
-              <td>{dayLabel(day.date, day.date === todayKey)}</td>
-              <td>{day.visitors}</td>
-              <td>{day.pageviews}</td>
-              <td>{day.walletConnections}</td>
-              <td>{day.sessionActions}</td>
+      <div className="adm-sr-only">
+        <table>
+          <caption>Daily comparison for the last {range} days</caption>
+          <thead>
+            <tr>
+              <th>Day</th>
+              {METRICS.map((metric) => <th key={metric.key}>{metric.label}</th>)}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {days.map((day) => (
+              <tr key={day.date}>
+                <td>{dayLabel(day.date, day.date === todayKey)}</td>
+                <td>{day.visitors}</td>
+                <td>{day.pageviews}</td>
+                <td>{day.walletConnections}</td>
+                <td>{day.sessionActions}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

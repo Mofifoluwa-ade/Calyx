@@ -35,7 +35,9 @@ Events in the recent-activity feed carry **no visitor id**, so the feed cannot b
 | Recent-activity feed | 24 hours, at most 500 events |
 | Daily counts (visitors, pageviews, wallet connects, session actions) | 31 days |
 
-Storage is Vercel KV / Upstash Redis when configured, a local JSON file in development, or process memory otherwise.
+Storage is Upstash Redis when `KV_REST_API_URL` + `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` are set, a local JSON file in development, or process memory otherwise. On Vercel, process memory is not shared across function instances and is wiped when an instance is recycled, so the admin dashboard stays at zero until Redis is connected and the project is redeployed. Historical visits from before Redis was connected cannot be backfilled.
+
+These first-party counts will not match Vercel Web Analytics exactly. Vercel uses its own visitor definition and still records some browsers that send Do Not Track. This dashboard drops Global Privacy Control, Do Not Track, the Settings opt-out, and `/admin`, and it treats a visitor as a random id that rotates every UTC day.
 
 ## Data from earlier versions
 
