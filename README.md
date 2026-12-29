@@ -94,7 +94,7 @@ Plain-language documentation for the escrow lifecycle, the voucher digest, suppo
 
 ### `/admin` — owner-only console
 
-A wallet-gated control room for the protocol owner. It is hidden from navigation, sitemap and search indexing, and requires a signature from the verified owner wallet. It shows:
+A wallet-gated control room for the protocol owner. It is hidden from navigation, sitemap and search indexing, and requires a signature from the verified owner wallet. The console is organized into Overview, Live activity, Fees, Tokens, Verifiers, Sessions, and Audit log so common owner tasks stay one click away. It shows:
 
 - Per-network deployment state, owner, fee recipient, protocol fee, escrow balance and session/verifier counts.
 - **Live site & activity:** online visitors, active wallets, pageviews, wallet connections, session actions, a recent event feed and a 7-day daily comparison table. Presence is first-party and privacy-minimal: daily-rotating random visitor ids, a "wallet connected" flag instead of addresses, no user agent, title, referrer or query string, and nothing at all for browsers that send Global Privacy Control / Do Not Track or that opt out in Settings. Admin pages are not tracked. Visitors and daily stats persist to a local JSON file in development and to Vercel KV / Upstash Redis when its REST env vars are configured; otherwise the console falls back to in-memory with a visible warning.
