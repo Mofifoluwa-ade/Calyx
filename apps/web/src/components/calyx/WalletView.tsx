@@ -20,6 +20,8 @@ import type { OnChainSession } from '@/lib/session';
 import { getTokenMeta } from '@/lib/contracts';
 import { useCalyx } from './CalyxProvider';
 import { EmptyState, StatCard } from './CalyxBits';
+import { PassesPanel } from './PassesPanel';
+import { ShieldPanel } from './ShieldPanel';
 import { STATUS_LABEL, STATUS_TONE, expiryLabel, faucetLabel, shortAddress, shortId } from './utils';
 
 function stateFor(session: OnChainSession) {
@@ -327,6 +329,11 @@ export function WalletView() {
             </span>
           </div>
         </div>
+      </div>
+
+      <div style={{ marginTop: 18 }}>
+        <ShieldPanel />
+        <PassesPanel />
       </div>
     </main>
   );

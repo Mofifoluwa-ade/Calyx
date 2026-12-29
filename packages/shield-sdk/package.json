@@ -6,6 +6,52 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./bhttp": {
+      "types": "./dist/bhttp.d.ts",
+      "import": "./dist/bhttp.js"
+    },
+    "./keys": {
+      "types": "./dist/keys.d.ts",
+      "import": "./dist/keys.js"
+    },
+    "./notes": {
+      "types": "./dist/notes.d.ts",
+      "import": "./dist/notes.js"
+    },
+    "./ohttp": {
+      "types": "./dist/ohttp.d.ts",
+      "import": "./dist/ohttp.js"
+    },
+    "./pool": {
+      "types": "./dist/pool.d.ts",
+      "import": "./dist/pool.js"
+    },
+    "./proofEnvelope": {
+      "types": "./dist/proofEnvelope.d.ts",
+      "import": "./dist/proofEnvelope.js"
+    },
+    "./relay": {
+      "types": "./dist/relay.d.ts",
+      "import": "./dist/relay.js"
+    },
+    "./sessionKeys": {
+      "types": "./dist/sessionKeys.d.ts",
+      "import": "./dist/sessionKeys.js"
+    },
+    "./stealth": {
+      "types": "./dist/stealth.d.ts",
+      "import": "./dist/stealth.js"
+    },
+    "./zkboo": {
+      "types": "./dist/zkboo.d.ts",
+      "import": "./dist/zkboo.js"
+    }
+  },
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test test/*.test.mjs"

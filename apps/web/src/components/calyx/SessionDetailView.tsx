@@ -17,18 +17,28 @@ import {
   Unlock,
   Wallet,
 } from 'lucide-react';
-import type { Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 import { getChain } from '@/lib/chains';
+import { getContracts } from '@/lib/contracts';
 import { ChainLogo } from '@/components/ChainLogo';
 import type { MarketSessionJson } from '@/lib/market';
 import {
   cancelSessionOnChain,
   claimSessionOnChain,
+  formatToken,
+  readClaimable,
   refundSessionOnChain,
   releaseClaimOnChain,
   releaseSessionOnChain,
   resetStaleClaimOnChain,
 } from '@/lib/session';
+import {
+  claimSessionWithShield,
+  releaseClaimWithShield,
+  shieldRelayConfigured,
+  shieldSessionWorkerAddress,
+  withdrawClaimableWithShield,
+} from '@/lib/shield';
 import { useCalyx } from './CalyxProvider';
 import { StatusPill } from './CalyxBits';
 import {
@@ -75,6 +85,9 @@ export function SessionDetailView() {
     switchNetwork,
     switching,
     walletChainId,
+    shieldKeys,
+    shieldUnlocking,
+    unlockShield,
   } = useCalyx();
 
   const id = typeof params.id === 'string' ? params.id : '';
@@ -87,6 +100,9 @@ export function SessionDetailView() {
   const [missing, setMissing] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [shieldClaimable, setShieldClaimable] = useState<bigint | null>(null);
+  const escrow = getContracts(chainId)?.escrow ?? null;
+  const relayConfigured = shieldRelayConfigured();
 
   const load = useCallback(async () => {
     if (!/^0x[0-9a-fA-F]{64}$/.test(id)) {
@@ -119,6 +135,41 @@ export function SessionDetailView() {
   const expired = active ? active.state === 'expired' || new Date(active.expiry).getTime() <= Date.now() : false;
 
   const explorer = active ? getChain(chainId)?.blockExplorers?.default.url : undefined;
+  const shieldWorkerAddress = useMemo(
+    () =>
+      shieldSessionWorkerAddress(shieldKeys, {
+        chainId,
+        escrow,
+        sessionId: active?.sessionId,
+      }),
+    [active?.sessionId, chainId, escrow, shieldKeys],
+  );
+  const isShieldWorker = Boolean(
+    active?.worker &&
+      shieldWorkerAddress &&
+      active.worker.toLowerCase() === shieldWorkerAddress.toLowerCase(),
+  );
+  const isDirectWorker = active ? isWorker(active, address) : false;
+
+  useEffect(() => {
+    let live = true;
+    if (!active || !isShieldWorker || !shieldWorkerAddress) {
+      setShieldClaimable(null);
+      return () => {
+        live = false;
+      };
+    }
+    void readClaimable(active.token as Address, shieldWorkerAddress, { chainId })
+      .then((amount) => {
+        if (live) setShieldClaimable(amount);
+      })
+      .catch(() => {
+        if (live) setShieldClaimable(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [active, chainId, isShieldWorker, active?.releasedRaw, shieldWorkerAddress]);
 
   const steps = useMemo(() => {
     if (!active) return [];
@@ -157,7 +208,18 @@ export function SessionDetailView() {
     ];
   }, [active, expired]);
 
-  const act = async (kind: 'claim' | 'release' | 'refund' | 'cancel' | 'reset' | 'releaseClaim') => {
+  const act = async (
+    kind:
+      | 'claim'
+      | 'release'
+      | 'refund'
+      | 'cancel'
+      | 'reset'
+      | 'releaseClaim'
+      | 'shieldClaim'
+      | 'shieldReleaseClaim'
+      | 'shieldWithdraw',
+  ) => {
     if (!active) return;
     setPending(true);
     setActionError(null);
@@ -169,18 +231,58 @@ export function SessionDetailView() {
       if (kind === 'cancel') await cancelSessionOnChain(active.sessionId as Hex, { chainId });
       if (kind === 'reset') await resetStaleClaimOnChain(active.sessionId as Hex, { chainId });
       if (kind === 'releaseClaim') await releaseClaimOnChain(active.sessionId as Hex, { chainId });
+      if (kind === 'shieldClaim') {
+        const keys = shieldKeys ?? (await unlockShield());
+        if (!keys) return;
+        if (!escrow) throw new Error('CalyxEscrow is not configured on this testnet.');
+        await claimSessionWithShield({
+          keys,
+          chainId,
+          escrow,
+          sessionId: active.sessionId as Hex,
+        });
+      }
+      if (kind === 'shieldReleaseClaim') {
+        if (!shieldKeys) throw new Error('Unlock Shield keys first.');
+        if (!escrow) throw new Error('CalyxEscrow is not configured on this testnet.');
+        await releaseClaimWithShield({
+          keys: shieldKeys,
+          chainId,
+          escrow,
+          sessionId: active.sessionId as Hex,
+        });
+      }
+      if (kind === 'shieldWithdraw') {
+        if (!shieldKeys) throw new Error('Unlock Shield keys first.');
+        if (!escrow) throw new Error('CalyxEscrow is not configured on this testnet.');
+        if (!address) throw new Error('Connect a wallet to choose a withdrawal recipient.');
+        await withdrawClaimableWithShield({
+          keys: shieldKeys,
+          chainId,
+          escrow,
+          token: active.token as Address,
+          sessionId: active.sessionId as Hex,
+          to: address as Address,
+        });
+      }
       setNotice(
-        kind === 'claim'
-          ? 'Session claimed. You are now the worker on this session.'
-          : kind === 'release'
-            ? 'Budget released to the worker.'
-            : kind === 'cancel'
-              ? 'Session cancelled. The budget returned to the requester.'
-              : kind === 'reset'
-                ? 'Stale claim reset. The session can be claimed again.'
-                : kind === 'releaseClaim'
-                  ? 'Claim released. The session is open to another worker.'
-                  : 'Budget refunded to the requester.',
+        kind === 'shieldClaim'
+          ? 'Session claimed by your Shield worker. The budget stays locked until the requester settles.'
+          : kind === 'shieldWithdraw'
+            ? 'Shield claimable withdrawn to your connected wallet. Use a fresh address next time for better exit privacy.'
+            : kind === 'shieldReleaseClaim'
+              ? 'Shield claim released. The session is open to another worker.'
+              : kind === 'claim'
+                ? 'Session claimed. You are now the worker on this session.'
+                : kind === 'release'
+                  ? 'Budget released to the worker.'
+                  : kind === 'cancel'
+                    ? 'Session cancelled. The budget returned to the requester.'
+                    : kind === 'reset'
+                      ? 'Stale claim reset. The session can be claimed again.'
+                      : kind === 'releaseClaim'
+                        ? 'Claim released. The session is open to another worker.'
+                        : 'Budget refunded to the requester.',
       );
       await Promise.all([load(), refreshAll()]);
     } catch (error) {
@@ -215,11 +317,38 @@ export function SessionDetailView() {
   const role = roleFor(active, address);
   const action = sessionAction(active, address);
   const remedies = secondaryActions(active, address);
+  if (
+    isShieldWorker &&
+    address &&
+    BigInt(active.releasedRaw) === 0n &&
+    (active.state === 'claimed' || active.state === 'open') &&
+    !remedies.some((remedy) => remedy.kind === 'releaseClaim')
+  ) {
+    remedies.push({
+      kind: 'releaseClaim',
+      label: 'Release Shield claim',
+      note: 'Gives up the claim from your Shield worker before any settlement. The session opens to another worker.',
+    });
+  }
   const roleLabel = isRequester(active, address)
     ? 'You opened this'
-    : isWorker(active, address)
+    : isDirectWorker
       ? 'You are the worker'
-      : 'Observer';
+      : isShieldWorker
+        ? 'You are the Shield worker'
+        : 'Observer';
+  const isClaimAction = action?.kind === 'claim';
+  const isShieldWorkerWaiting = isShieldWorker && active.state === 'claimed' && !(shieldClaimable && shieldClaimable > 0n);
+  const isShieldClaimableLoading = isShieldWorker && active.state === 'settled' && shieldClaimable === null;
+  const actionNote = isShieldWorker
+    ? active.state === 'settled'
+      ? isShieldClaimableLoading
+        ? 'Reading the Shield worker credit from the escrow.'
+        : shieldClaimable && shieldClaimable > 0n
+          ? 'The requester settled this session. Withdraw the worker credit from your Shield wallet to a fresh address.'
+          : 'The requester settled this session, but this Shield worker has no credit left to withdraw.'
+      : 'Your derived Shield worker holds this claim. The requester settles the budget; then withdraw it from your Shield wallet.'
+    : action?.note ?? actionHint(active, address);
 
   return (
     <main className="cx-page">
@@ -268,7 +397,7 @@ export function SessionDetailView() {
               <div className="cx-kv">
                 <span className="cx-kv-label">Worker</span>
                 <span className="cx-kv-value cx-mono" title={active.worker ?? undefined}>
-                  {active.worker ? shortAddress(active.worker) : 'Unassigned'}
+                  {active.worker ? `${shortAddress(active.worker)}${isShieldWorker ? ' · Shield worker' : ''}` : 'Unassigned'}
                 </span>
               </div>
               <div className="cx-kv">
@@ -341,37 +470,107 @@ export function SessionDetailView() {
               </button>
             ) : (
               <>
-                {action ? (
+                {isClaimAction ? (
+                  relayConfigured ? (
+                    <>
+                      <button
+                        type="button"
+                        className="cx-btn cx-btn-primary cx-btn-block"
+                        onClick={() => void act('shieldClaim')}
+                        disabled={pending || shieldUnlocking}
+                      >
+                        <ShieldCheck size={14} />{' '}
+                        {pending
+                          ? 'Submitting through Shield…'
+                          : shieldUnlocking
+                            ? 'Waiting for the wallet…'
+                            : shieldKeys
+                              ? 'Claim with Shield'
+                              : 'Unlock Shield and claim'}
+                      </button>
+                      <button
+                        type="button"
+                        className="cx-btn cx-btn-ghost cx-btn-block"
+                        style={{ marginTop: 8 }}
+                        onClick={() => void act('claim')}
+                        disabled={pending}
+                        title="Claim directly with the connected wallet instead of a derived Shield worker address."
+                      >
+                        <Unlock size={14} /> Claim from wallet directly
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cx-btn cx-btn-primary cx-btn-block"
+                      onClick={() => void act('claim')}
+                      disabled={pending}
+                    >
+                      <Unlock size={14} /> {pending ? 'Waiting for the wallet…' : action?.label}
+                    </button>
+                  )
+                ) : action ? (
                   <button
                     type="button"
                     className="cx-btn cx-btn-primary cx-btn-block"
                     onClick={() => void act(action.kind)}
                     disabled={pending}
                   >
-                    {action.kind === 'claim' && <Unlock size={14} />}
                     {action.kind === 'release' && <Send size={14} />}
                     {action.kind === 'refund' && <Lock size={14} />}
                     {pending ? 'Waiting for the wallet…' : action.label}
                   </button>
+                ) : isShieldWorker && active.state === 'settled' && shieldClaimable && shieldClaimable > 0n ? (
+                  <button
+                    type="button"
+                    className="cx-btn cx-btn-primary cx-btn-block"
+                    onClick={() => void act('shieldWithdraw')}
+                    disabled={pending || !relayConfigured}
+                    title={relayConfigured ? 'Withdraw to the connected wallet through the Shield relayer.' : 'Shield relay is not configured on this build.'}
+                  >
+                    <Send size={14} />{' '}
+                    {pending
+                      ? 'Submitting through Shield…'
+                      : relayConfigured
+                        ? `Withdraw ${formatToken(shieldClaimable, active.decimals, active.tokenSymbol)} with Shield`
+                        : 'Shield relay not configured'}
+                  </button>
                 ) : (
                   <button type="button" className="cx-btn cx-btn-ghost cx-btn-block" disabled>
-                    <ShieldCheck size={14} /> {role === 'worker' && active.state === 'claimed' ? 'Waiting on the requester' : 'No action for this wallet'}
+                    <ShieldCheck size={14} />{' '}
+                    {isShieldClaimableLoading
+                      ? 'Reading Shield claimable…'
+                      : isShieldWorkerWaiting
+                        ? 'Shield worker · waiting on the requester'
+                        : isShieldWorker && active.state === 'settled'
+                          ? 'Shield worker · nothing to withdraw'
+                          : role === 'worker' && active.state === 'claimed'
+                            ? 'Waiting on the requester'
+                            : 'No action for this wallet'}
                   </button>
                 )}
 
-                {remedies.map((remedy) => (
-                  <button
-                    key={remedy.kind}
-                    type="button"
-                    className="cx-btn cx-btn-ghost cx-btn-block"
-                    style={{ marginTop: 8 }}
-                    onClick={() => void act(remedy.kind)}
-                    disabled={pending}
-                    title={remedy.note}
-                  >
-                    {pending ? 'Waiting for the wallet…' : remedy.label}
-                  </button>
-                ))}
+                {remedies.map((remedy) => {
+                  const shieldRemedy = remedy.kind === 'releaseClaim' && isShieldWorker && relayConfigured;
+                  const remedyKind = remedy.kind === 'releaseClaim' && isShieldWorker ? 'shieldReleaseClaim' : remedy.kind;
+                  return (
+                    <button
+                      key={remedy.kind}
+                      type="button"
+                      className="cx-btn cx-btn-ghost cx-btn-block"
+                      style={{ marginTop: 8 }}
+                      onClick={() => void act(remedyKind)}
+                      disabled={pending || (remedy.kind === 'releaseClaim' && isShieldWorker && !relayConfigured)}
+                      title={
+                        remedy.kind === 'releaseClaim' && isShieldWorker && !relayConfigured
+                          ? 'Shield relay is not configured on this build, so this derived worker cannot submit the release.'
+                          : remedy.note
+                      }
+                    >
+                      {pending ? 'Waiting…' : shieldRemedy ? 'Release Shield claim' : remedy.label}
+                    </button>
+                  );
+                })}
 
                 {needsNetworkSwitch && (
                   <button
@@ -388,7 +587,7 @@ export function SessionDetailView() {
             )}
 
             <p className="cx-action-note" style={{ marginTop: 12, marginBottom: 0 }}>
-              {action?.note ?? actionHint(active, address)}
+              {actionNote}
             </p>
           </section>
 

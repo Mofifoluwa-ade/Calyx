@@ -12,6 +12,8 @@ import {
   type WalletClient,
   type PublicClient,
 } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { deriveSessionWorkerKey } from '@calyx/shield-sdk/sessionKeys';
 import { calyxEscrowAbi, erc20Abi, getContracts } from './contracts';
 import { getChain, DEFAULT_CHAIN } from './chains';
 import { getWalletProvider, setActiveProvider } from './wallets';
@@ -45,6 +47,7 @@ export type OnChainSession = {
   state: number; // 0 NONE, 1 OPEN, 2 SETTLED, 3 REFUNDED
   taskHash: Hex;
   feeBps: number;
+  generation: number;
   transactionHash?: Hex;
 };
 
@@ -129,6 +132,8 @@ export async function getConnectedAddress(provider = getWalletProvider()): Promi
 export async function loadDashboardData(opts?: {
   chainId?: number;
   address?: Address | null;
+  /** When Shield keys are unlocked, include sessions claimed by derived worker addresses. */
+  shieldSessionSeed?: Hex;
 }): Promise<DashboardData> {
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
   const chain = getChain(chainId);
@@ -220,7 +225,24 @@ export async function loadDashboardData(opts?: {
         })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number, Address, number, bigint];
         const requester = raw[1];
         const worker = raw[2];
-        if (requester.toLowerCase() !== address!.toLowerCase() && worker.toLowerCase() !== address!.toLowerCase()) {
+        const requesterMatches = requester.toLowerCase() === address!.toLowerCase();
+        let workerMatches = worker.toLowerCase() === address!.toLowerCase();
+        if (!workerMatches && !requesterMatches && opts?.shieldSessionSeed && !/^0x0{40}$/i.test(worker)) {
+          try {
+            const derived = privateKeyToAccount(
+              deriveSessionWorkerKey({
+                sessionSeed: opts.shieldSessionSeed,
+                chainId,
+                escrow: escrowAddress,
+                sessionId: raw[0],
+              }),
+            ).address;
+            workerMatches = worker.toLowerCase() === derived.toLowerCase();
+          } catch {
+            workerMatches = false;
+          }
+        }
+        if (!requesterMatches && !workerMatches) {
           return null;
         }
         return {
@@ -234,6 +256,7 @@ export async function loadDashboardData(opts?: {
           state: Number(raw[7]),
           taskHash: raw[8],
           feeBps: Number(raw[9]),
+          generation: Number(raw[11]),
         } satisfies OnChainSession;
       }));
       for (const item of page) if (item) sessions.push(item);

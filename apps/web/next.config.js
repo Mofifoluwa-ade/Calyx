@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  transpilePackages: ["@calyx/sdk"],
+  transpilePackages: ["@calyx/sdk", "@calyx/shield-sdk"],
 
   async redirects() {
     return [
