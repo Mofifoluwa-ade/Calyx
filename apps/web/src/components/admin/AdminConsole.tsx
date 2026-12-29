@@ -52,6 +52,7 @@ import {
   getWalletProvider,
 } from '@/lib/wallets';
 import { STATUS_LABEL, STATUS_TONE, shortAddress, shortId, walletErrorMessage } from '@/components/calyx/utils';
+import { DailyActivityChart } from '@/components/admin/DailyActivityChart';
 
 type KnownToken = { address: Address; symbol: string };
 
@@ -714,10 +715,6 @@ export function AdminConsole() {
   const knownTokenRows = overview?.tokens ?? [];
   const dailyActivity = siteActivity?.daily ?? [];
   const todayActivityKey = dailyActivity[dailyActivity.length - 1]?.date;
-  const maxDailyVisitors = Math.max(1, ...dailyActivity.map((day) => day.visitors));
-  const maxDailyPageviews = Math.max(1, ...dailyActivity.map((day) => day.pageviews));
-  const maxDailyWallets = Math.max(1, ...dailyActivity.map((day) => day.walletConnections));
-  const maxDailyActions = Math.max(1, ...dailyActivity.map((day) => day.sessionActions));
   const explorer = chain?.blockExplorers?.default.url;
   const sessions = feed?.sessions ?? [];
   const visibleSessions = sessionFilter === 'all' ? sessions : sessions.filter((session) => session.state === sessionFilter);
@@ -1298,69 +1295,8 @@ export function AdminConsole() {
                   </div>
 
                   <div className="adm-daily">
-                    <h3 className="adm-subtitle">Daily comparison <span>last 7 days · UTC</span></h3>
-                    {dailyActivity.length === 0 ? (
-                      <p className="adm-empty">No daily history is available yet.</p>
-                    ) : (
-                      <div className="adm-table-wrap">
-                        <table className="adm-table adm-daily-table">
-                          <thead>
-                            <tr>
-                              <th>Day</th>
-                              <th>Visitors</th>
-                              <th>Pageviews</th>
-                              <th>Wallet connects</th>
-                              <th>Session actions</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {[...dailyActivity].reverse().map((day) => {
-                              const isToday = day.date === todayActivityKey;
-                              const label = isToday
-                                ? 'Today'
-                                : new Date(`${day.date}T00:00:00Z`).toLocaleDateString(undefined, {
-                                    weekday: 'short',
-                                    month: 'short',
-                                    day: 'numeric',
-                                    timeZone: 'UTC',
-                                  });
-                              return (
-                                <tr key={day.date} className={isToday ? 'adm-day-today' : undefined}>
-                                  <td>
-                                    <strong>{label}</strong>
-                                    <small>{day.date}</small>
-                                  </td>
-                                  <td>
-                                    <div className="adm-day-metric">
-                                      <strong>{day.visitors}</strong>
-                                      <span className="adm-day-track"><i style={{ width: `${Math.round((day.visitors / maxDailyVisitors) * 100)}%` }} /></span>
-                                    </div>
-                                  </td>
-                                  <td>
-                                    <div className="adm-day-metric">
-                                      <strong>{day.pageviews}</strong>
-                                      <span className="adm-day-track"><i style={{ width: `${Math.round((day.pageviews / maxDailyPageviews) * 100)}%` }} /></span>
-                                    </div>
-                                  </td>
-                                  <td>
-                                    <div className="adm-day-metric">
-                                      <strong>{day.walletConnections}</strong>
-                                      <span className="adm-day-track"><i style={{ width: `${Math.round((day.walletConnections / maxDailyWallets) * 100)}%` }} /></span>
-                                    </div>
-                                  </td>
-                                  <td>
-                                    <div className="adm-day-metric">
-                                      <strong>{day.sessionActions}</strong>
-                                      <span className="adm-day-track"><i style={{ width: `${Math.round((day.sessionActions / maxDailyActions) * 100)}%` }} /></span>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                    <h3 className="adm-subtitle">Daily comparison <span>UTC · up to 30 days</span></h3>
+                    <DailyActivityChart daily={dailyActivity} todayKey={todayActivityKey} />
                   </div>
 
                   <p className="adm-live-note">

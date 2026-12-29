@@ -33,7 +33,7 @@ Events in the recent-activity feed carry **no visitor id**, so the feed cannot b
 | --- | --- |
 | Visitor presence | 24 hours |
 | Recent-activity feed | 24 hours, at most 500 events |
-| Daily counts (visitors, pageviews, wallet connects, session actions) | 8 days |
+| Daily counts (visitors, pageviews, wallet connects, session actions) | 31 days |
 
 Storage is Vercel KV / Upstash Redis when configured, a local JSON file in development, or process memory otherwise.
 
@@ -42,7 +42,7 @@ Storage is Vercel KV / Upstash Redis when configured, a local JSON file in devel
 Before this change, presence stored wallet addresses, user agents, full referrers and page titles, kept a permanent visitor id, and kept per-day wallet address sets for 40 days. The store now scrubs that data:
 
 - File storage: legacy fields are dropped whenever the file is read, and the clean data is written back on an admin snapshot read or the next recorded event.
-- KV storage: legacy visitor-hash fields are deleted on that visitor's next event or when its hash is read into an admin snapshot; legacy `day:<date>:wallets` sets are deleted for their whole old 40-day lifetime by maintenance and on every admin snapshot read; legacy daily keys older than 8 days are deleted and the rest are capped to the 8-day window; legacy events are filtered on read and removed by maintenance. Old visitor hashes and event lists expire within 48 hours.
+- KV storage: legacy visitor-hash fields are deleted on that visitor's next event or when its hash is read into an admin snapshot; legacy `day:<date>:wallets` sets are deleted for their whole old 40-day lifetime by maintenance and on every admin snapshot read; legacy daily keys older than 31 days are deleted and the rest are capped to the 31-day window; legacy events are filtered on read and removed by maintenance. Old visitor hashes and event lists expire within 48 hours.
 - Browsers with a legacy permanent visitor id get a new daily id on their next visit.
 
 ## Vercel Web Analytics

@@ -663,7 +663,7 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>No wallet addresses.</strong> Analytics only records that a wallet is connected, never which one. Session actions keep the public session id so the team can open it.</li>
                 <li><strong>A visitor id that changes every day.</strong> The random id in your browser is replaced each UTC day, so visits on different days cannot be linked.</li>
                 <li><strong>No fingerprinting data.</strong> No user agent, page title, referrer, query string or cookie is collected. Your IP address is only held in memory for a one-minute rate limit and is never written to analytics storage.</li>
-                <li><strong>Short retention.</strong> Presence and recent actions expire after 24 hours; daily counts are kept for 8 days.</li>
+                <li><strong>Short retention.</strong> Presence and recent actions expire after 24 hours; daily counts are kept for 31 days.</li>
                 <li><strong>Vercel Web Analytics</strong> follows the same rules: it is cookieless, skips opted-out browsers and admin pages, and receives URLs without query strings.</li>
                 <li><strong>What analytics cannot hide.</strong> Your wallet talks to public testnet RPC providers directly, and everything you do on-chain is public. Browser wallet traffic is outside the Nym Private Agent Mode boundary.</li>
               </ul>
