@@ -5,5 +5,6 @@ export * from './relay.js';
 export * from './notes.js';
 export * from './pool.js';
 export * from './proofEnvelope.js';
+export * from './zkboo.js';
 export * from './bhttp.js';
 export * from './ohttp.js';

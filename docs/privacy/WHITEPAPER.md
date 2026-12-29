@@ -162,7 +162,7 @@ Per-chain contracts
 ## 5. Roadmap
 
 1. **Phase 0/1 — Foundations and Shield transport (built).** Notes, keys, stealth addresses, dev spend circuit, OHTTP relay/gateway/relayer, Shield escrow on Tempo, Robinhood, Giwa and Elysium.
-2. **Phase 2 — Proof spike and pool core (in progress).** Versioned proof envelopes and the first pool-core slice now exist on the transparent Keccak path; next are the hash-based proof spike, ASP/fee hardening, full tests and measurements.
+2. **Phase 2 — Proof spike and pool core (in progress).** Versioned proof envelopes, the first pool-core slice on the transparent Keccak path and a ZKBoo/hash-commitment demo verifier now exist; next are the full Spend relation, a sumcheck/Reed-Solomon comparison, ASP/fee hardening and measurements. The demo spike's scope and limits are recorded in `TRANSPARENT_PROOF_SPIKE.md`.
 3. **Phase 3 — Private escrow and Calyx Passes.** In-pool open/settle/refund, Gift and Work Payment Passes, browser integration, relayed proof submission and note migration path.
 4. **Phase 4 — Work Proofs.** Settled Work, Verified Delivery, Work Record, Escrow Reserve and Milestone Receipt proofs, plus batch settlement proofs and scoped disclosure.
 5. **Phase 5 — Hardening and transparent migration.** Fuzzing and audits, two-operator network deployment, transparent hash-based verifier rollout, versioned note migration and public testnet verification reports.

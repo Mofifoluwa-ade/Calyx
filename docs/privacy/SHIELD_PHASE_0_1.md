@@ -42,6 +42,7 @@ BNB Smart Chain Testnet keeps Nym Private Agent Mode ([README.md](README.md)). S
 
 - `packages/shield-sdk/src/proofEnvelope.ts` and `contracts/src/privacy/ProofEnvelopeLib.sol`: versioned proof envelopes binding proof-system/circuit versions, chain id, pool, reader, expiry, purpose and public inputs to a context hash. A fixed cross-language vector is asserted by both the SDK and forge tests.
 - `packages/shield-sdk/src/pool.ts`: transparent-path note commitment, nullifier, depth-24 Keccak Merkle tree mirror matching the pool contract, and `encodeSpendPublicInputs` for the 9-input spend ABI (two in-pool output commitments plus optional public withdrawal and relayer fee), with shared fixed vectors.
+- `packages/shield-sdk/src/zkboo.ts` + `contracts/src/privacy/TransparentHashVerifier.sol`: transparent hash-based proof spike (ZKBoo over a demo arithmetic circuit, Keccak commitments, Fiat-Shamir, 137 reps) implementing `IShieldVerifier`; not registered as a Spend verifier. Measurements and gaps in `TRANSPARENT_PROOF_SPIKE.md`.
 - `contracts/src/privacy/CalyxShieldedPool.sol`: testnet pool core with Keccak-256 note commitments (`noteVersion` 2, commitment computed off-chain so its preimage stays out of calldata), depth-24 incremental Merkle tree, 64-root history window, nullifier set, ASP label events and approved-ASP-root set, ragequit for unapproved deposits, versioned verifier registration and envelope-checked spends. A spend inserts up to two in-pool output commitments and can optionally make a public token withdrawal to a recipient plus a relayer fee; public exits deliberately reveal recipient and amount. No admin withdrawal. Test-only mock verifier and 15 forge tests cover deposits, tamper/expiry/chain/pool rejection, wrong note version, double-spend, in-pool outputs, public exits with relayer fees, malformed exit inputs, ASP events, ragequit and root-window expiry.
 - OHTTP body defaults increased to 512 KB (`CALYX_MAX_BODY_BYTES`) for the larger transparent proofs planned for the final path.
 
@@ -130,9 +131,9 @@ To rerun from Node behind an HTTPS proxy, set `NODE_USE_ENV_PROXY=1`.
 
 | Suite | Result |
 | --- | --- |
-| `forge test` (contracts) | 77 passed, including 13 new pool-core and proof-envelope tests |
+| `forge test` (contracts) | 86 passed, including 15 pool-core/proof-envelope tests and 6 transparent ZKBoo spike verifier tests |
 | `@calyx/shield-circuits` | 6 passed (witness, proof, tampering, range check) |
-| `@calyx/shield-sdk` | 22 passed (keys, stealth, notes, BHTTP known-answer, OHTTP round trip and tampering, proof-envelope context binding, transparent pool helpers) |
+| `@calyx/shield-sdk` | 27 passed (keys, stealth, notes, BHTTP known-answer, OHTTP round trip and tampering, proof-envelope context binding, transparent pool helpers, ZKBoo spike prover/verifier) |
 | `@calyx/shield-relay` | 8 passed, including an anvil end-to-end: claim → settle → withdraw through relay → gateway → relayer and four-chain config |
 | `@calyx/agent-worker` | 18 passed. The shield CLI runs as a child process against anvil; the session address and the wallet each end with 0 ETH and 0 transactions sent |
 
@@ -145,7 +146,7 @@ The anvil tests need Foundry on `PATH` or in `~/.foundry/bin`; without it they a
 3. Pick the two operators, run `keygen` on the gateway side, and publish the key config list somewhere the agent can pin it (the docs page and `llms.txt`). **Pending.**
 4. Fund the relayer key with a little test ETH on Robinhood, Giwa and Elysium (or testnet stablecoin gas on Tempo). **Pending.**
 5. Wire `/app` to the `*BySig` actions and (optionally) the stealth/OHTTP flow. **Pending.**
-6. Run a real trusted-setup ceremony before any value-bearing circuit use, after the privacy end-to-end test. **Pending.**
+6. Default end state is transparent hash-based proofs (no trusted setup); the ZKBoo spike is not a Spend proof, so the full Spend relation/verifier is the next build. If Groth16 remains an end state, run an own ceremony only after privacy end-to-end testing. **Pending.**
 
 ## Known limits
 
