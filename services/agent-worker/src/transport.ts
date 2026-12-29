@@ -67,8 +67,8 @@ export function createDirectTransport(): HttpTransport {
 }
 
 /**
- * Calyx Shield transport (Giwa, Robinhood). Every request is an Oblivious
- * HTTP request to our gateway, sent through a relay run by someone else:
+ * Calyx Shield transport (Tempo, Robinhood, Giwa and Elysium). Every request
+ * is an Oblivious HTTP request to our gateway, sent through a relay run by someone else:
  * the relay sees this machine's IP but only ciphertext, the gateway sees the
  * request but only the relay's IP. Only URLs under `gatewayOrigin` can be
  * fetched; anything else throws, so there is no clearnet fallback.

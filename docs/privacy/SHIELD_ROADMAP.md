@@ -8,7 +8,7 @@ Scope: **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (
 
 - Poseidon note commitments, nullifiers, sparse Merkle mirror and note encryption in the SDK.
 - Signature-derived keys, per-session worker keys and stealth addresses.
-- Development Spend circuit, dev Groth16 setup, Solidity verifier and chain smoke checks on Robinhood and Giwa; Tempo and Elysium contract stack verified.
+- Development Spend circuit, dev Groth16 setup, Solidity verifier. All four chains (Tempo, Robinhood, Giwa and Elysium) run the deployed Shield contract stack; chain smoke checks are recorded for Robinhood and Giwa, while Tempo and Elysium were deployed and verified on-chain on 2026-12-29 (full live lifecycle smoke there still pending).
 - Security model and invariant list for the later audits.
 
 ## Phase 1 — Stealth payouts and network layer (done, deployed)

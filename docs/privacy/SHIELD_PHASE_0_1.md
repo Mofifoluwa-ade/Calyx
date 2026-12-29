@@ -2,7 +2,7 @@
 
 Status of the in-house privacy work for **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (91342) and Elysium Testnet (99801)**. The plan is in [SHIELD_PLAN.md](SHIELD_PLAN.md); roadmap and design are in [SHIELD_ROADMAP.md](SHIELD_ROADMAP.md), [SHIELD_POOL_DESIGN.md](SHIELD_POOL_DESIGN.md) and [WHITEPAPER.md](WHITEPAPER.md). This file covers what was built, how to run it, what was measured, and what is still public. The trust/failure matrix and open blockers are in [THREAT_MODEL.md](THREAT_MODEL.md); the deployed pool slice has **no Spend verifier**, no deposit-to-commitment value binding, no ASP membership tree/timelock and no Pass-to-escrow linkage, so privacy funding is not end to end.
 
-**Deployed on testnet (2026-12-28/29):** the Shield-enabled `CalyxEscrow` and new `VerifierRegistry` are live on:
+**Deployed on all four Shield testnets (2026-12-28/29):** the Shield-enabled `CalyxEscrow`, new `VerifierRegistry`, `CalyxShieldedPool` and `CalyxPasses` are live on:
 
 | Chain | `CalyxEscrow` | `VerifierRegistry` | Stealth contracts |
 | --- | --- | --- | --- |
@@ -17,10 +17,12 @@ BNB Smart Chain Testnet keeps Nym Private Agent Mode ([README.md](README.md)). S
 
 ## What a worker gets after Phase 1
 
-| Question an observer asks | Before | After Phase 1 |
+The same Shield build is deployed on Tempo, Robinhood, Giwa and Elysium. The OHTTP transport and relayer code is built; hosted relay/gateway operators are still pending, so unconfigured builds use direct RPC and wallet paths.
+
+| Question an observer asks | Before | After Phase 1 (when OHTTP/relayer is configured) |
 | --- | --- | --- |
 | Which IP is working on Calyx sessions? | RPC provider and Calyx API see it | The relay sees the IP but only ciphertext; the gateway and RPC see the relay's IP |
-| Which sessions did this worker take? | One worker address across all sessions | A fresh address per session, derived locally; nothing onchain links them |
+| Which sessions did this worker take? | One worker address across all sessions | A fresh address per session, derived locally; the escrow does not record the worker's main wallet. Reusing a withdrawal address, timing or unique amounts can still link sessions |
 | Where did the worker's gas come from? | The worker's funded wallet | Nowhere: the session address never holds gas; a relayer pays |
 | Which wallet belongs to this worker? | The claiming address | The wallet key only signs one message locally and never touches the chain |
 
@@ -112,7 +114,7 @@ node services/agent-worker/dist/cli.js shield-withdraw --session 0x... --token 0
 
 ## Measurements
 
-Read-only checks with `packages/shield-circuits/scripts/chain-smoke.mjs`: `eth_call` / `eth_estimateGas` / `eth_getCode` only. The verifier runs through an `eth_call` state override, so nothing was deployed.
+Read-only checks with `packages/shield-circuits/scripts/chain-smoke.mjs`: `eth_call` / `eth_estimateGas` / `eth_getCode` only. The verifier runs through an `eth_call` state override, so nothing was deployed. **All four chains run the same deployed Shield-enabled escrow and verifier stack**; the table records the direct smoke measurements available for Robinhood and Giwa. Tempo and Elysium were deployed and verified on-chain on 2026-12-29, and their full worker/OHTTP lifecycle smoke is still pending.
 
 | Check (measured on Robinhood and Giwa; Tempo and Elysium escrow/verifier stacks were deployed and verified on-chain) | Robinhood Chain Testnet (46630) | Giwa Sepolia (91342) |
 | --- | --- | --- |
