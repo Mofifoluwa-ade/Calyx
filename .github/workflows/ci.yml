@@ -35,6 +35,8 @@ jobs:
         run: npm run build --workspace=@calyx/sdk
       - name: Test SDK
         run: npm test --workspace=@calyx/sdk
+      - name: Test web activity store
+        run: npm test --workspace=@calyx/web
       - name: Build web app
         run: npm run build --workspace=@calyx/web
 

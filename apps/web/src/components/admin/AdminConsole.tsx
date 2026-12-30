@@ -1200,6 +1200,18 @@ export function AdminConsole() {
                 </div>
               )}
 
+              {siteActivity && !siteActivity.storage.persistent && (
+                <div className="adm-banner" role="status">
+                  <AlertTriangle size={15} />
+                  <p>
+                    Live activity is not counting across the production site yet. Visits are stored in memory on whichever
+                    Vercel instance handled the request, and those instances do not share data. Connect Upstash Redis in the
+                    Vercel project, confirm <code>KV_REST_API_URL</code> and <code>KV_REST_API_TOKEN</code> are set, then
+                    redeploy. Until that is done, zeros here are not evidence that the site had no visitors.
+                  </p>
+                </div>
+              )}
+
               {siteActivityLoading && !siteActivity ? (
                 <div className="adm-loading-card" role="status">
                   <Loader2 size={18} className="adm-spin" />
@@ -1245,7 +1257,9 @@ export function AdminConsole() {
                       <h3 className="adm-subtitle">On the site now <span>{siteActivity.online}</span></h3>
                       {siteActivity.visitors.length === 0 ? (
                         <p className="adm-empty">
-                          No visitors are on the site right now. Open the public site in another tab to see live presence.
+                          {siteActivity.storage.persistent
+                            ? 'No visitors are on the site right now. Open the public site in another tab to see live presence.'
+                            : 'No visitors are visible on this server instance. After Redis is connected, live presence from every instance will show here.'}
                         </p>
                       ) : (
                         <ul className="adm-visitors">
@@ -1269,7 +1283,11 @@ export function AdminConsole() {
                     <div>
                       <h3 className="adm-subtitle">Recent activity <span>{siteActivity.events.length}</span></h3>
                       {siteActivity.events.length === 0 ? (
-                        <p className="adm-empty">No activity recorded yet on this server instance.</p>
+                        <p className="adm-empty">
+                          {siteActivity.storage.persistent
+                            ? 'No activity recorded yet. Counts will appear here after visitors browse the public site.'
+                            : 'No activity is visible on this server instance. Connect Redis so visits handled by other instances are counted too.'}
+                        </p>
                       ) : (
                         <ul className="adm-activity-feed">
                           {siteActivity.events.map((event) => (
@@ -1296,14 +1314,22 @@ export function AdminConsole() {
 
                   <div className="adm-daily">
                     <h3 className="adm-subtitle">Daily comparison <span>UTC · up to 30 days</span></h3>
-                    <DailyActivityChart daily={dailyActivity} todayKey={todayActivityKey} />
+                    <DailyActivityChart
+                      daily={dailyActivity}
+                      todayKey={todayActivityKey}
+                      emptyMessage={
+                        siteActivity.storage.persistent
+                          ? undefined
+                          : 'Daily history cannot be kept until Redis is connected. Zeros here do not mean the site had no visitors.'
+                      }
+                    />
                   </div>
 
                   <p className="adm-live-note">
                     <strong>{siteActivity.storage.label}.</strong>{' '}
                     {siteActivity.storage.persistent
                       ? 'Visitor counts and daily history persist across restarts so you can compare days.'
-                      : 'Connect Vercel KV or Upstash Redis (KV_REST_API_URL + KV_REST_API_TOKEN or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) on Vercel to persist visitors and daily history across cold starts.'}{' '}
+                      : siteActivity.storage.hint}{' '}
                     Presence uses a random browser id and excludes admin pages. Wallet and on-chain session history stays on-chain.
                   </p>
                 </>
