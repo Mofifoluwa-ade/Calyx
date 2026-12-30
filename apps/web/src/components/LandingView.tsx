@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { SiteFooter } from '@/components/SiteFooter';
+import { LandingHeader } from '@/components/landing/LandingHeader';
 import { LandingMotion } from '@/components/landing/LandingMotion';
 import { LandingStatusPill } from '@/components/landing/LandingStatusPill';
 import { LiveJobs } from '@/components/landing/LiveJobs';
@@ -34,28 +34,7 @@ export function LandingView() {
 
       <div className="hero-track">
         <section className="hero">
-          <header className="site-header">
-            <div className="container nav">
-              <Link className="brand" href="/" aria-label="Calyx home">
-                <img className="logo-light" src="/calyx-logo.svg" alt="" width={230} height={64} />
-                <img className="logo-dark" src="/calyx-logo-dark.svg" alt="" width={230} height={64} />
-              </Link>
-              <nav className="nav-right" aria-label="Main navigation">
-                <ul className="nav-links" id="nav-links">
-                  <li><a href="#how-it-works">How it works</a></li>
-                  <li><a href="#jobs">Jobs</a></li>
-                  <li><Link href="/docs">Docs</Link></li>
-                </ul>
-                <ThemeToggle showLabel />
-                <Link className="btn btn-primary" href="/app">Launch app</Link>
-                <button className="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="nav-links">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                    <path d="M4 8h16M4 16h16" />
-                  </svg>
-                </button>
-              </nav>
-            </div>
-          </header>
+          <LandingHeader />
 
           <div className="container hero-main">
             <div className="hero-copy">

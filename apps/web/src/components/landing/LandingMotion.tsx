@@ -485,25 +485,8 @@ export function LandingMotion() {
       else renderScroll();
     };
 
-    const menu = $('.menu-toggle');
-    const links = $('#nav-links');
-    const onMenu = () => {
-      if (!menu || !links) return;
-      const open = links.classList.toggle('open');
-      menu.setAttribute('aria-expanded', String(open));
-      menu.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
-    };
-    const onNavClick = (event: Event) => {
-      if ((event.target as HTMLElement).closest('a') && links && menu) {
-        links.classList.remove('open');
-        menu.setAttribute('aria-expanded', 'false');
-      }
-    };
-
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize);
-    menu?.addEventListener('click', onMenu);
-    links?.addEventListener('click', onNavClick);
 
     const onFeed = () => {
       drawAllPapers(root);
@@ -535,8 +518,6 @@ export function LandingMotion() {
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
-      menu?.removeEventListener('click', onMenu);
-      links?.removeEventListener('click', onNavClick);
       window.removeEventListener('calyx:landing-feed', onFeed);
       reduce.removeEventListener('change', onReduce);
     };
