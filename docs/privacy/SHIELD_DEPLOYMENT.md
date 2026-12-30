@@ -43,7 +43,7 @@ Status and limits:
   **no redemption function** at all. An accepted Pass is therefore locked
   permanently in the current contract; unlocking it would need a new
   `CalyxPasses` version/redemption flow plus a transparent Spend verifier.
-  The `/app` Pass UI disables acceptance. Acceptance could still be called
+  The `/app` Pass UI disables new funding and acceptance. Acceptance could still be called
   directly on-chain; do not accept a Pass.
 - **Open contract gaps** (see [THREAT_MODEL.md](THREAT_MODEL.md)): the deployed
   pool's `deposit(amount, commitment, label)` does not bind `amount` to the
@@ -59,10 +59,10 @@ Status and limits:
   when relay configuration is present. Pass history is public on-chain.
 - Pass kind, amount, creator, recipient hash, accepter and ragequit are public.
   The note preimage and recipient salt stay off-chain (the salt is carried in a
-  URL fragment and is never sent to Calyx servers). Pass note preimages are
-  stored unencrypted in browser `localStorage`; there is no backup/recovery in
-  `/app` yet. The SDK vault module (`packages/shield-sdk/src/vault.ts`) adds a
-  versioned passphrase-encrypted backup but is not wired into `/app`.
+  URL fragment and is never sent to Calyx servers). The wallet build encrypts
+  stored Pass records and migrates matching plaintext records on Shield unlock.
+  Export an encrypted backup on each network; restore needs the same wallet
+  keys and the backup passphrase.
 
 ### Local-only successors (not deployed)
 
@@ -81,7 +81,7 @@ Both processes are in `services/shield-relay`; build once:
 
 ```sh
 export PATH="$HOME/.nvm/versions/node/v20.20.2/bin:$PATH"   # or Node >= 22.17
-npm run build --workspace @calyx/shield-sdk
+npm run build --workspace @usecalyx/shield-sdk
 npm run build --workspace @calyx/shield-relay
 ```
 
@@ -334,7 +334,7 @@ wallet.
   deposit-to-commitment binding, no context binding inside the verified
   statement, no ASP membership tree/timelock, no Pass escrow linkage and no
   live in-pool private escrow. Local-only undeployed `CalyxShieldedPoolV3`,
-  `CalyxPassesV3`, `CalyxPrivateEscrow` and the note vault SDK module are
+  `CalyxPassesV3` and `CalyxPrivateEscrow` are
   mock-tested only; they do not change this. The browser OHTTP path is built
   but unconfigured builds use direct RPC and page loads/API routes/wallet
   submission stay outside OHTTP. See [WHITEPAPER.md](WHITEPAPER.md),

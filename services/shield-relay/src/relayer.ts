@@ -15,7 +15,7 @@ import {
   type WalletClient,
 } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
-import { parseRelayAction, type RelayAction } from '@calyx/shield-sdk';
+import { parseRelayAction, type RelayAction } from '@usecalyx/shield-sdk';
 
 /**
  * The transaction relayer. Workers sign EIP-712 authorizations with a fresh

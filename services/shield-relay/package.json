@@ -16,7 +16,7 @@
     "relay": "node dist/cli.js relay"
   },
   "dependencies": {
-    "@calyx/shield-sdk": "0.1.0",
+    "@usecalyx/shield-sdk": "0.1.0-alpha.1",
     "viem": "^2.9.0"
   },
   "devDependencies": {

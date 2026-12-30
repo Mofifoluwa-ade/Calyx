@@ -44,11 +44,11 @@ disabled.
 | `CalyxPassesV3` | **Built locally, undeployed**; tested only with `MockContextVerifier` | 8 forge tests | No real Spend verifier; no deployment; does not link work kinds to `CalyxEscrow` |
 | `CalyxPrivateEscrow` | **Built locally, undeployed**; tested only with `MockContextVerifier` | 12 forge tests | No real Spend verifier; no deployment; session metadata, budget band and amounts remain public on-chain; no encrypted session-detail delivery or browser UI |
 | SDK `poolV3` helpers | **Built locally** | SDK tests, cross-checked fixed vectors against Solidity | No prover or verifier |
-| Encrypted note vault (`packages/shield-sdk/src/vault.ts`) | **Built locally, not wired into `/app`** | SDK tests | Protects a backup at rest only; no recovery service, passkey lock, or browser download/import flow yet |
+| Pass note vault (`apps/web/src/lib/passVault.ts`) | **Integrated in the local wallet build** | Storage, migration and backup tests | Requires matching Shield keys; legacy records stay in plaintext until migrated. No recovery service or passkey lock |
 | Versioned proof envelope | **Implemented + tested** | Fixed cross-language vectors | Deployed v2 verifier call does not receive `contextHash`; v3 passes `contextHash` via `IShieldContextVerifier`, but only a mock verifier exists |
 | Transparent ZKBoo spike | **Demo spike only** | Forge + SDK tests; 137 reps, 113,984-byte proof, ~3.2M Foundry verify gas | Not a Spend proof, not registered |
 | Dev Groth16 `Spend(24)` | **Dev baseline only** | Circuit/verifier tests | Single-party setup; not registered; not used for value |
-| Full transparent Spend relation + verifier | **Missing** | None | Blocks live spends, Pass redemption and private escrow settlement |
+| Transparent Spend | **V4 research only** | 16 Noir constraint checks, native WHIR proofs and seven real proofs verified in Solidity on Anvil | About 17.25–17.40M verification gas over 3 transactions (profile 4). No public pool has a registered verifier. |
 | Hosted two-operator OHTTP relay/gateway | **Missing** | Code + Anvil E2E exist | No public endpoint or separate operators; configured `/app` fails closed |
 | Note migration operation | **Missing** | Version tags exist | No v1/v2/v3 migration flow |
 | ASP membership tree / screening / timelock rollout | **Partly local only** | v3 timelock, deposit-only pause and ASP root TTL are local tests | Not deployed; no production ASP tree or screening policy |
@@ -100,7 +100,7 @@ Implemented in `contracts/src/privacy/CalyxShieldedPoolV3.sol` with
 
 All 15 tests pass locally (`forge test --match-contract ShieldedPoolV3Test`),
 but every proof check uses `MockContextVerifier`. The contract is **not
-deployed and no real Spend verifier exists**.
+deployed and has no compatible Spend verifier**.
 
 ### 3.3 `CalyxPassesV3` (local only, mock verifier only)
 
@@ -159,17 +159,87 @@ value conservation, range checks, lock binding and ASP membership.
   `noteVersion` and optional `lock`/`lockId`; decryption rejects wrong
   passphrase, tampering, unsupported format/version and invalid records.
   Exported as `./vault`.
-- The vault is **not wired into `/app`**. Browser Pass preimages remain
-  unencrypted in `localStorage` today. A vault protects a backup at rest only;
-  it does not protect an unlocked browser, and there is no recovery service for
-  a lost passphrase.
+- `/app/wallet` uses AES-GCM with a per-wallet, chain, deployment and token
+  HKDF key derived from the unlocked Shield spending key. New v2 funding
+  and acceptance are disabled. Matching legacy plaintext records are removed
+  only after encrypted storage and readback. Visit each network and unlock
+  with the original wallet. Unmigrated records remain exposed.
+- Browser export uses the SDK vault. Import requires the passphrase and the
+  same wallet keys and deployment. This protects data at rest; unlocked
+  browsers and handoff fragments remain sensitive. There is no recovery
+  service. Storage migration does not move funds or upgrade a v2 note.
+- The wallet shows matching open deposits among the latest 20 Passes separately
+  from spendable funds. V2 acceptance stays disabled even if a verifier is
+  subsequently registered. V2 has no redemption entry point.
+
+### 3.6 V4 research (local, incompatible with v2 and v3)
+
+`SparkTree` and `SparkPoseidon` match SDK depth-24 vectors. Moving the two
+parameter contracts to separate deployments reduced the tree harness init
+code from 47,289 to 3,115 bytes. Each parameter deployment takes 44,143 bytes
+of init code. The tree checks their combined digest. The optimized
+runtime-memory Poseidon lowered the first deposit leaf plus path to
+3,459,124 gas, steady single-path insertion to 2,735,941 gas and a
+first-time paired two-output path to 3,286,130 gas. These exclude token
+transfers, proof checks and full pool accounting. The
+tree is abstract and cannot hold tokens. The SDK scanner consumes a complete
+confirmed snapshot, checks roots and decrypts matching outputs locally.
+Live event indexing, ASP policy and chain reorg handling remain integration work.
+
+`packages/shield-circuits/v4` contains a separate Noir circuit for ownership,
+depth-24 pool and ASP paths, mature exits, two output slots, fees, withdrawal,
+nullifier, value conservation and wrapper funding. The 12 envelope inputs
+are supplemented by the circuit's scope, two context limbs, binding hash
+and four lock terms. The lock amount and kind are public. A native ProveKit
+experiment uses its own `calyx-whir` descriptor. It cannot verify deployed
+v2 or local v3 notes. The Forge integration requires a local native verifier
+and explicit FFI opt-in. It cannot run on a public EVM. The native run passed
+payment, recipient withdrawal, Gift redemption, Work Payment release, expired
+refund and a separate delayed exit. The Forge test checked the first five
+flows against a test token and a test-controlled approval root. It left 22
+units in the pool after a 59-unit withdrawal, 1-unit fee and 18-unit refund
+from a 100-unit deposit. The delayed exit was checked separately in memory.
+
+The separate `calyx-whir-evm@3` profile ran seven proofs through Solidity
+on a disposable Anvil chain, without FFI. The sparse R1CS and two-template
+matrix layout cut verification from profile 2's roughly 920M gas across 96
+transactions to about 26.1–26.2M gas across 3 transactions; profile 3 used
+31,478 constraints (59 Poseidon(8) sections account for 27,612, or 87.7%)
+and 301,858 sparse entries. Profile 4 keeps the same sparse R1CS, openings
+build and constructor pins but packs paired template tags into ten combined
+factors and uses dense row/column descriptors for residual entries. The
+19,726 effective entries (15,118 residual, 4,608 template) form 1,744
+records in 135,941 bytes (94,642 + 41,299) under head
+`0x8acdf786bf60950bba73b33570379e75b8ca65054fde6159a33e41b64f718dbb`.
+The evaluator precomputes dense weights and uses pointer loops; per-entry
+bounds checks are omitted because the immutable hash chain fixes every
+chunk, while `packMatrix` validates templates, descriptors, dense indices
+and residual chunk placement at build time. The profile 4 seven-proof run
+passed payment, recovery, withdrawal, Gift, Work Payment release and expired
+Gift refund. Proofs were 121,659–123,941 bytes. Openings cost 8.46–8.61M
+gas and matrix evaluation 8.79M gas over two transactions, for
+17.25–17.40M verification gas over three transactions plus settlement.
+With optimized `SparkPoseidon`, payment settlement is 3.27M gas and a
+complete payment is about 20.6M gas. This remains too expensive for ordinary
+public rollout, and WHIR soundness-regime choices (capacity-style
+conjectured versus proven Johnson bounds) and aggregation still need a
+decision. The test ledger has controlled eligibility, synthetic tokens and
+fixed wrapper identities. It does not implement a production pool, the v3
+contracts or browser proving. See the [reproduction commands and
+measurements](../../packages/shield-circuits/v4/README.md).
 
 ## 4. Remaining build sequence and gates
 
-### Gate A — Full transparent Spend relation and verifier (blocker)
+### Gate A — Production transparent Spend relation and review (blocker)
 
-Build a transparent, hash-based (post-quantum oriented) proof system for the v3
-12-input Spend relation:
+Local v4 research now implements a transparent, hash-based Spend relation and
+a real Solidity verifier. It cannot be registered yet: verification still
+costs about 17.25–17.40M gas per spend (about 20.6M including payment
+settlement), production custody and screening are unbuilt, and the proof
+system lacks independent review. WHIR soundness regime, target chain, batch
+latency and implementation-location decisions remain open. The v3 relation below
+remains the compatibility checklist; the v4 prototype uses poseidon trees and
+a separate envelope version:
 
 1. depth-24 membership over Keccak outer leaves;
 2. note opening with token, amount, ownerKey, blinding, kind, lock, lockId,
@@ -228,19 +298,23 @@ From the repo root (Node 20+ is used for the SDK in this workspace):
 ```sh
 cd contracts
 /Users/sage/.foundry/bin/forge test
-# Latest local run: 129 passed, 0 failed across 14 suites, including:
+# Default run: 146 passed, 0 failed, 1 skipped; the native WHIR check is opt-in.
 #   ShieldedPoolV3Test 15, CalyxPassesV3Test 8, CalyxPrivateEscrowTest 12,
-#   deployed ShieldedPoolTest 15, CalyxPassesTest 8, TransparentHashVerifierTest 6.
+#   deployed ShieldedPoolTest 15, CalyxPassesTest 8, TransparentHashVerifierTest 6,
+#   SparkTreeTest 7, WhirMatrixTest 8.
 
 cd ..
-export PATH="$HOME/.nvm/versions/node/v20.20.2/bin:$PATH"
-npm run build --workspace @calyx/shield-sdk
-npm test --workspace @calyx/shield-sdk
-# Latest local run: 35 passed, including poolV3 vectors and vault encryption tests.
+# Use Node 24 for the browser storage tests.
+npm run build --workspace @usecalyx/shield-sdk
+npm test --workspace @usecalyx/shield-sdk
+node --test apps/web/test/passVault.test.mjs
+# Local v4 prototype; requires Nargo 1.0.0. Native proof and optional Forge
+# integration instructions are in packages/shield-circuits/v4/README.md.
+npm run test:v4:constraints --workspace @calyx/shield-circuits
 ```
 
-All v3 and escrow tests use `MockContextVerifier`; passing tests do not mean
-there is a real Spend verifier, a deployment, an audit or privacy end to end.
+All v3 and private escrow tests use `MockContextVerifier`. The v4 experiment
+uses a different commitment and tree and cannot enable v3 settlement.
 
 ## 6. Definition of done for privacy end to end
 
@@ -264,6 +338,5 @@ documented honestly:
 - public docs updated to describe only what is actually deployed and measured.
 
 Until then, the honest summary is: **deployed v2 pool/Pass slice with no
-verifier, local-test-only v3/pass/escrow contracts with a mock verifier, a
-local encrypted vault helper not yet wired into `/app`, no full Spend proof and
-no hosted OHTTP.**
+verifier, local v3 contract tests with a mock verifier, browser encryption
+and backup for v2 Pass records, experimental v4 circuits, and no hosted OHTTP.**

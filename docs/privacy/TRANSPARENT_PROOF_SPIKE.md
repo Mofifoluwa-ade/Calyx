@@ -80,10 +80,12 @@ calldata strategy, especially on L1 gas markets.
 - **Concrete blocker for a production Spend proof.** The deployed notes are
   depth-24 Keccak-v2 notes; a naive ZKBoo circuit for that tree and Keccak
   permutation would multiply wire count, proof size and gas far beyond the
-  demo's ~114 KB / ~3.2M gas and the 512 KB OHTTP body cap, and no viable
-  Ligero/STARK/hash-sumcheck alternative has been implemented or measured yet.
-  Therefore no full Spend prover/verifier exists and the deployed pools keep
-  `spend` unregistered; acceptance of Calyx Passes is paused in `/app`.
+  demo's ~114 KB / ~3.2M gas and the 512 KB OHTTP body cap. The separate
+  v4 WHIR experiment uses a different tree and cannot spend these notes; its
+  profile 4 Solidity verifier costs about 17.25–17.40M verification gas per
+  proof on Anvil and remains research-only. No verifier is registered on the
+  deployed pools. New funding and
+  acceptance of Calyx Passes are paused in `/app`.
 - **Not audited.** Do not treat the demo proof or its measurements as a
   security audit of the prover, the field arithmetic or the Solidity verifier.
 

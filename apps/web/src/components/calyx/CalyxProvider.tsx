@@ -15,7 +15,7 @@ import {
   SHIELD_KEY_TYPED_DATA,
   deriveShieldKeys,
   type ShieldKeys,
-} from '@calyx/shield-sdk/keys';
+} from '@usecalyx/shield-sdk/keys';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { getContracts } from '@/lib/contracts';
 import { ensureWalletChain } from '@/lib/chainSwitch';
@@ -97,15 +97,17 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [walletStamp, setWalletStamp] = useState(0);
   const [notes, setNotes] = useState<Record<string, SessionNote>>({});
-  const [shield, setShield] = useState<{ address: string; keys: ShieldKeys } | null>(null);
+  const [shield, setShield] = useState<{ address: string; chainId: number; walletStamp: number; keys: ShieldKeys } | null>(null);
   const [shieldUnlocking, setShieldUnlocking] = useState(false);
+  const unlockRequest = useRef(0);
   const dashboardRequest = useRef(0);
   const feedRequest = useRef(0);
 
   const chain = getChain(chainId);
   const contracts = getContracts(chainId);
   const shieldKeys =
-    shield && walletAddress && shield.address === walletAddress.toLowerCase() ? shield.keys : null;
+    shield && walletAddress && shield.address === walletAddress.toLowerCase() &&
+    shield.chainId === chainId && shield.walletStamp === walletStamp ? shield.keys : null;
   const shieldSessionSeed = shieldKeys?.sessionSeed;
 
   const reloadNotes = useCallback(() => {
@@ -166,10 +168,10 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   }, [reloadNotes]);
 
   useEffect(() => {
-    if (shield && (!walletAddress || shield.address !== walletAddress.toLowerCase())) {
-      setShield(null);
-    }
-  }, [shield, walletAddress]);
+    ++unlockRequest.current;
+    setShieldUnlocking(false);
+    setShield(null);
+  }, [walletAddress, walletStamp, chainId]);
 
   useEffect(() => {
     let active = true;
@@ -373,29 +375,41 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     }
     setActionError(null);
     setNotice(null);
+    const request = ++unlockRequest.current;
     setShieldUnlocking(true);
     try {
       const walletClient = createWalletClient({ transport: custom(provider) });
-      const signature = await walletClient.signTypedData({
+      const sign = () => walletClient.signTypedData({
         account: walletAddress as Address,
         domain: { ...SHIELD_KEY_TYPED_DATA.domain },
         types: { ...SHIELD_KEY_TYPED_DATA.types },
         primaryType: SHIELD_KEY_TYPED_DATA.primaryType,
         message: { ...SHIELD_KEY_TYPED_DATA.message },
       });
-      const keys = deriveShieldKeys(signature);
-      setShield({ address: walletAddress.toLowerCase(), keys });
+      // A nondeterministic signer would silently create a new encryption
+      // key on every unlock. Never persist even a trial signature.
+      const keys = deriveShieldKeys(await sign());
+      if (request !== unlockRequest.current) return null;
+      const repeated = deriveShieldKeys(await sign());
+      if (request !== unlockRequest.current) return null;
+      if (keys.spendingKey !== repeated.spendingKey) {
+        setActionError('The wallet produced different Shield keys for the same message. Use a deterministic signer.');
+        return null;
+      }
+      setShield({ address: walletAddress.toLowerCase(), chainId, walletStamp, keys });
       setNotice('Calyx Shield keys unlocked for this tab.');
       return keys;
     } catch (error) {
-      setActionError(walletErrorMessage(error));
+      if (request === unlockRequest.current) setActionError(walletErrorMessage(error));
       return null;
     } finally {
-      setShieldUnlocking(false);
+      if (request === unlockRequest.current) setShieldUnlocking(false);
     }
-  }, [walletAddress, shieldKeys]);
+  }, [walletAddress, chainId, walletStamp, shieldKeys]);
 
   const lockShield = useCallback(() => {
+    ++unlockRequest.current;
+    setShieldUnlocking(false);
     setShield(null);
     setNotice('Shield keys locked. They were only held in this tab.');
   }, []);

@@ -1,7 +1,27 @@
 {
-  "name": "@calyx/shield-sdk",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@usecalyx/shield-sdk",
+  "version": "0.1.0-alpha.1",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mofifoluwa-ade/Calyx.git",
+    "directory": "packages/shield-sdk"
+  },
+  "publishConfig": { "access": "public", "tag": "alpha" },
+  "files": [
+    "dist/index.js", "dist/index.d.ts",
+    "dist/bhttp.js", "dist/bhttp.d.ts",
+    "dist/keys.js", "dist/keys.d.ts",
+    "dist/notes.js", "dist/notes.d.ts",
+    "dist/ohttp.js", "dist/ohttp.d.ts",
+    "dist/pool.js", "dist/pool.d.ts",
+    "dist/poolV3.js", "dist/poolV3.d.ts",
+    "dist/vault.js", "dist/vault.d.ts",
+    "dist/proofEnvelope.js", "dist/proofEnvelope.d.ts",
+    "dist/relay.js", "dist/relay.d.ts",
+    "dist/sessionKeys.js", "dist/sessionKeys.d.ts",
+    "dist/stealth.js", "dist/stealth.d.ts"
+  ],
   "description": "Calyx Shield client SDK: signature-derived keys, ERC-5564 stealth addresses, per-session worker keys, relayed escrow authorizations and note helpers",
   "type": "module",
   "main": "dist/index.js",
@@ -54,13 +74,10 @@
     "./stealth": {
       "types": "./dist/stealth.d.ts",
       "import": "./dist/stealth.js"
-    },
-    "./zkboo": {
-      "types": "./dist/zkboo.d.ts",
-      "import": "./dist/zkboo.js"
     }
   },
   "scripts": {
+    "prepack": "npm run build",
     "build": "tsc",
     "test": "npm run build && node --test test/*.test.mjs"
   },

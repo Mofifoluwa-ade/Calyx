@@ -2,7 +2,7 @@
 
 Calyx Shield is Calyx's in-house privacy layer for **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (91342) and Elysium Testnet (99801)**. BNB Smart Chain Testnet (97) keeps Nym Private Agent Mode. Shield does not use Nym. Testnet only; tokens have no value.
 
-This file is the canonical implementation plan and target invariant list — a plan and design target, **not** a description of what is live today. For what is actually deployed and the open gaps (no Spend verifier, no deposit-to-commitment binding on deployed v2, no context binding inside the deployed verified statement, no ASP tree/timelock on deployed v2, immediate owner/ASP powers, Pass kinds not linked to escrow), read [WHITEPAPER.md](WHITEPAPER.md) and [THREAT_MODEL.md](THREAT_MODEL.md). Local-only v3 contracts and the encrypted note vault are not deployed and are tested only with `MockContextVerifier`; see [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md).
+This file is the canonical implementation plan and target invariant list — a plan and design target, **not** a description of what is live today. For what is actually deployed and the open gaps (no Spend verifier, no deposit-to-commitment binding on deployed v2, no context binding inside the deployed verified statement, no ASP tree/timelock on deployed v2, immediate owner/ASP powers, Pass kinds not linked to escrow), read [WHITEPAPER.md](WHITEPAPER.md) and [THREAT_MODEL.md](THREAT_MODEL.md). Local-only v3 contracts are not deployed and are tested only with `MockContextVerifier`; see [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md).
 
 Detailed design lives in:
 
@@ -47,8 +47,8 @@ Onchain per chain
   CalyxPasses          DEPLOYED v2 wrapper: create/accept/ragequit; kinds are metadata; no redemption
   CalyxPassesV3        LOCAL ONLY: locked deposits, redeem/reclaim; mock verifier, undeployed
   CalyxPrivateEscrow   LOCAL ONLY: invite/market sessions over v3 locked deposits; mock verifier, undeployed
-  Note vault           LOCAL SDK ONLY: versioned encrypted backup; not wired into /app
-  Versioned verifiers  ZKBoo demo only; full transparent Spend verifier missing
+  Note vault           Wallet build: encrypted Pass backup and restore
+  Versioned verifiers  ZKBoo demo and local v4 WHIR research only; no live Spend verifier
   ERC-5564 / ERC-6538  stealth announcements / meta-addresses
 ```
 
@@ -59,7 +59,7 @@ Onchain per chain
 - Note = `(token, amount, ownerKey, blinding, kind, version)` with a versioned commitment and nullifier. Dev Groth16 notes use Poseidon-BN254 (`noteVersion` 1); the deployed pool uses Keccak-256 (`noteVersion` 2); local-only v3 adds `lock`/`lockId` and `noteVersion` 3 with an outer leaf `H("CalyxLeaf@3", token, amount, innerCommitment)` binding deposit amount.
 - Tree depth 24 with zero leaf 0; root history window of 64 roots; nullifiers permanently spent. Local v3 adds a separate mature tree for delayed proof-based exits.
 - Notes carry a version/migration tag from day one; migration (v1→v2 or into v3) is not implemented.
-- Encrypted note vault SDK module (`packages/shield-sdk/src/vault.ts`) exists locally with a versioned passphrase-encrypted envelope (scrypt + ChaCha20-Poly1305) and noteVersion/lock metadata; not wired into `/app`, which still stores Pass preimages unencrypted.
+- Encrypted note vault SDK module (`packages/shield-sdk/src/vault.ts`) exists locally with a versioned passphrase-encrypted envelope (scrypt + ChaCha20-Poly1305) and noteVersion/lock metadata; the wallet build integrates Pass backup and restore.
 
 ## 4. Proof system and envelopes
 
@@ -99,7 +99,7 @@ Differentiated proof family: Settled Work, Verified Delivery, Work Record/Reputa
 
 - **Phase 0/1 (built):** notes/keys/stealth/dev circuit/first verifier, Shield escrow on all four EVM testnets, OHTTP relay/gateway/relayer (hosted deployment pending), worker `shield-*` CLI.
 - **Phase 2 (in progress):** versioned proof envelopes + transparent ZKBoo demo spike + deployed testnet pool/Pass slice with roots/nullifiers/ASP maps/ragequit/versioned verifiers. Local-only v3 pool adds leaf binding, 12 inputs, locks, timelocks, ASP root TTL, deposit-only pause and mature exits, tested with a mock verifier only. Missing: full Spend relation/verifier, real context binding inside the verified statement, real v3 deployment, ASP membership tree/testnet policy.
-- **Phase 3 (partly started locally):** local `CalyxPrivateEscrow`, `CalyxPassesV3` and SDK note vault are built and tested with a mock verifier only (undeployed, not wired into `/app`). Still missing: full Pass redemption live, escrow/session linkage for work Pass kinds, real-verifier settlement, browser private-session and vault integration, viewing-key export, anonymity-set UI, relayed proof submission, note migration.
+- **Phase 3 (partly started locally):** local `CalyxPrivateEscrow` and `CalyxPassesV3` are built and tested with a mock verifier only (undeployed, not wired into `/app`). Still missing: full Pass redemption live, escrow/session linkage for work Pass kinds, real-verifier settlement, browser private-session integration, viewing-key export, anonymity-set UI, relayed proof submission, note migration.
 - **Phase 4:** Work Proofs and scoped disclosure.
 - **Phase 5:** audits/fuzzing, two-operator hosting, transparent verifier rollout and migration.
 
@@ -124,8 +124,8 @@ Target invariants (with current deployed status where it differs):
 | Path | Role |
 | --- | --- |
 | `packages/shield-circuits/` | circom circuits, dev Groth16 setup, tree mirror, chain smoke |
-| `packages/shield-sdk/` | keys, stealth, session keys, notes, relay authorizations, proof envelopes, poolV3 helpers, encrypted note vault (not wired), OHTTP/BHTTP |
+| `packages/shield-sdk/` | keys, stealth, session keys, notes, relay authorizations, proof envelopes, poolV3 helpers, encrypted Pass backups, OHTTP/BHTTP |
 | `contracts/src/privacy/` | ERC-5564/6538, dev Groth16 verifier, ZKBoo demo verifier, deployed v2 pool/Pass testnet slice, local-only undeployed v3 pool/Passes/PrivateEscrow (mock verifier only) |
 | `services/shield-relay/` | OHTTP relay, allowlisted gateway, relayer |
 | `services/agent-worker/` | Nym mode on BSC; Shield mode on Tempo/Robinhood/Giwa/Elysium |
-| `apps/web/` | public escrow flow; Shield keys/worker actions, OHTTP reads when configured and Pass create/ragequit UI; private sessions, viewing-key export and anonymity-set UI are not built |
+| `apps/web/` | public escrow flow; Shield keys/worker actions, OHTTP reads when configured and Pass history and eligible creator refunds UI; private sessions, viewing-key export and anonymity-set UI are not built |

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPublicClient, createWalletClient, defineChain, http, keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { escrowDomain, generateGatewayKeyPair } from '@calyx/shield-sdk';
+import { escrowDomain, generateGatewayKeyPair } from '@usecalyx/shield-sdk';
 import { createGatewayHandler, createRelayHandler, Relayer } from '../dist/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));

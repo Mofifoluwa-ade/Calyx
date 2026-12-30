@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPublicClient, http } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { createOhttpFetch, sessionWorkerAccount, signClaim, signSettle, signWithdraw } from '@calyx/shield-sdk';
+import { createOhttpFetch, sessionWorkerAccount, signClaim, signSettle, signWithdraw } from '@usecalyx/shield-sdk';
 import { CHAIN_ID, foundryMissing, startShieldStack } from './anvil-fixture.mjs';
 
 test('worker claims, settles and withdraws through OHTTP and the relayer', { skip: foundryMissing, timeout: 600_000 }, async () => {

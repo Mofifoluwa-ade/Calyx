@@ -157,7 +157,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
           <p className="cx-eyebrow">Calyx Shield</p>
           <h2>Shield keys and worker payouts</h2>
           <p>
-            One wallet signature derives your Shield keys for this tab only. Each session gets a fresh
+            Sign the same message twice to check that your wallet derives repeatable Shield keys. Each session gets a fresh
             worker address that never needs gas; when the relay is configured, signed actions are submitted
             through OHTTP and the relayer. Unconfigured builds use direct wallet paths for public escrow actions.
           </p>
@@ -181,8 +181,8 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
       ) : !shieldKeys ? (
         <>
           <p style={{ margin: '0 0 12px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.6 }}>
-            Your wallet will ask you to sign a fixed message (“Derive my Calyx Shield private keys”). The
-            signature stays in memory and is discarded when you lock, switch accounts or reload.
+            Check both prompts for “Derive my Calyx Shield private keys”. Signatures stay in this tab.
+            Only sign on the trusted Calyx app. Never share either signature.
           </p>
           <button
             type="button"

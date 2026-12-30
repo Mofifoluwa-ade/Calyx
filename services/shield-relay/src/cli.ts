@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
-import { encodeKeyConfigList, gatewayKeyPairFromPrivate, generateGatewayKeyPair } from '@calyx/shield-sdk';
+import { encodeKeyConfigList, gatewayKeyPairFromPrivate, generateGatewayKeyPair } from '@usecalyx/shield-sdk';
 import { chainsFromEnv, hexFromEnv } from './config.js';
 import { createGatewayHandler } from './gateway.js';
 import { createRelayHandler } from './relay.js';

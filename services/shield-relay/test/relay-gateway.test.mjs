@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { createOhttpFetch, decodeKeyConfigList, generateGatewayKeyPair } from '@calyx/shield-sdk';
+import { createOhttpFetch, decodeKeyConfigList, generateGatewayKeyPair } from '@usecalyx/shield-sdk';
 import { chainsFromEnv, checkRpcCall, createGatewayHandler, createRelayHandler, SHIELD_CHAINS, WindowLimiter } from '../dist/index.js';
 
 async function listen(handler) {

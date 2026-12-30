@@ -6,13 +6,13 @@ import {
   type Hex,
   type PublicClient,
 } from 'viem';
-import { deriveShieldKeys, type ShieldKeys } from '@calyx/shield-sdk/keys';
+import { deriveShieldKeys, type ShieldKeys } from '@usecalyx/shield-sdk/keys';
 import {
   createOhttpFetch,
   decodeKeyConfigList,
   type FetchLike,
   type KeyConfig,
-} from '@calyx/shield-sdk/ohttp';
+} from '@usecalyx/shield-sdk/ohttp';
 import {
   serializeRelayAction,
   signClaim,
@@ -20,9 +20,9 @@ import {
   signSettle,
   signWithdraw,
   type RelayAction,
-} from '@calyx/shield-sdk/relay';
-import { sessionWorkerAccount } from '@calyx/shield-sdk/sessionKeys';
-import { encodeMetaAddress, metaAddressFromKeys } from '@calyx/shield-sdk/stealth';
+} from '@usecalyx/shield-sdk/relay';
+import { sessionWorkerAccount } from '@usecalyx/shield-sdk/sessionKeys';
+import { encodeMetaAddress, metaAddressFromKeys } from '@usecalyx/shield-sdk/stealth';
 import { getChain } from './chains';
 import { calyxEscrowAbi } from './contracts';
 

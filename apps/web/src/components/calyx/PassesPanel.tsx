@@ -1,21 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Check, Copy, Gift, KeyRound, Lock, Milestone, RefreshCw, Send } from 'lucide-react';
-import { isAddress, type Address, type Hex } from 'viem';
+import { AlertTriangle, Gift, KeyRound, Lock, Milestone, RefreshCw, Send } from 'lucide-react';
+import type { Address, Hex } from 'viem';
 import { formatToken } from '@/lib/session';
 import {
   PASS_KINDS,
   PASS_STATE,
-  acceptPassOnChain,
-  createPassOnChain,
   ragequitPassOnChain,
   readPassBoard,
-  readStoredPassNotes,
   type PassBoard,
   type PassView,
 } from '@/lib/passes';
+import { openPassVault, type PassVault, type StoredPassNote } from '@/lib/passVault';
+import { PassBackup } from './PassBackup';
 import { useCalyx } from './CalyxProvider';
 import { shortAddress, walletErrorMessage } from './utils';
 
@@ -67,8 +66,7 @@ function passLabel(kind: number) {
 
 /**
  * Calyx Passes panel. Reads the deployed CalyxShieldedPool and CalyxPasses on
- * the selected testnet, creates value-backed Passes from unlocked Shield keys,
- * and exposes acceptance and creator ragequit. The deployed CalyxPasses has no
+ * the selected testnet. Only the creator refund path is enabled. V2 has no
  * redemption function and no transparent Spend verifier is registered, so an
  * accepted Pass would be locked permanently; acceptance is disabled and the
  * UI says why.
@@ -88,14 +86,10 @@ export function PassesPanel() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [kind, setKind] = useState(0);
-  const [amount, setAmount] = useState('');
-  const [recipient, setRecipient] = useState('');
-  const [expiryMinutes, setExpiryMinutes] = useState('');
-  const [salts, setSalts] = useState<Record<string, string>>({});
-  const [handoff, setHandoff] = useState('');
-  const [copied, setCopied] = useState(false);
-
+  const [vault, setVault] = useState<PassVault | null>(null);
+  const [records, setRecords] = useState<StoredPassNote[]>([]);
+  const [vaultError, setVaultError] = useState(false);
+  const [revision, refreshVault] = useState(0);
   const configured = Boolean(contracts?.shieldPool && contracts?.passes);
 
   const load = useCallback(async () => {
@@ -115,109 +109,39 @@ export function PassesPanel() {
 
   useEffect(() => {
     setBoard(null);
-    setHandoff('');
     setLocalError(null);
     void load();
   }, [load]);
 
   useEffect(() => {
-    const read = () => {
-      const params = new URLSearchParams(window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash);
-      const pass = params.get('pass');
-      const salt = params.get('salt');
-      if (pass && salt && /^0x[0-9a-fA-F]{64}$/.test(salt)) {
-        setSalts((previous) => ({ ...previous, [pass]: salt }));
+    let closed = false;
+    setVaultError(false);
+    if (!shieldKeys || !address || !contracts?.token || !contracts.shieldPool || !contracts.passes) {
+      setVault(null);
+      setRecords([]);
+      return;
+    }
+    const scope = { chainId, creator: address as Address, token: contracts.token, pool: contracts.shieldPool, passes: contracts.passes };
+    const key = shieldKeys.spendingKey;
+    async function open() {
+      const unlocked = await openPassVault(scope, key, window.localStorage);
+      if (closed) return;
+      setVault(unlocked);
+      await unlocked.migrate();
+      const notes = await unlocked.list();
+      if (!closed) setRecords(notes);
+    }
+    void open().catch(() => {
+      if (!closed) { setRecords([]); setVaultError(true); }
+    });
+    const changed = (event: StorageEvent) => {
+      if (event.key === null || event.key === 'calyx.passNotes' || event.key.startsWith('calyx.passVault.')) {
+        refreshVault(x => x + 1);
       }
     };
-    read();
-    window.addEventListener('hashchange', read);
-    return () => window.removeEventListener('hashchange', read);
-  }, []);
-
-  const storedCommitments = useMemo(() => {
-    void board;
-    void chainId;
-    return new Set(readStoredPassNotes().filter((note) => note.chainId === chainId).map((note) => note.commitment.toLowerCase()));
-  }, [board, chainId, handoff]);
-
-  const create = async () => {
-    setLocalError(null);
-    if (!address) {
-      setLocalError('Connect a wallet before creating a Pass.');
-      return;
-    }
-    if (recipient.trim() && !isAddress(recipient.trim())) {
-      setLocalError('Recipient must be a valid EVM address, or leave it empty for an Open Pass.');
-      return;
-    }
-    const keys = shieldKeys ?? (await unlockShield());
-    if (!keys) return;
-    const minutes = expiryMinutes.trim() ? Number(expiryMinutes) : null;
-    if (minutes !== null && (!Number.isFinite(minutes) || minutes <= 0)) {
-      setLocalError('Expiry minutes must be a positive number.');
-      return;
-    }
-    setBusy('create');
-    try {
-      const result = await createPassOnChain({
-        chainId,
-        spendingKey: keys.spendingKey,
-        kind,
-        amount: amount.trim(),
-        recipient: recipient.trim() ? (recipient.trim() as Address) : null,
-        expirySeconds: minutes === null ? null : Math.ceil(minutes * 60),
-      });
-      if (result.salt) {
-        setHandoff(`${window.location.origin}/app/wallet?chain=${chainId}#pass=${result.passId}&salt=${result.salt}`);
-      } else {
-        setHandoff('');
-      }
-      setNotice(`Created Pass #${result.passId.toString()}. The note preimage is saved in this browser.`);
-      setAmount('');
-      setRecipient('');
-      setExpiryMinutes('');
-      await Promise.all([load(), refreshAll()]);
-    } catch (error) {
-      setLocalError(walletErrorMessage(error));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const accept = async (item: PassView) => {
-    setLocalError(null);
-    if (!address) {
-      setLocalError('Connect a wallet before accepting a Pass.');
-      return;
-    }
-    if (!board?.spendVerifierReady) {
-      setLocalError('Accepting is paused: no transparent Spend verifier is registered and CalyxPasses has no redemption function yet, so an accepted Pass would be locked in the current contract. An unaccepted Pass can still ragequit after the pool ragequit delay while its label is unapproved.');
-      return;
-    }
-    if (item.expiry !== 0n && BigInt(Math.floor(Date.now() / 1000)) > item.expiry) {
-      setLocalError('This Pass has expired and can no longer be accepted. The creator can ragequit it.');
-      return;
-    }
-    const rawSalt = salts[item.passId.toString()]?.trim();
-    let salt: Hex | null = null;
-    if (item.recipientHash !== ZERO_HASH) {
-      if (!rawSalt || !/^0x[0-9a-fA-F]{64}$/.test(rawSalt)) {
-        setLocalError('This Pass is bound to a recipient. Enter the 32-byte salt from the Pass handoff.');
-        return;
-      }
-      salt = rawSalt as Hex;
-    }
-    setBusy(`accept:${item.passId}`);
-    try {
-      await acceptPassOnChain({ chainId, passId: item.passId, salt });
-      setNotice(`Accepted Pass #${item.passId.toString()}. Redemption waits for the transparent Spend verifier.`);
-      await Promise.all([load(), refreshAll()]);
-    } catch (error) {
-      setLocalError(walletErrorMessage(error));
-    } finally {
-      setBusy(null);
-    }
-  };
+    window.addEventListener('storage', changed);
+    return () => { closed = true; window.removeEventListener('storage', changed); };
+  }, [address, chainId, contracts?.token, contracts?.shieldPool, contracts?.passes, shieldKeys, revision]);
 
   const ragequit = async (item: PassView) => {
     setLocalError(null);
@@ -230,17 +154,6 @@ export function PassesPanel() {
       setLocalError(walletErrorMessage(error));
     } finally {
       setBusy(null);
-    }
-  };
-
-  const copyHandoff = async () => {
-    if (!handoff) return;
-    try {
-      await navigator.clipboard.writeText(handoff);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setLocalError('Clipboard access was blocked. Copy the handoff from the address bar.');
     }
   };
 
@@ -295,6 +208,14 @@ export function PassesPanel() {
 
   const now = BigInt(Math.floor(Date.now() / 1000));
   const recent = board?.items ?? [];
+  const saved = new Map((shieldKeys && vault ? records : []).map(note => [note.commitment, note]));
+  const openAmount = recent.reduce((total, item) => {
+    const note = saved.get(item.commitment);
+    if (!note || item.state !== 0 || item.creator.toLowerCase() !== address?.toLowerCase() ||
+        item.token.toLowerCase() !== contracts?.token?.toLowerCase() || item.amount.toString() !== note.amount ||
+        (note.passId !== null && item.passId.toString() !== note.passId)) return total;
+    return total + item.amount;
+  }, 0n);
 
   return (
     <section className="cx-card cx-panel" style={{ marginTop: 18 }}>
@@ -303,8 +224,7 @@ export function PassesPanel() {
           <p className="cx-eyebrow">Calyx Passes · testnet</p>
           <h2>Gift and work passes on the shielded pool</h2>
           <p>
-            A Pass is a value-backed pool deposit with an explicit Pass kind. Creating one moves the test
-            token into the pool and saves the note preimage in this browser.
+            Review public Gift and Work Payment deposits. Back up your encrypted notes or recover an eligible open deposit.
           </p>
         </div>
         <button
@@ -330,29 +250,51 @@ export function PassesPanel() {
         <div className="cx-kv">
           <span className="cx-kv-label">Deposits / leaves</span>
           <span className="cx-kv-value">
-            {board ? `${board.passCount} Passes · ${board.nextLeafIndex} note leaves` : '—'}
+            {board && !board.error
+              ? `${board.passCount} ${board.passCount === 1 ? 'Pass' : 'Passes'} · ${board.nextLeafIndex} note ${board.nextLeafIndex === 1 ? 'leaf' : 'leaves'}`
+              : '—'}
           </span>
         </div>
         <div className="cx-kv">
           <span className="cx-kv-label">Spend verifier</span>
           <span className="cx-kv-value">
-            {board?.spendVerifierReady
+            {!board || board.error ? '—' : board.spendVerifierReady
               ? `Registered (${board.spendVerifier ? shortAddress(board.spendVerifier) : 'active'})`
               : 'Not registered yet'}
           </span>
         </div>
       </div>
 
-      {!board?.spendVerifierReady && (
-        <div className="cx-alert" role="note" style={{ marginBottom: 12 }}>
-          <p>
-            <AlertTriangle size={13} /> No transparent Spend verifier is registered and CalyxPasses has no
-            redemption function yet. An Accepted Pass would be locked in the current contract, so acceptance is
-            disabled. An unaccepted Open Pass can be ragequit by its creator after the pool ragequit delay while
-            its label is not approved.
-          </p>
+      <div className="cx-stack" style={{ marginBottom: 12 }}>
+        <div className="cx-kv">
+          <span className="cx-kv-label">Spendable shielded balance</span>
+          <span className="cx-kv-value">Unavailable on v2</span>
         </div>
-      )}
+        <div className="cx-kv">
+          <span className="cx-kv-label">Your open deposits · latest 20 Passes</span>
+          <span className="cx-kv-value">{shieldKeys && vault && !vaultError && board && !board.error && !loading
+            ? formatToken(openAmount, board.decimals, board.tokenSymbol) : '—'}</span>
+        </div>
+        <p style={{ fontSize: 12, color: 'var(--cx-muted)' }}>
+          Only open deposits matching your unlocked notes appear here. Deposits are public.
+          Unlock Shield on each network to encrypt older notes for this wallet.
+        </p>
+        {address && !shieldKeys && (
+          <button type="button" className="cx-btn cx-btn-primary cx-btn-sm"
+            onClick={() => void unlockShield()} disabled={shieldUnlocking}>
+            <KeyRound size={13} /> {shieldUnlocking ? 'Waiting for the wallet…' : 'Unlock Shield to manage Pass notes'}
+          </button>
+        )}
+        {vaultError && <p role="alert">Could not open or migrate every note. Keep your browser data. Check the wallet and storage settings, or restore a matching encrypted backup.</p>}
+        {shieldKeys && vault && <PassBackup vault={vault} count={records.length} refresh={() => refreshVault(x => x + 1)} />}
+      </div>
+      <div className="cx-alert" role="note" style={{ marginBottom: 12 }}>
+        <p>
+          <AlertTriangle size={13} /> Funding and acceptance are disabled. The deployed v2 contract
+          cannot redeem accepted Passes. A creator can ragequit an open Pass after the delay while
+          the deposit label remains unapproved. Restoring a backup does not unlock funds.
+        </p>
+      </div>
 
       {localError && (
         <div className="cx-alert" role="alert" style={{ marginBottom: 12 }}>
@@ -365,169 +307,20 @@ export function PassesPanel() {
         </div>
       )}
 
-      <div className="cx-divider" style={{ marginBottom: 14 }} />
-      <p className="cx-eyebrow">Create a Pass</p>
-      <p style={{ margin: '6px 0 10px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
-        Pass kind, amount, creator, recipient hash and ragequit are public on-chain. The note preimage and
-        future spend stay off-chain. Write down the note: if this browser storage is cleared before the
-        pool spend path is available, recovery is only the creator ragequit while the Pass is unaccepted and
-        its label is unapproved.
-      </p>
-
-      {!address ? (
-        <div className="cx-note">
-          <span className="cx-note-mark">i</span>
-          <span>Connect a wallet, then unlock Shield keys to create a Pass note.</span>
-        </div>
-      ) : (
-        <>
-          {!shieldKeys && (
-            <button
-              type="button"
-              className="cx-btn cx-btn-primary cx-btn-sm"
-              style={{ marginBottom: 10 }}
-              onClick={() => void unlockShield()}
-              disabled={shieldUnlocking}
-            >
-              <KeyRound size={13} /> {shieldUnlocking ? 'Waiting for the wallet…' : 'Unlock Shield keys to create notes'}
-            </button>
-          )}
-          <div className="cx-grid-2" style={{ gap: 10 }}>
-            <label style={{ display: 'block', color: 'var(--cx-muted)', fontSize: 10, fontWeight: 700 }}>
-              Pass kind
-              <select
-                value={kind}
-                onChange={(event) => setKind(Number(event.target.value))}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  marginTop: 5,
-                  padding: '8px 10px',
-                  borderRadius: 10,
-                  border: '1px solid var(--cx-line)',
-                  background: 'var(--cx-bg)',
-                  color: 'var(--cx-ink)',
-                  fontSize: 11,
-                }}
-              >
-                {PASS_KINDS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.name} · {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label style={{ display: 'block', color: 'var(--cx-muted)', fontSize: 10, fontWeight: 700 }}>
-              Amount ({board?.tokenSymbol ?? contracts?.tokenSymbol ?? 'tUSD'})
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                placeholder="10"
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  marginTop: 5,
-                  padding: '8px 10px',
-                  borderRadius: 10,
-                  border: '1px solid var(--cx-line)',
-                  background: 'var(--cx-bg)',
-                  color: 'var(--cx-ink)',
-                  fontSize: 11,
-                }}
-              />
-            </label>
-            <label style={{ display: 'block', color: 'var(--cx-muted)', fontSize: 10, fontWeight: 700 }}>
-              Recipient (optional, binds the Pass)
-              <input
-                type="text"
-                value={recipient}
-                onChange={(event) => setRecipient(event.target.value)}
-                placeholder="0x… or empty for an Open Pass"
-                spellCheck={false}
-                className="cx-mono"
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  marginTop: 5,
-                  padding: '8px 10px',
-                  borderRadius: 10,
-                  border: '1px solid var(--cx-line)',
-                  background: 'var(--cx-bg)',
-                  color: 'var(--cx-ink)',
-                  fontSize: 11,
-                }}
-              />
-            </label>
-            <label style={{ display: 'block', color: 'var(--cx-muted)', fontSize: 10, fontWeight: 700 }}>
-              Expiry minutes (optional)
-              <input
-                type="text"
-                inputMode="numeric"
-                value={expiryMinutes}
-                onChange={(event) => setExpiryMinutes(event.target.value)}
-                placeholder="No expiry"
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  marginTop: 5,
-                  padding: '8px 10px',
-                  borderRadius: 10,
-                  border: '1px solid var(--cx-line)',
-                  background: 'var(--cx-bg)',
-                  color: 'var(--cx-ink)',
-                  fontSize: 11,
-                }}
-              />
-            </label>
-          </div>
-          <button
-            type="button"
-            className="cx-btn cx-btn-primary cx-btn-sm"
-            style={{ marginTop: 10 }}
-            onClick={() => void create()}
-            disabled={busy !== null || !amount.trim()}
-          >
-            {busy === 'create' ? 'Creating Pass…' : `Create ${passName(kind)}`}
-          </button>
-          {handoff && (
-            <div style={{ marginTop: 10 }}>
-              <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={() => void copyHandoff()}>
-                {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Handoff copied' : 'Copy recipient-bound Pass handoff'}
-              </button>
-              <p style={{ margin: '6px 0 0', color: 'var(--cx-faint)', fontSize: 10, lineHeight: 1.45 }}>
-                The recipient hash is on-chain; the salt is only in this URL fragment and is not sent to Calyx
-                servers. A link is transport only: the recipient should check the Pass type and action before
-                accepting.
-              </p>
-            </div>
-          )}
-        </>
-      )}
-
       <div className="cx-divider" style={{ margin: '16px 0 14px' }} />
       <p className="cx-eyebrow">Recent Passes on this testnet</p>
       {loading && !board ? (
         <p style={{ margin: '8px 0 0', color: 'var(--cx-muted)', fontSize: 11 }}>Reading Passes…</p>
       ) : recent.length === 0 ? (
         <p style={{ margin: '8px 0 0', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
-          No Passes have been created on this testnet pool yet.
+          {board?.error ? 'Pass history unavailable.' : 'No Passes have been created on this testnet pool yet.'}
         </p>
       ) : (
         <div className="cx-activity" style={{ marginTop: 8 }}>
           {recent.map((item) => {
             const isCreator = Boolean(address && address.toLowerCase() === item.creator.toLowerCase());
-            const expired = item.expiry !== 0n && now > item.expiry;
-            const hasNote = storedCommitments.has(item.commitment.toLowerCase());
-            const saltValue = salts[item.passId.toString()] ?? '';
+            const localNote = isCreator ? saved.get(item.commitment) : undefined;
             const ragequitIn = item.ragequitAt > now ? item.ragequitAt - now : 0n;
-            const acceptDisabled =
-              busy !== null ||
-              item.state !== 0 ||
-              expired ||
-              !board?.spendVerifierReady ||
-              (item.recipientHash !== ZERO_HASH && !/^0x[0-9a-fA-F]{64}$/.test(saltValue.trim()));
             return (
               <div
                 key={item.passId.toString()}
@@ -553,51 +346,16 @@ export function PassesPanel() {
                     {item.recipientHash === ZERO_HASH ? 'Open Pass: any accepter' : 'Recipient-bound Pass'}
                     {' · '}Leaf #{item.leafIndex.toString()}
                     {' · '}Expires {expiryLabel(item.expiry)}
-                    {hasNote ? ' · Note saved locally' : ''}
+                    {localNote ? ' · Encrypted note saved' : ''}
                   </div>
-                  {item.state === 0 && !isCreator && item.recipientHash !== ZERO_HASH && (
-                    <label style={{ display: 'block', marginTop: 6, fontSize: 10, fontWeight: 700 }}>
-                      Recipient salt (from handoff)
-                      <input
-                        type="text"
-                        value={saltValue}
-                        onChange={(event) =>
-                          setSalts((previous) => ({ ...previous, [item.passId.toString()]: event.target.value }))
-                        }
-                        placeholder="0x… 32-byte salt"
-                        spellCheck={false}
-                        className="cx-mono"
-                        style={{
-                          display: 'block',
-                          width: '100%',
-                          marginTop: 4,
-                          padding: '7px 9px',
-                          borderRadius: 9,
-                          border: '1px solid var(--cx-line)',
-                          background: 'var(--cx-card)',
-                          color: 'var(--cx-ink)',
-                          fontSize: 10,
-                        }}
-                      />
-                    </label>
-                  )}
                 </div>
                 {item.state === 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                     <button
                       type="button"
                       className="cx-btn cx-btn-primary cx-btn-sm"
-                      onClick={() => void accept(item)}
-                      disabled={acceptDisabled}
-                      title={
-                        !board?.spendVerifierReady
-                          ? 'Acceptance is disabled: no Spend verifier or Pass redemption function exists yet.'
-                          : expired
-                            ? 'This Pass has expired.'
-                            : item.recipientHash !== ZERO_HASH && !/^0x[0-9a-fA-F]{64}$/.test(saltValue.trim())
-                              ? 'Enter the recipient salt from the handoff first.'
-                              : 'Accept this unaccepted Pass.'
-                      }
+                      disabled
+                      title="Acceptance is paused because this Pass contract has no redemption function."
                     >
                       Accept Pass
                     </button>
@@ -626,12 +384,7 @@ export function PassesPanel() {
         </div>
       )}
 
-      <p style={{ margin: '12px 0 0', color: 'var(--cx-faint)', fontSize: 10, lineHeight: 1.5 }}>
-        Actions use the names Send Pass, Open Pass, Accept Pass and Redeem Gift Pass. Public exits from the pool
-        would reveal the recipient and amount; in-pool transfers are not live yet because no Spend verifier is
-        registered. Pass kinds are labels, not escrow links. A handoff link is transport only: always check the
-        Pass type and action before accepting.
-      </p>
+
     </section>
   );
 }

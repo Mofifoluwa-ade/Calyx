@@ -10,7 +10,7 @@ import {
   signWithdraw,
   type KeyConfig,
   type RelayAction,
-} from '@calyx/shield-sdk';
+} from '@usecalyx/shield-sdk';
 import { TESTNET_CHAINS, ZERO_ADDRESS } from './constants.js';
 import { createFlowAudit, type FlowAudit } from './flows.js';
 import { RoutingBypassGuard, type GuardResult } from './leakGuard.js';

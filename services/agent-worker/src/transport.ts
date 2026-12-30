@@ -1,4 +1,4 @@
-import { createOhttpFetch, type KeyConfig } from '@calyx/shield-sdk';
+import { createOhttpFetch, type KeyConfig } from '@usecalyx/shield-sdk';
 import type { FlowRoute, TransportMode } from './flows.js';
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;

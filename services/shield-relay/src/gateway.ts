@@ -9,7 +9,7 @@ import {
   type BinaryRequest,
   type BinaryResponse,
   type GatewayKeyPair,
-} from '@calyx/shield-sdk';
+} from '@usecalyx/shield-sdk';
 import { HttpError, readBody, send } from './http.js';
 import { RELAY_TOKEN_HEADER, checkRelayToken } from './relay.js';
 import { RelayRejected, type Relayer } from './relayer.js';

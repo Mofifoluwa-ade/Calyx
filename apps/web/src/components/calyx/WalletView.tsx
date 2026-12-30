@@ -333,7 +333,7 @@ export function WalletView() {
 
       <div style={{ marginTop: 18 }}>
         <ShieldPanel />
-        <PassesPanel />
+        <PassesPanel key={`${chainId}:${address}`} />
       </div>
     </main>
   );

@@ -1,22 +1,15 @@
 import {
-  bytesToHex,
   createWalletClient,
   custom,
-  decodeEventLog,
-  encodeAbiParameters,
-  getAddress,
-  isAddress,
   keccak256,
-  parseUnits,
   stringToHex,
   type Address,
   type Hex,
   type PublicClient,
   type WalletClient,
 } from 'viem';
-import { transparentNoteCommitment } from '@calyx/shield-sdk/pool';
 import { getChain } from './chains';
-import { erc20Abi, getContracts } from './contracts';
+import { getContracts } from './contracts';
 import { ensureWalletChain } from './chainSwitch';
 import { createShieldReadClient } from './shield';
 import { getWalletProvider } from './wallets';
@@ -150,88 +143,12 @@ export const calyxPassesAbi = [
   },
   {
     type: 'function',
-    name: 'createPass',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'kind', type: 'uint8' },
-      { name: 'amount', type: 'uint256' },
-      { name: 'commitment', type: 'bytes32' },
-      { name: 'label', type: 'bytes32' },
-      { name: 'recipientHash', type: 'bytes32' },
-      { name: 'expiry', type: 'uint64' },
-      { name: 'metadataHash', type: 'bytes32' },
-    ],
-    outputs: [{ name: 'passId', type: 'uint256' }],
-  },
-  {
-    type: 'function',
-    name: 'acceptPass',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'passId', type: 'uint256' },
-      { name: 'salt', type: 'bytes32' },
-    ],
-    outputs: [],
-  },
-  {
-    type: 'function',
     name: 'ragequitPass',
     stateMutability: 'nonpayable',
     inputs: [{ name: 'passId', type: 'uint256' }],
     outputs: [],
   },
-  {
-    type: 'event',
-    name: 'PassCreated',
-    inputs: [
-      { name: 'passId', type: 'uint256', indexed: true },
-      { name: 'kind', type: 'uint8', indexed: true },
-      { name: 'creator', type: 'address', indexed: true },
-      { name: 'recipientHash', type: 'bytes32', indexed: false },
-      { name: 'token', type: 'address', indexed: false },
-      { name: 'commitment', type: 'bytes32', indexed: false },
-      { name: 'leafIndex', type: 'uint256', indexed: false },
-      { name: 'amount', type: 'uint256', indexed: false },
-      { name: 'expiry', type: 'uint64', indexed: false },
-      { name: 'metadataHash', type: 'bytes32', indexed: false },
-    ],
-  },
-  {
-    type: 'event',
-    name: 'PassAccepted',
-    inputs: [
-      { name: 'passId', type: 'uint256', indexed: true },
-      { name: 'acceptedBy', type: 'address', indexed: true },
-    ],
-  },
-  {
-    type: 'event',
-    name: 'PassCancelled',
-    inputs: [
-      { name: 'passId', type: 'uint256', indexed: true },
-      { name: 'creator', type: 'address', indexed: true },
-      { name: 'refundedAmount', type: 'uint256', indexed: false },
-    ],
-  },
 ] as const;
-
-export type StoredPassNote = {
-  chainId: number;
-  passId: string;
-  creator: string;
-  token: string;
-  amount: string;
-  ownerKey: Hex;
-  blinding: Hex;
-  kind: number;
-  label: Hex;
-  recipientHash: Hex;
-  salt: Hex | null;
-  expiry: string;
-  metadataHash: Hex;
-  commitment: Hex;
-  createdAt: number;
-};
 
 export type PassView = {
   passId: bigint;
@@ -269,82 +186,6 @@ export type PassBoard = {
   items: PassView[];
 };
 
-const NOTE_STORAGE_KEY = 'calyx.passNotes';
-
-/** Owner key for a Pass note, derived from the Shield spending key. */
-export function passNoteOwnerKey(spendingKey: bigint): Hex {
-  return keccak256(
-    encodeAbiParameters(
-      [{ type: 'bytes32' }, { type: 'uint256' }],
-      [keccak256(stringToHex('CalyxPassNoteOwner@2')), spendingKey],
-    ),
-  );
-}
-
-export function randomBytes32(): Hex {
-  const bytes = new Uint8Array(32);
-  globalThis.crypto.getRandomValues(bytes);
-  return bytesToHex(bytes) as Hex;
-}
-
-export function passKindBytes32(kind: number): Hex {
-  return encodeAbiParameters([{ type: 'uint256' }], [BigInt(kind)]) as Hex;
-}
-
-export function passRecipientHash(recipient: Address, salt: Hex): Hex {
-  return keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }], [getAddress(recipient), salt]));
-}
-
-export function readStoredPassNotes(): StoredPassNote[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(NOTE_STORAGE_KEY) ?? '[]') as StoredPassNote[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeStoredPassNotes(notes: StoredPassNote[]) {
-  window.localStorage.setItem(NOTE_STORAGE_KEY, JSON.stringify(notes.slice(0, 120)));
-}
-
-export function saveStoredPassNote(note: StoredPassNote) {
-  if (typeof window === 'undefined') return;
-  const next = [
-    note,
-    ...readStoredPassNotes().filter(
-      (item) => !(item.chainId === note.chainId && item.commitment.toLowerCase() === note.commitment.toLowerCase()),
-    ),
-  ];
-  try {
-    writeStoredPassNotes(next);
-  } catch {
-    // Storage can be blocked in private mode; the Pass still exists on-chain.
-  }
-}
-
-export function removeStoredPassNote(chainId: number, commitment: string) {
-  if (typeof window === 'undefined') return;
-  try {
-    writeStoredPassNotes(
-      readStoredPassNotes().filter(
-        (item) => !(item.chainId === chainId && item.commitment.toLowerCase() === commitment.toLowerCase()),
-      ),
-    );
-  } catch {
-    // Ignore storage failures.
-  }
-}
-
-export function findStoredPassNote(chainId: number, commitment: string): StoredPassNote | null {
-  return (
-    readStoredPassNotes().find(
-      (item) => item.chainId === chainId && item.commitment.toLowerCase() === commitment.toLowerCase(),
-    ) ?? null
-  );
-}
-
 async function walletAndRead(chainId: number) {
   const ethereum = getWalletProvider();
   if (!ethereum) throw new Error('No wallet detected. Connect a wallet first.');
@@ -368,132 +209,6 @@ async function waitFor(passClient: PublicClient, hash: Hex) {
   return receipt;
 }
 
-export async function createPassOnChain(options: {
-  chainId: number;
-  spendingKey: bigint;
-  kind: number;
-  amount: string;
-  recipient?: Address | null;
-  expirySeconds?: number | null;
-  metadataText?: string | null;
-}): Promise<{ passId: bigint; txHash: Hex; commitment: Hex; salt: Hex | null; note: StoredPassNote }> {
-  if (!Number.isInteger(options.kind) || options.kind < 0 || options.kind > 3) throw new Error('Choose a Pass kind.');
-  const decimals = getContracts(options.chainId)?.decimals ?? 6;
-  const amount = parseUnits(options.amount, decimals);
-  if (amount <= 0n) throw new Error('Amount must be greater than zero.');
-  if (options.recipient && !isAddress(options.recipient)) throw new Error('Recipient must be a valid address.');
-  const { chain, contracts, walletClient, account, publicClient } = await walletAndRead(options.chainId);
-  if (!contracts.passes || !contracts.shieldPool || !contracts.token) {
-    throw new Error(`Calyx Passes are not configured on ${chain.name} yet.`);
-  }
-
-  const ownerKey = passNoteOwnerKey(options.spendingKey);
-  const blinding = randomBytes32();
-  const commitment = transparentNoteCommitment({
-    token: contracts.token,
-    amount,
-    ownerKey,
-    blinding,
-    kind: passKindBytes32(options.kind),
-  });
-  const salt = options.recipient ? randomBytes32() : null;
-  const recipientHash = options.recipient && salt ? passRecipientHash(options.recipient, salt) : (`0x${'00'.repeat(32)}` as Hex);
-  const expiry = options.expirySeconds && options.expirySeconds > 0
-    ? BigInt(Math.floor(Date.now() / 1000) + Math.floor(options.expirySeconds))
-    : 0n;
-  const metadataHash = keccak256(stringToHex(options.metadataText?.trim() || `calyx-pass:${options.kind}:${Date.now()}`));
-
-  const allowance = (await publicClient.readContract({
-    address: contracts.token,
-    abi: erc20Abi,
-    functionName: 'allowance',
-    args: [account, contracts.passes],
-  })) as bigint;
-  if (allowance < amount) {
-    const approveHash = await walletClient.writeContract({
-      address: contracts.token,
-      abi: erc20Abi,
-      functionName: 'approve',
-      args: [contracts.passes, amount],
-      account,
-      chain,
-    });
-    await waitFor(publicClient, approveHash);
-  }
-
-  const txHash = await walletClient.writeContract({
-    address: contracts.passes,
-    abi: calyxPassesAbi,
-    functionName: 'createPass',
-    args: [options.kind, amount, commitment, PASS_LABEL, recipientHash, expiry, metadataHash],
-    account,
-    chain,
-  });
-  const receipt = await waitFor(publicClient, txHash);
-
-  let passId: bigint | null = null;
-  let leafIndex: bigint | null = null;
-  for (const log of receipt.logs) {
-    if (log.address.toLowerCase() !== contracts.passes.toLowerCase()) continue;
-    try {
-      const decoded = decodeEventLog({
-        abi: calyxPassesAbi,
-        eventName: 'PassCreated',
-        data: log.data,
-        topics: log.topics,
-      });
-      const args = decoded.args as { passId: bigint; leafIndex: bigint };
-      passId = args.passId;
-      leafIndex = args.leafIndex;
-      break;
-    } catch {
-      // Not our event.
-    }
-  }
-  if (passId === null) throw new Error('Pass creation confirmed but the PassCreated event was not found.');
-  if (leafIndex === null) throw new Error('Pass creation confirmed but the leaf index was not found.');
-
-  const note: StoredPassNote = {
-    chainId: options.chainId,
-    passId: passId.toString(),
-    creator: account,
-    token: contracts.token,
-    amount: amount.toString(),
-    ownerKey,
-    blinding,
-    kind: options.kind,
-    label: PASS_LABEL,
-    recipientHash,
-    salt,
-    expiry: expiry.toString(),
-    metadataHash,
-    commitment,
-    createdAt: Date.now(),
-  };
-  saveStoredPassNote(note);
-  return { passId, txHash, commitment, salt, note };
-}
-
-export async function acceptPassOnChain(options: {
-  chainId: number;
-  passId: bigint;
-  salt?: Hex | null;
-}): Promise<Hex> {
-  const { chain, contracts, walletClient, account, publicClient } = await walletAndRead(options.chainId);
-  if (!contracts.passes) throw new Error('Calyx Passes are not configured on this testnet.');
-  const salt = options.salt && /^0x[0-9a-fA-F]{64}$/.test(options.salt) ? options.salt : (`0x${'00'.repeat(32)}` as Hex);
-  const hash = await walletClient.writeContract({
-    address: contracts.passes,
-    abi: calyxPassesAbi,
-    functionName: 'acceptPass',
-    args: [options.passId, salt],
-    account,
-    chain,
-  });
-  await waitFor(publicClient, hash);
-  return hash;
-}
-
 export async function ragequitPassOnChain(options: { chainId: number; passId: bigint }): Promise<Hex> {
   const { chain, contracts, walletClient, account, publicClient } = await walletAndRead(options.chainId);
   if (!contracts.passes) throw new Error('Calyx Passes are not configured on this testnet.');
@@ -506,23 +221,7 @@ export async function ragequitPassOnChain(options: { chainId: number; passId: bi
     chain,
   });
   await waitFor(publicClient, hash);
-  const note = findStoredPassNote(options.chainId, (await readPassCommitment(publicClient, contracts.passes, options.passId)) ?? '');
-  if (note) removeStoredPassNote(options.chainId, note.commitment);
   return hash;
-}
-
-async function readPassCommitment(publicClient: PublicClient, passes: Address, passId: bigint): Promise<Hex | null> {
-  try {
-    const p = (await publicClient.readContract({
-      address: passes,
-      abi: calyxPassesAbi,
-      functionName: 'getPass',
-      args: [passId],
-    })) as unknown as readonly [number, number, Address, Hex, Address, Hex, bigint, bigint, bigint, Hex, Address, bigint];
-    return p[5];
-  } catch {
-    return null;
-  }
 }
 
 export async function readPassBoard(chainId: number, limit = 20): Promise<PassBoard> {
@@ -553,7 +252,7 @@ export async function readPassBoard(chainId: number, limit = 20): Promise<PassBo
   }
 
   try {
-    const [poolToken, nextLeafIndex, ragequitDelay, aspRoot, labelApproved, spendVerifier, passCount] = await Promise.all([
+    const [poolToken, nextLeafIndex, ragequitDelay, aspRoot, labelApproved, spendVerifier, passCount, passPool] = await Promise.all([
       publicClient.readContract({ address: empty.pool, abi: shieldPoolAbi, functionName: 'token' }) as Promise<Address>,
       publicClient.readContract({ address: empty.pool, abi: shieldPoolAbi, functionName: 'nextLeafIndex' }) as Promise<bigint>,
       publicClient.readContract({ address: empty.pool, abi: shieldPoolAbi, functionName: 'ragequitDelay' }) as Promise<bigint>,
@@ -566,7 +265,11 @@ export async function readPassBoard(chainId: number, limit = 20): Promise<PassBo
         args: [SPEND_CIRCUIT_ID, SPEND_CIRCUIT_VERSION],
       }) as Promise<Address>,
       publicClient.readContract({ address: empty.passes, abi: calyxPassesAbi, functionName: 'passCount' }) as Promise<bigint>,
+      publicClient.readContract({ address: empty.passes, abi: calyxPassesAbi, functionName: 'pool' }) as Promise<Address>,
     ]);
+    if (poolToken.toLowerCase() !== contracts.token.toLowerCase() || passPool.toLowerCase() !== empty.pool.toLowerCase()) {
+      throw new Error('Pass contract, pool or token does not match the selected deployment.');
+    }
     const count = Number(passCount);
     const take = Math.min(count, limit);
     const ids = Array.from({ length: take }, (_, index) => BigInt(count - 1 - index));
@@ -600,7 +303,7 @@ export async function readPassBoard(chainId: number, limit = 20): Promise<PassBo
           state === 0 && !labelApproved && BigInt(Math.floor(Date.now() / 1000)) >= ragequitAt,
       };
     });
-    const zero = `0x${'00'.repeat(40)}`;
+    const zero = `0x${'00'.repeat(20)}`;
     return {
       ...empty,
       token: poolToken,

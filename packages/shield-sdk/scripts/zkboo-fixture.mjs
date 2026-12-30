@@ -1,5 +1,5 @@
 // Regenerates the Solidity test fixture for the transparent ZKBoo demo proof.
-// Run from the repo root after building @calyx/shield-sdk:
+// Run from the repo root after building @usecalyx/shield-sdk:
 //   node packages/shield-sdk/scripts/zkboo-fixture.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -8,7 +8,7 @@ import {
   ZKBOO_DEMO_CIRCUIT,
   proveZkBoo,
   verifyZkBooProof,
-} from '../dist/index.js';
+} from '../dist/zkboo.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const outDir = resolve(root, 'contracts/test/fixtures');

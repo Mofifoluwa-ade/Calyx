@@ -45,7 +45,7 @@ tokens have no value.
 | Relayer inside gateway | Each signed `*BySig` action and its deadline | Submit valid actions, pay gas, delay or refuse; collect any fee bound in the action | Change the action, recipient, amount, nonce or deadline; spend user notes |
 | Calyx web host (Vercel) | Page-load IP, user agent, URLs, API calls; serves the JS bundle | Serve a different bundle, read anything the browser gives that bundle, log HTTP requests | Read OHTTP request bodies; submit user transactions without a wallet signature |
 | Injected wallet / wallet RPC | Accounts, signatures, transaction submissions, chain switching | Refuse or alter what it displays, observe wallet activity | Sign a different digest without user approval, assuming a correct wallet |
-| Browser / device | Keys in memory, Pass note preimages in `localStorage`, URL fragments, wallet session; encrypted vault backups if exported with the SDK | Read all of the above if compromised; exfiltrate via XSS or malicious extension | Read other origins' storage; decrypt an exported vault backup with no passphrase |
+| Browser / device | Keys and unlocked notes in memory, encrypted Pass records, unmigrated plaintext records, URL fragments, wallet session and exported backups | Exfiltrate unlocked material via XSS or a malicious extension | Read other origins' storage; decrypt an exported vault backup with no passphrase |
 | Token issuer | Token holders and transfers; can pause or blocklist if the token supports it | Freeze or block transfers, mint test tokens | Read note preimages; move escrowed funds outside token rules |
 | Deployer / pool owner | Public chain state; controls owner key | On deployed v2: register or replace any verifier immediately, change ASP manager, approve labels/set ASP roots, transfer ownership. On undeployed v3: queue changes behind `configDelay` (local only) | Call an admin-withdraw function (none exists) — but on deployed v2 can register a malicious verifier immediately once spends exist |
 | ASP manager | Labels and proposed ASP roots | On deployed v2: approve or withhold labels, set a permanent ASP root. On undeployed v3: set roots that expire after `aspRootTtl` (local only) | Move funds; on deployed v2 stop an unapproved label from ragequitting if the label is first approved. v3's proof-based mature exit bypasses ASP/label approval (local only) |
@@ -61,7 +61,7 @@ tokens have no value.
 | `CalyxPasses` | Pass kind, amount, creator, recipient hash, commitment, leaf index, expiry, metadata hash, accepter, state, ragequit | Note preimage; recipient salt (URL fragment); note owner key | Yes, but acceptance is paused in `/app`; no verifier is registered |
 | Pool spend / public exit | Nullifier, root, ASP root used, circuit version, recipient, amount, relayer fee; recipient/amount on the token transfer | Which note was spent; note owner; in-pool outputs if any | **No** — no Spend verifier is registered |
 | In-pool private session | Locally built contract records session mode, participants, budget band/amount, commitment, leaf, metadata hash and timing on-chain | Intended session detail/salt stays off-chain, but no encrypted session-detail delivery exists; amounts/budget are still public on-chain | **No** — `CalyxPrivateEscrow` exists locally only, is undeployed and has only a mock verifier |
-| Encrypted note vault | Vault JSON contains format/version, KDF/cipher parameters, salt/nonce and ciphertext; no plaintext note fields | Note records encrypted with a user passphrase (scrypt + ChaCha20-Poly1305) | **SDK only** — built and tested locally, not wired into `/app`; `/app` Pass notes remain unencrypted in `localStorage` |
+| Encrypted note vault | Vault JSON contains format/version, KDF/cipher parameters, salt/nonce and ciphertext | Note records encrypted with a user passphrase (scrypt + ChaCha20-Poly1305) | Wallet download/restore for v2 Pass notes; local storage uses separate Shield-derived AES-GCM keys |
 | Work Proofs / scoped disclosure | Design only | One-fact proofs with reader/expiry context | **No** — not implemented |
 | Browser OHTTP reads (when configured) | Chain data itself remains public | Browser IP from upstream RPC (relay sees IP; gateway sees content but not client IP) | Code exists; no hosted relay/gateway yet |
 | Browser OHTTP worker actions (when configured) | Signed action content becomes public on-chain | Browser IP from the relayer/upstream RPC; relay sees ciphertext | Code exists; no hosted relay/gateway yet |
@@ -87,8 +87,8 @@ Residual visibility that is easy to miss:
 | Gateway key is not pinned | None directly, unless a malicious relay also substitutes the key | Relay can decrypt requests by substituting its own gateway key | Pin `NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG`; unpinned builds fetch through the relay |
 | Relayer key is compromised | Attacker can submit valid signed `*BySig` actions early or censor; cannot alter or replay them | Relayer sees action content, already public on-chain later | Actions bind exact call, nonce and deadline; keep keys off Vercel; use a dedicated test-gas key |
 | RPC provider returns false reads or censors | Client can be shown wrong balances/state; signed transactions still execute on-chain | Sees gateway IP with OHTTP, user IP without it | Users should verify critical state; OHTTP does not authenticate RPC answers |
-| Web host is compromised or serves a malicious bundle | A malicious bundle could read in-memory keys and plaintext Pass notes and ask the wallet to sign | Full compromise of browser-held secrets while the app is open | Open-source repo does not prevent a compromised deployment; self-run the SDK/app or verify builds. The vault SDK is not wired into `/app` |
-| Device / browser is compromised (XSS, malicious extension) | Note secrets, Pass preimages, wallet sessions, pending vouchers and an unlocked vault can be stolen | Full loss of local privacy | No passkey lock in `/app`; Pass preimages are still stored unencrypted in `localStorage`. The SDK vault module is not wired into `/app` and only protects an exported backup at rest |
+| Web host is compromised or serves a malicious bundle | A malicious bundle could read in-memory keys and unlocked Pass notes and ask the wallet to sign | Full compromise of browser-held secrets while the app is open | Self-run the SDK/app or verify builds. Storage encryption cannot defend a compromised bundle |
+| Device / browser is compromised (XSS, malicious extension) | Note secrets, Pass preimages, wallet sessions, pending vouchers and an unlocked vault can be stolen | Full loss of local privacy | No passkey lock. Local records reveal count and a hash of each public commitment. Old records are plaintext until migrated |
 | User clears browser storage or loses device | Note preimages are lost; unaccepted Passes may still be ragequitted by the creator after the delay while the label is unapproved, but accepted Passes in deployed v2 cannot be redeemed or cancelled | Nothing to hide, but funds can be stuck | No recovery service for a lost note or vault passphrase; deployed accepted Passes are locked permanently in v2. Local v3 Passes add redemption/reclaim only in tests with a mock verifier; not deployed |
 | Maintainers disappear | Deployed testnet contracts keep running on-chain; hosted app/relay/gateway stop; owner actions may become impossible | Hosted privacy disappears; on-chain data remains public | Open-source SDK/relay code can be self-run; no legal entity, no recovery, no company guarantee |
 | Token is fee-on-transfer or changes balance outside transfers | Deposit checks exact balance delta and rejects short deposits; withdrawals may deliver less than `withdrawAmount` | Public transfer amount mismatch | Token allowlist must reject fee-on-transfer/rebasing assets; current testnet tokens are fixed-supply or mock faucet tokens |
@@ -212,16 +212,22 @@ verifier**, and are not used by `/app`.
   with a 12-byte nonce and the canonical header as AAD. Note records carry
   `noteVersion` and optional `lock`/`lockId`/commitment/leaf metadata; wrong
   passphrase, tampered header/ciphertext, unsupported format/version and
-  invalid records reject. **Limits:** SDK helper only, not wired into `/app`;
-  `/app` Pass preimages remain unencrypted in `localStorage`; protects a
-  backup at rest only, not an unlocked browser; no recovery service or
-  passkey lock.
+  invalid records reject. The wallet supports export and restore of v2 Pass
+  notes. Unlocking requires the original wallet and deterministic Shield keys.
+  There is no recovery service or passkey lock.
 - **SDK v3 helpers** (`packages/shield-sdk/src/poolV3.ts`): mirror the v3
   commitment/leaf/12-input format with fixed vectors checked against Solidity.
 
 ## 6. Known gaps and blockers before privacy end-to-end
 
-1. **No full Spend relation or verifier.** The transparent ZKBoo spike proves
+1. **No live Spend verifier.** The separate v4 circuit and Anvil proof tests
+   cannot spend v2 or v3 notes. Profile 4 needed 3 verification transactions
+   and about 17.25–17.40M gas per proof; a complete payment cost about 20.6M
+   gas. WHIR soundness-regime choices (capacity-style conjectured versus
+   proven Johnson bounds), aggregation, production custody and screening
+   remain open. A stalled relayer, changed root or expired context can leave
+   a verified ticket unusable. The test ledger has no production screening
+   or liveness policy. The transparent ZKBoo spike proves
    a tiny demo circuit (137 repetitions, 113,984 bytes, ~3.2M Foundry gas for
    the demo), not note membership/nullifiers/value conservation/ASP membership.
    No verifier is registered on any deployed pool. Local v3 tests use
@@ -262,11 +268,12 @@ verifier**, and are not used by `/app`.
    exists yet; unconfigured builds use direct RPC. OHTTP is not padded or
    batched, does not cover page loads/API routes/wallet submission/admin, and
    depends on the relay and gateway being separate operators.
-9. **Browser note storage.** In `/app`, Pass note preimages (including owner
-   key and blinding) are still stored unencrypted in `localStorage`; the new
-   SDK vault module is not wired in. There is no passkey lock, in-app encrypted
-   backup/import flow or recovery service. Losing the browser (or a vault
-   passphrase) loses the note.
+9. **Browser note storage.** Migrated Pass notes use AES-GCM under an HKDF key
+   derived from the spending key and wallet/chain/pool/Pass/token scope.
+   Unlock each wallet and chain to migrate its plaintext records. Legacy
+   records lack a pool identifier. Back up each deployment before switching.
+   Clearing the browser without a backup can permanently lose the opening.
+   Backups require a strong unique passphrase and the original Shield keys.
 10. **No external review.** Internal unit tests are not an audit. Testnet
     tokens have no value; mainnet use is disabled.
 
@@ -290,7 +297,7 @@ exists yet.
 Evidence, test counts and reproduction commands are in
 [WHITEPAPER.md](WHITEPAPER.md#7-evidence) and
 [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md#5-reproduction): the latest local
-run had 129 forge tests and 35 SDK tests passing, including the undeployed v3
+run had 146 forge tests and 46 Shield SDK tests passing, including the undeployed v3
 contract and vault tests. Security issues should be reported through the
 repository's issue tracker without posting live secrets or private keys; test
 only on local forks, not on another person's notes or deployed funds.

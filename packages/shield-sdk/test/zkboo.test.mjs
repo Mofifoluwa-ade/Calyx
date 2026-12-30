@@ -7,7 +7,7 @@ import {
   evaluateZkBooCircuit,
   proveZkBoo,
   verifyZkBooProof,
-} from '../dist/index.js';
+} from '../dist/zkboo.js';
 
 const masterSeed = '0x' + '42'.repeat(32);
 

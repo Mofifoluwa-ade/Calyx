@@ -11,7 +11,7 @@ import {
   type PublicClient,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { deriveSessionWorkerKey } from '@calyx/shield-sdk/sessionKeys';
+import { deriveSessionWorkerKey } from '@usecalyx/shield-sdk/sessionKeys';
 import { calyxEscrowAbi, erc20Abi, getContracts } from './contracts';
 import { getChain, DEFAULT_CHAIN } from './chains';
 import { getWalletProvider, setActiveProvider } from './wallets';
