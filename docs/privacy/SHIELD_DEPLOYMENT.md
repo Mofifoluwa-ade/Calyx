@@ -52,13 +52,26 @@ Status and limits:
   not bound inside the proof; owner/ASP powers (`setVerifier`,
   `setLabelApproved`, `setAspRoot`) are immediate with no timelock, pause or
   ASP root expiry; approving a label disables ragequit. Do not register a
-  Spend verifier or hold value in this pool version.
+  Spend verifier or hold value in this pool version. Local-only v3 contracts
+  add contract-level fixes for later deployment but are not live and still
+  require the real transparent Spend verifier and audit.
 - The `/app` reads `passCount` and `getPass` through the OHTTP read transport
   when relay configuration is present. Pass history is public on-chain.
 - Pass kind, amount, creator, recipient hash, accepter and ragequit are public.
   The note preimage and recipient salt stay off-chain (the salt is carried in a
   URL fragment and is never sent to Calyx servers). Pass note preimages are
-  stored unencrypted in browser `localStorage`; there is no backup/recovery.
+  stored unencrypted in browser `localStorage`; there is no backup/recovery in
+  `/app` yet. The SDK vault module (`packages/shield-sdk/src/vault.ts`) adds a
+  versioned passphrase-encrypted backup but is not wired into `/app`.
+
+### Local-only successors (not deployed)
+
+`CalyxShieldedPoolV3`, `CalyxPassesV3` and `CalyxPrivateEscrow` are built and
+tested locally only, using `MockContextVerifier`; there are no testnet addresses
+for them. They are not used by `/app`, have no real Spend verifier and are not
+audited. See [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md) and
+[SHIELD_POOL_DESIGN.md](SHIELD_POOL_DESIGN.md). The deployed v2 pool and Pass
+contracts above stay unchanged.
 
 ## 2. Relay and gateway: separate operators
 
@@ -320,7 +333,10 @@ wallet.
 - Privacy is **not end to end** on the deployed pools: no Spend verifier, no
   deposit-to-commitment binding, no context binding inside the verified
   statement, no ASP membership tree/timelock, no Pass escrow linkage and no
-  in-pool private escrow. The browser OHTTP path is built but unconfigured
-  builds use direct RPC and page loads/API routes/wallet submission stay
-  outside OHTTP. See [WHITEPAPER.md](WHITEPAPER.md) and
-  [THREAT_MODEL.md](THREAT_MODEL.md).
+  live in-pool private escrow. Local-only undeployed `CalyxShieldedPoolV3`,
+  `CalyxPassesV3`, `CalyxPrivateEscrow` and the note vault SDK module are
+  mock-tested only; they do not change this. The browser OHTTP path is built
+  but unconfigured builds use direct RPC and page loads/API routes/wallet
+  submission stay outside OHTTP. See [WHITEPAPER.md](WHITEPAPER.md),
+  [THREAT_MODEL.md](THREAT_MODEL.md) and
+  [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md).

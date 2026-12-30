@@ -4,6 +4,8 @@ export * from './sessionKeys.js';
 export * from './relay.js';
 export * from './notes.js';
 export * from './pool.js';
+export * from './poolV3.js';
+export * from './vault.js';
 export * from './proofEnvelope.js';
 export * from './zkboo.js';
 export * from './bhttp.js';

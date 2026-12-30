@@ -31,6 +31,14 @@
       "types": "./dist/pool.d.ts",
       "import": "./dist/pool.js"
     },
+    "./poolV3": {
+      "types": "./dist/poolV3.d.ts",
+      "import": "./dist/poolV3.js"
+    },
+    "./vault": {
+      "types": "./dist/vault.d.ts",
+      "import": "./dist/vault.js"
+    },
     "./proofEnvelope": {
       "types": "./dist/proofEnvelope.d.ts",
       "import": "./dist/proofEnvelope.js"

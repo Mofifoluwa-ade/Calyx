@@ -2,7 +2,7 @@
 
 **Work that proves itself gets paid — without broadcasting who did it.**
 
-Version 0.9 · public testnet draft · 29 December 2026
+Version 0.10 · public testnet draft · 30 December 2026
 
 Calyx is a testnet escrow and private settlement protocol for coordinating work with autonomous agents and the people who commission them. A requester reserves a work budget, a worker accepts the work, and payment is released against signed progress vouchers. Calyx Shield adds a private path: fresh workers, oblivious network transport, shielded notes and, on the roadmap, scoped proofs about work rather than only proofs about money.
 
@@ -54,14 +54,18 @@ Planned action names are **Send Pass**, **Open Pass**, **Accept Pass** and **Red
 
 **Acceptance is paused in `/app`** because no Spend verifier is registered on the deployed pools and `CalyxPasses` has **no redemption function at all**: an accepted Pass cannot be redeemed by the current contract, and the creator also loses ragequit once it is accepted. Unlocking an accepted Pass would require both a Spend verifier and a new `CalyxPasses` version/redemption flow. Anyone can still call `acceptPass` directly on-chain; do not accept a Pass. Expiry only blocks acceptance after the timestamp; it does not refund an Open Pass automatically.
 
-### 2.3 Private sessions — designed, not built
+A local-only successor, `CalyxPassesV3` (8 forge tests), wraps v3 locked deposits and adds `redeemPass` for accepted Passes plus `reclaimExpiredPass` after expiry, using lock-bound deposits and delayed lock-only refunds so v3 ASP approval cannot block refunds. It is **not deployed**, is tested only with `MockContextVerifier`, has no real Spend verifier, and still treats work kinds as metadata not linked to `CalyxEscrow`. `/app` targets the deployed v2 contract and keeps acceptance paused.
+
+### 2.3 Private sessions — local contracts built, not deployed or live
 
 The target is a private session funded from shielded notes and paid out as shielded notes:
 
-- **Invite session:** the worker's shielded address is chosen by the requester; session details are encrypted to the worker. Only a commitment and minimal timing data appear on-chain.
+- **Invite session:** the worker's shielded address is chosen by the requester; session details are intended to be encrypted to the worker. Only a commitment and minimal timing data would appear on-chain.
 - **Market session:** the work board shows a budget band and the task hash, not the exact notes or both parties.
 
-In-pool settlement would turn the requester's budget note into an escrow note, split it into worker, fee and change notes on voucher settlement, and return the remainder to the requester on refund, with no public token transfer. `CalyxPrivateEscrow` is **not implemented or deployed**; none of this runs today.
+In-pool settlement would turn the requester's budget note into an escrow note, split it into worker, fee and change notes on voucher settlement, and return the remainder to the requester on refund, with no public token transfer.
+
+A local-only contract, `CalyxPrivateEscrow` (12 forge tests), implements session lifecycle over `CalyxShieldedPoolV3` locked deposits: one locked deposit per session, Invite (salted `inviteHash`) and Market (public budget band) modes, salted invite acceptance, worker claim, proof-bound `settleSession` checking purpose/lock/lockId/leaf/worker/budget/output rules, and delayed cancel/expiry reclaim through the pool. It is **not deployed**, is tested only with `MockContextVerifier`, has no real Spend verifier, has no encrypted session-detail delivery or browser UI, and its on-chain session participants, metadata hash, budget/amounts and timing remain public. None of this runs today on any testnet.
 
 ### 2.4 Calyx Work Proofs — designed, not built
 
@@ -104,9 +108,14 @@ NOTE_DOMAIN = keccak256("CalyxNote@2")
 commitment  = keccak256(abi.encode(NOTE_DOMAIN, token, amount, ownerKey, blinding, kind, NOTE_VERSION))
 ```
 
-The Phase 0 development circuit uses Poseidon-BN254 commitments (`noteVersion` 1) with a testnet-only Groth16 setup. That circuit exists as a development baseline and is **not registered** on the deployed pool; the pool rejects anything except note version 2. Notes live in an incremental Merkle tree of depth 24 with a 64-root history window; a spend is designed to reveal a nullifier so the same note cannot be spent twice without revealing which leaf it came from. Note version and migration tags exist so a verifier upgrade can be staged, but a migration operation is not implemented.
+The Phase 0 development circuit uses Poseidon-BN254 commitments (`noteVersion` 1) with a testnet-only Groth16 setup. That circuit exists as a development baseline and is **not registered** on the deployed pool; the deployed pool accepts only note version 2. Notes live in an incremental Merkle tree of depth 24 with a 64-root history window; a spend is designed to reveal a nullifier so the same note cannot be spent twice without revealing which leaf it came from. Note version and migration tags exist so a verifier upgrade can be staged, but a migration operation is not implemented.
 
-Pass note preimages are stored in browser `localStorage` unencrypted; there is no encrypted backup or recovery service. Clearing browser storage loses the note. See [THREAT_MODEL.md](THREAT_MODEL.md#6-known-gaps-and-blockers-before-privacy-end-to-end).
+Local-only `CalyxShieldedPoolV3` (undeployed, mock verifier only) uses `noteVersion` 3:
+`commitment = keccak256(abi.encode("CalyxNote@3", token, amount, ownerKey, blinding, kind, lock, lockId, 3))`
+and inserts an outer leaf
+`keccak256(abi.encode("CalyxLeaf@3", token, amount, commitment))` so the public deposit amount is bound into the tree. Outputs in v3 are full outer leaves, and spend public inputs are 12 (adding `lock`, `lockId` and `depositLeafIndex`).
+
+Pass note preimages in `/app` are stored in browser `localStorage` unencrypted; there is no browser encrypted backup or recovery service wired in. Clearing browser storage loses the note. A local SDK module (`packages/shield-sdk/src/vault.ts`) implements a versioned passphrase-encrypted note vault backup (`calyx-note-vault` v1, scrypt + ChaCha20-Poly1305, noteVersion and lock metadata validation) with SDK tests, but it is **not wired into `/app`**, protects only an exported backup at rest, and has no recovery service for a lost passphrase. See [THREAT_MODEL.md](THREAT_MODEL.md#6-known-gaps-and-blockers-before-privacy-end-to-end) and [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md).
 
 ### 3.3 Network layer
 
@@ -131,9 +140,9 @@ BNB Smart Chain Testnet keeps Nym Private Agent Mode for agent network metadata.
 **Does not exist yet:**
 
 - The full transparent Spend relation and verifier: depth-24 Keccak-v2 note membership, nullifier derivation, value conservation, range checks, token/chain binding, ASP membership, fee/recipient binding. A naive ZKBoo circuit for depth-24 Keccak notes is impractical; the Keccak-in-circuit / sumcheck / Ligero choice is not implemented or measured. The 512 KB OHTTP body cap is also a practical constraint.
-- A context-binding check inside the verifier. `validateEnvelope` recomputes the context hash from the envelope's own fields, but `IShieldVerifier.verifyProof` receives only `circuitId`, `circuitVersion`, `proof` and `publicInputs`. Until `contextHash` (and reader/expiry/purpose binding) is part of the verified statement, a valid proof can be re-wrapped with a different reader, expiry or purpose and a self-consistent context hash. This is a blocker before scoped disclosure or expiry semantics rely on envelopes.
-- A deposit-to-commitment binding. `pool.deposit(amount, commitment, label)` checks that tokens arrived but not that `commitment` opens to the deposited amount. A sound Spend proof would still not prevent a small deposit with an inflated note commitment. The backing invariant is therefore **not established** by the current pool; see Proposition 5 below. A new pool version must bind deposit amount to commitment before any Spend verifier is registered.
-- A verifier registration on any deployed pool. All four deployed pools have no Spend verifier and no approved ASP root, so `spend` and Pass redemption are not live.
+- A context-binding check inside the verifier on deployed v2. `validateEnvelope` recomputes the context hash from the envelope's own fields, but `IShieldVerifier.verifyProof` receives only `circuitId`, `circuitVersion`, `proof` and `publicInputs`. Until `contextHash` (and reader/expiry/purpose binding) is part of the verified statement, a valid proof can be re-wrapped with a different reader, expiry or purpose and a self-consistent context hash. Local v3 adds `IShieldContextVerifier` passing `contextHash`, but only a mock verifier exists; the real statement/verifier must bind it. This is a blocker before scoped disclosure or expiry semantics rely on envelopes.
+- A deposit-to-commitment binding on deployed v2. `pool.deposit(amount, commitment, label)` checks that tokens arrived but not that `commitment` opens to the deposited amount. A sound Spend proof would still not prevent a small deposit with an inflated note commitment. The backing invariant is therefore **not established** by the deployed pool; see Proposition 5 below. Local v3 binds the deposited amount into an outer leaf (`CalyxLeaf@3`) but is undeployed, unaudited and still needs a real verifier; do not register a verifier on deployed v2.
+- A verifier registration on any deployed pool. All four deployed pools have no Spend verifier and no approved ASP root, so `spend` and Pass redemption are not live. Local-only v3 pool, `CalyxPassesV3` and `CalyxPrivateEscrow` are tested only with `MockContextVerifier` and are not deployed.
 
 **Proof-system direction:** the default end state is transparent, hash-based proving with no trusted setup, using hash commitments and Fiat-Shamir over Keccak, with note versions and proof envelopes for migration. Groth16 is considered testnet-only; a trusted-setup ceremony would only be considered if Groth16 remained an end state after privacy end-to-end testing, and none has been run.
 
@@ -171,15 +180,18 @@ What is **not** live yet despite earlier design notes:
 | `VerifierRegistry` + ERC-5564/6538 | **Live** | Registry records are self-reported; canonical on Robinhood/Elysium, reference on Giwa/Tempo |
 | OHTTP relay/gateway/relayer service | **Built, not hosted** | Code and Anvil E2E exist; no public endpoint, hosting credentials or operator split yet |
 | OHTTP reads and worker actions in `/app` | **Built, conditional** | Used only when relay+gateway env are configured; fail closed; page loads/API/wallet/admin outside |
-| `CalyxShieldedPool` | **Deployed testnet slice** | Deposit/tree/root window/nullifier map/ragequit/envelope checks; **no verifier, no ASP root, no Spend** |
-| `CalyxPasses` | **Deployed testnet slice** | Create/accept/ragequit; kinds are metadata; acceptance disabled in `/app`; no redemption function exists (needs new contract version + verifier) |
-| Versioned proof envelopes | **Implemented + tested** | Cross-language vectors; **context hash not yet bound inside verifier statement** |
+| `CalyxShieldedPool` (v2) | **Deployed testnet slice** | Deposit/tree/root window/nullifier map/ragequit/envelope checks; **no verifier, no ASP root, no Spend**; deposit amount not bound to commitment |
+| `CalyxPasses` (v2) | **Deployed testnet slice** | Create/accept/ragequit; kinds are metadata; acceptance disabled in `/app`; no redemption function exists (needs new contract version + verifier) |
+| `CalyxShieldedPoolV3` | **Built locally, undeployed** | 15 forge tests with `MockContextVerifier` only; outer-leaf amount binding, 12 inputs, locked deposits, delayed lock refunds, ASP root expiry, deposit-only pause, timelocked verifier/ASP-manager changes, proof-based mature exits; no real Spend verifier |
+| `CalyxPassesV3` | **Built locally, undeployed** | 8 forge tests with `MockContextVerifier` only; locked deposit create/accept/redeem/reclaim; work kinds still metadata only; not linked to `/app` |
+| `CalyxPrivateEscrow` / private sessions | **Built locally, undeployed** | 12 forge tests with `MockContextVerifier` only; Invite/Market session state over one locked v3 deposit, proof-bound settlement, delayed cancel/reclaim; session metadata/amounts still public on-chain; no UI or encrypted detail delivery |
+| Encrypted note vault | **SDK module only** | Versioned passphrase-encrypted backup (scrypt + ChaCha20-Poly1305) with SDK tests; not wired into `/app`; `/app` still stores Pass preimages unencrypted |
+| Versioned proof envelopes | **Implemented + tested** | Cross-language vectors; **deployed v2 context hash not bound inside verifier statement**; local v3 passes `contextHash` via `IShieldContextVerifier` but has only a mock verifier |
 | Transparent ZKBoo spike | **Demo spike only** | Tiny demo circuit, measured; not a Spend proof, not registered |
 | Dev Groth16 Spend(24) circuit | **Dev baseline only** | Testnet-only single-party setup; not registered on pool |
-| `CalyxPrivateEscrow` / private sessions | **Not implemented** | Design only |
 | Work Proofs / scoped disclosure | **Not implemented** | Snapshot-not-hold semantics documented in §2.4 |
-| ASP membership tree / screening / timelock | **Not implemented** | Current label/root powers are immediate and append-only |
-| Note migration operation | **Not implemented** | Version tags exist; migration path is roadmap |
+| ASP membership tree / screening / timelock rollout | **Not implemented live** | Deployed v2 powers are immediate/append-only; local v3 adds timelocks, root TTL and mature exits but is undeployed and lacks a membership tree/screening policy |
+| Note migration operation | **Not implemented** | Version tags and vault noteVersion metadata exist; migration path is roadmap |
 | Mainnet | **Disabled** | Testnet-only |
 
 ## 5. Formal model (deployed pool slice)
@@ -230,6 +242,16 @@ This does **not** hold for the deployed deposit API, even with a perfect Spend v
 
 **Escrow settlement (context, not a formal proof).** `CalyxEscrow` verifies a requester-signed EIP-712 voucher bound to `(sessionId, generation, worker, cumulativeAmount, isFinal, memoHash)`, pays only the increase over `claimed`, applies the snapshotted fee, closes on final/full vouchers and refunds the remainder. Only the assigned worker may submit a partial-voucher settlement; the requester or any caller may submit a full-budget voucher. Relayed `settleSessionBySig` credits `claimable` rather than pushing tokens to a gasless address. The escrow does not independently verify work or read `VerifierRegistry`.
 
+### 5.3 Local v3 contracts (not deployed; mock verifier only)
+
+`CalyxShieldedPoolV3` changes the contract-level rules above but is **not deployed**, is **unaudited** and its proof checks use `MockContextVerifier` only. Its intended properties and limits:
+
+- **Amount binding:** the tree leaf is `keccak256(abi.encode("CalyxLeaf@3", token, amount, innerCommitment))`, so the leaf commits to the deposited amount. This closes the v2 contract-level inflation bug only if a real verifier proves the leaf opens to the note fields and enforces value conservation; that verifier does not exist.
+- **Locked deposits:** `depositLocked` records `lock`, `lockId` and a unique per-lock id. A locked spend requires `msg.sender == lock`, matching record and unconsumed state; `refundLockedDeposit` is lock-only after `ragequitDelay` and shares the same `consumed` flag. This lets `CalyxPassesV3` and `CalyxPrivateEscrow` enforce their state machines, assuming the full Spend relation binds `lock`/`lockId` in the note commitment.
+- **Mature exit:** `matureLeaf` copies an eligible deposit into a separate mature tree after `ragequitDelay`; `ragequitWithProof` requires positive withdrawal, `aspRoot == 0`, a known mature root and the shared nullifier set, bypassing ASP/label approval. Still requires the real Spend verifier.
+- **Configuration controls:** verifier/ASP-manager changes wait `configDelay`, ownership acceptance bumps `ownerEpoch` and cancels stale queued actions, ASP roots expire after `aspRootTtl`, and pause affects deposits only.
+- **Context interface:** `IShieldContextVerifier` passes `contextHash` to the verifier; the real verifier must bind it in the statement/transcript.
+
 ## 6. Observer model and user guidance
 
 **Candidate ceiling (intended).** If in-pool payments split one note into outputs of the same asset and never increase total value, then following a public exit back through hidden payment parents ends at one public entry (deposit or Pass) of the same asset that was in the tree and worth at least the exit amount. With more than one private payment, several entries can satisfy that bound; without one, a unique amount can point straight back to the deposit. This is a design-level statement about a future pool; Calyx has not built a history simulator, has not measured its own pools, and has no live Spend path.
@@ -249,28 +271,30 @@ This does **not** hold for the deployed deposit API, even with a perfect Spend v
 - Prefer a fresh withdrawal address; use stealth meta-addresses only when a counterparty or wallet supports them.
 - For browser work, enable OHTTP only with a pinned gateway key config and separately operated relay/gateway; otherwise page loads and direct RPC still expose your IP.
 - Do not share a Pass handoff or voucher URL fragment more widely than needed; fragments stay in browser history and screenshots even though they are not sent to Calyx servers.
-- Write down Pass note preimages. Browser storage is not backed up or encrypted; losing it loses the note.
+- Write down Pass note preimages. `/app` browser storage is not backed up or encrypted; losing it loses the note. The SDK vault module can encrypt an exported backup but is not wired into `/app`.
 - Treat any proof you receive as a snapshot, not a hold, and ask for a fresh proof if you need to rely on current funds.
 
 **Not built yet:** in-app warnings for exits near recent deposit amounts, automatic split/delay exits, fresh-address prompts, an anonymity-set display, or a public privacy simulator. The `/app` currently shows the relay status and public/private surface copy, not an anonymity count.
 
 ## 7. Evidence
 
-**Status as of 29 December 2026.** Counts are from the last local runs; none of this is an external audit.
+**Status as of 30 December 2026.** Counts are from the last local runs; none of this is an external audit.
 
 | Claim | Evidence | Status |
 | --- | --- | --- |
-| Escrow lifecycle, vouchers, Shield `*BySig` actions | `forge test`: 94 passed, 0 failed (includes `CalyxEscrow` 12, `ShieldRelayedActions` 18, audit regressions 26) | Tested locally |
-| Pool core: deposits, root window, nullifier map, envelope rejection, ragequit, exits | `forge test --match-path test/ShieldedPool.t.sol`: 15 passed | Tested locally; mock verifier only |
-| Calyx Passes create/accept/expiry/recipient binding/ragequit/locked accepted | `forge test --match-path test/CalyxPasses.t.sol`: 8 passed | Tested locally |
+| Escrow lifecycle, vouchers, Shield `*BySig` actions + deployed pool/Pass suites | `forge test`: 129 passed, 0 failed across 14 suites (includes `CalyxEscrow` 12, `ShieldRelayedActions` 18, audit regressions 26, deployed `ShieldedPool` 15, deployed `CalyxPasses` 8, `ProofEnvelope` 1, transparent ZKBoo 6) | Tested locally |
+| Local-only `CalyxShieldedPoolV3` | `forge test --match-contract ShieldedPoolV3Test`: 15 passed | Tested locally with `MockContextVerifier` only; undeployed |
+| Local-only `CalyxPassesV3` | `forge test --match-contract CalyxPassesV3Test`: 8 passed | Tested locally with `MockContextVerifier` only; undeployed |
+| Local-only `CalyxPrivateEscrow` | `forge test --match-contract CalyxPrivateEscrowTest`: 12 passed | Tested locally with `MockContextVerifier` only; undeployed |
 | Transparent ZKBoo demo verifier | `forge test --match-path test/TransparentHashVerifier.t.sol`: 6 passed; SDK ZKBoo tests | Demo circuit only; not a Spend proof. 137 reps, 113,984 bytes, 3,198,866 logged verify gas (7,934,996 total test gas), ~449 ms JS prove |
-| Proof-envelope context vector | `forge test --match-path test/ProofEnvelope.t.sol`: 1 passed; SDK tests assert the same vector | Tested; proof binding gap in Proposition 6 |
-| OHTTP relay/gateway/relayer end-to-end | Anvil E2E: voucher signature → worker `settleSessionBySig` through OHTTP relay/gateway/relayer, claim, withdraw, replay/foreign-escrow rejection; SDK+relay tests 35/35 | Tested locally |
-| Browser `/app` | `npm run --workspace @calyx/web ...` / `tsc --noEmit` and `next build` passed on 2026-12-29 | Build verified; no browser E2E for hosted OHTTP |
-| Live testnet pool/Pass deploy | Bytecode verified on all four Shield testnets; Giwa smoke on 2026-12-29: commitment matched `computeCommitment`, `createPass` created Gift Pass #0 (leaf 0) in tx `0x9b023f601f2fb29524ece36b0de6c7ab0b6ce921fe79a16caf668d3d51160a02`, block 45202610; `passCount()`/`nextLeafIndex()` read 1 | Live testnet smoke, unaccepted Pass |
+| Proof-envelope context vector | `forge test --match-path test/ProofEnvelope.t.sol`: 1 passed; SDK tests assert the same vector | Tested; deployed v2 proof binding gap in Proposition 6; local v3 context seam mock-only |
+| OHTTP relay/gateway/relayer end-to-end | Anvil E2E: voucher signature → worker `settleSessionBySig` through OHTTP relay/gateway/relayer, claim, withdraw, replay/foreign-escrow rejection; relay tests 8 passed | Tested locally |
+| SDK helpers, poolV3 vectors and encrypted note vault | `npm test --workspace @calyx/shield-sdk`: 35 passed (vault round-trip/randomisation/tamper/wrong-passphrase/validation; poolV3 vectors) | Tested locally; vault not wired into `/app` |
+| Browser `/app` | `tsc --noEmit` and `next build` passed on 2026-12-29 | Build verified; no browser E2E for hosted OHTTP or vault (not wired) |
+| Live testnet pool/Pass deploy | Deployed v2 only; bytecode verified on all four Shield testnets; Giwa smoke on 2026-12-29: commitment matched `computeCommitment`, `createPass` created Gift Pass #0 (leaf 0) in tx `0x9b023f601f2fb29524ece36b0de6c7ab0b6ce921fe79a16caf668d3d51160a02`, block 45202610; `passCount()`/`nextLeafIndex()` read 1 | Live testnet smoke, unaccepted Pass; v3/PassesV3/PrivateEscrow not deployed |
 | Hosted OHTTP E2E on testnet | No hosted relay/gateway endpoint exists yet | **Not done** |
-| Spend proof, Pass redemption, browser acceptance | No full Spend relation/verifier; no verifier registered; acceptance disabled in `/app` | **Not built** |
-| Private sessions, Work Proofs, ASP tree, timelock, note migration, screening | Design only | **Not built** |
+| Spend proof, Pass redemption, browser acceptance | No full Spend relation/verifier; no verifier registered on deployed pools; acceptance disabled in `/app` | **Not built / not live** |
+| Private sessions, Work Proofs, ASP membership tree/screening policy, deployment of v3 timelock, note migration | Local-only contracts/vault exist in tests with mock verifier; nothing deployed or live | **Not deployed / not built** |
 | External audit | None | **Not done** |
 
 Reproduce the contract results from `contracts/` with `forge test` (Foundry; tests needing Anvil or a local solc skip without them). The `@calyx/shield-circuits` build needs `circom` and generated artifacts and was not part of the latest web build run. Test counts are not security guarantees.
@@ -283,7 +307,7 @@ Reproduce the contract results from `contracts/` with `forge test` (Foundry; tes
 
 **A Calyx Pass (deployed wrapper, acceptance paused).** Alice creates a 25 tUSD Gift Pass. The chain shows: Pass kind Gift, amount 25, creator Alice, the salted recipient hash, the commitment, leaf 0 and the expiry. Alice's browser keeps the note preimage (including the owner key and blinding) in `localStorage`; the recipient handoff puts the salt in a URL fragment. If the Pass is bound to a recipient, accepting would reveal that recipient's address. Acceptance is disabled in `/app` because no Spend verifier is registered; creating and creator ragequit (after the 1-hour delay, while the label is unapproved) work on testnet. **No in-pool spend occurs.**
 
-**The intended private path (not live).** The target flow would open a private session from a shielded note, settle against a voucher inside the pool into worker, fee and change notes, and let the worker exit later to a fresh address. That path requires the full Spend relation, deposit binding, a registered verifier, `CalyxPrivateEscrow`, and note recovery; none is implemented. This example is a target, not a demo.
+**The intended private path (not live).** The target flow would open a private session from a shielded note, settle against a voucher inside the pool into worker, fee and change notes, and let the worker exit later to a fresh address. Local-only contracts for this flow (`CalyxShieldedPoolV3` with deposit binding, `CalyxPassesV3`, `CalyxPrivateEscrow`) and the SDK vault now exist and pass tests with `MockContextVerifier`, but they are undeployed, there is no real Spend relation/verifier, no browser UI/vault integration and no live settlement. This example is a target, not a demo.
 
 ## 9. Architecture
 
@@ -305,9 +329,12 @@ OHTTP gateway (sees content, not IP)        [code built, not hosted]
 Per-chain contracts (testnets)
   CalyxEscrow            LIVE: public sessions + *BySig actions
   VerifierRegistry       LIVE: self-reported verifier records
-  CalyxShieldedPool      LIVE slice: deposits, roots, nullifiers, ASP map, ragequit; NO verifier
-  CalyxPasses            LIVE slice: wrapper create/accept/ragequit; kinds are metadata
-  CalyxPrivateEscrow     NOT BUILT
+  CalyxShieldedPool      LIVE v2 slice: deposits, roots, nullifiers, ASP map, ragequit; NO verifier
+  CalyxShieldedPoolV3    LOCAL ONLY (mock verifier, undeployed): leaf binding, 12 inputs, locks, timelocks, mature exits
+  CalyxPasses            LIVE v2 slice: wrapper create/accept/ragequit; kinds are metadata; no redemption
+  CalyxPassesV3          LOCAL ONLY (mock verifier, undeployed): locked deposits, redeem/reclaim
+  CalyxPrivateEscrow     LOCAL ONLY (mock verifier, undeployed): invite/market sessions over locked v3 deposits
+  Note vault SDK         LOCAL ONLY: versioned encrypted backup; not wired into /app
   Versioned verifiers    PARTIAL: ZKBoo demo verifier exists, Spend verifier missing
   ERC-5564 / ERC-6538    LIVE: stealth announcements and meta-addresses
 ```
@@ -315,8 +342,8 @@ Per-chain contracts (testnets)
 ## 10. Roadmap and gates
 
 1. **Phase 0/1 — Foundations and Shield transport (built; deployed).** Notes, keys, stealth addresses, dev Spend circuit, OHTTP relay/gateway/relayer code, Shield escrow on Tempo, Robinhood, Giwa and Elysium. Hosted relay/gateway operators remain pending.
-2. **Phase 2 — Proof spike and pool core (in progress).** Deployed testnet pool and Pass wrapper, versioned proof envelopes, ZKBoo demo spike. The full transparent Spend relation/verifier is not implemented; no verifier is registered. Gate to proceed: fix deposit binding and context binding, define the Spend relation and ASP membership tree, implement and measure a transparent proof system, and fix owner/verifier powers.
-3. **Phase 3 — Private escrow and full Passes (partly started).** Pass contract/UI, voucher handoff and Shield worker settlement exist. In-pool `CalyxPrivateEscrow`, full Pass redemption, escrow/session linkage for Pass kinds, relayed proof submission and note migration remain.
+2. **Phase 2 — Proof spike and pool core (in progress).** Deployed v2 testnet pool and Pass wrapper, versioned proof envelopes, ZKBoo demo spike. Local-only undeployed v3 pool fixes contract-level deposit binding, adds context verifier seam, locks, ASP root expiry, deposit-only pause, timelocks and mature exits; tested with `MockContextVerifier` only. The full transparent Spend relation/verifier is not implemented; no verifier is registered. Gate to proceed: define and measure a transparent proof system for the 12-input relation including `contextHash`, define the ASP membership tree/policy, audit and deploy v3, and fix any remaining owner/verifier trust assumptions.
+3. **Phase 3 — Private escrow and full Passes (partly started locally).** Deployed Pass v2 contract/UI, voucher handoff and Shield worker settlement exist. Local-only `CalyxPassesV3`, `CalyxPrivateEscrow` and SDK note vault are built and tested with a mock verifier only (undeployed, not wired into `/app`). Full Pass redemption live, real-verifier escrow settlement, escrow/session linkage for work Pass kinds, browser private sessions and vault integration, relayed proof submission, viewing-key export and note migration remain.
 4. **Phase 4 — Work Proofs (planned).** Settled Work, Verified Delivery, Work Record, Escrow Reserve, Milestone Receipt and Batch Settlement proofs with snapshot semantics and scoped disclosure.
 5. **Phase 5 — Hardening and transparent migration (planned).** External audits and fuzzing, two-operator OHTTP hosting, timelocked/immutable verifier controls, transparent verifier rollout, note migration and public testnet reports.
 
@@ -329,10 +356,11 @@ No dates are promised. A step opens only after the previous gate holds and, befo
 - Testnet only; tokens have no value; mainnet transactions are disabled.
 - No external audit; the pool/Pass contracts have internal tests only. No admin withdrawal function exists, but the owner can set any verifier immediately today; do not treat that as trustless custody.
 - Development Groth16 setup is testnet-only and not registered.
-- No full Spend verifier, no Pass redemption, no private sessions, no Work Proofs, no ASP tree/screening, no timelock, no note migration.
+- No full Spend verifier; no live Pass redemption or private sessions; no deployed v3 pool/Pass/escrow; no Work Proofs; no live ASP membership tree/screening; deployed v2 has immediate owner/ASP powers and no timelock; no note migration.
+- Local-only v3/PassesV3/PrivateEscrow contracts are tested only with `MockContextVerifier`, are undeployed and unaudited; session metadata/amounts in the local escrow contract remain public.
 - Privacy is stated per surface; public exits and public escrow sessions are public, and OHTTP does not cover page loads, API routes, wallet submission or admin.
 - Issuer-level token freezes and pauses are respected and disclosed.
-- Browser note storage is unencrypted and has no backup/recovery; losing it loses unaccepted Pass recovery paths and note access.
+- `/app` browser note storage is unencrypted and has no backup/recovery; the SDK encrypted vault module exists locally but is not wired into `/app`. Losing browser storage or a vault passphrase loses note access.
 - No company, legal entity, foundation, token sale, audit, bounty or compliance programme exists yet. "Calyx" is the open-source repo, testnet contracts and whoever runs the hosted pieces. If maintainers disappear, contracts remain on-chain and the code can be self-run, but hosted services and owner actions may stop.
 
 **Prior work / not new:** notes, nullifiers and Merkle trees follow Zerocash and the Zcash line; Tornado, Railgun and Cloak use similar shielded-pool patterns; Oblivious HTTP is RFC 9458; Nym is a separate mixnet; stealth addresses use ERC-5564/ERC-6538; vouchers use EIP-712; the ZKBoo demo uses MPC-in-the-head and Fiat-Shamir. Calyx's intended addition is the work-settlement surface (sessions, vouchers, Passes with explicit types, Work Proofs, scoped disclosure) and the combination with OHTTP transport, not the underlying primitives.

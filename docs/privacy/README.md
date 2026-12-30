@@ -113,9 +113,10 @@ The web app's own analytics are covered separately in [`WEB_ANALYTICS.md`](WEB_A
 - `THREAT_MODEL.md` — assets, actors, public/private surfaces, trust/failure matrix and open blockers.
 - `SHIELD_ROADMAP.md` — phased roadmap from deployed Shield escrow to transparent proofs.
 - `TRANSPARENT_PROOF_SPIKE.md` — Phase 2 transparent hash-based ZKBoo spike: scope, gas/size measurements and remaining Spend-circuit work.
-- `SHIELD_POOL_DESIGN.md` — shielded pool, note, proof-envelope, compliance and migration design.
+- `SHIELD_POOL_DESIGN.md` — shielded pool, note, proof-envelope, compliance and migration design (deployed v2 plus local-only undeployed v3).
 - `SHIELD_PLAN.md` — canonical implementation plan and invariants.
-- `SHIELD_PHASE_0_1.md` — deployed Phase 0/1 status, measurements and tests.
+- `SHIELD_PHASE_0_1.md` — deployed Phase 0/1 status, measurements and tests (including local-only v3/vault notes).
+- `PRIVACY_BUILD_PLAN.md` — exact deployed vs local-only vs missing status, remaining gates and reproduction.
 - `services/agent-worker/src/transport.ts` — mix-fetch transport, fail-closed setup, direct baseline transport.
 - `services/agent-worker/src/leakGuard.ts` — Node bypass guard and version gate.
 - `services/agent-worker/src/auditFetch.ts` — audited JSON-RPC/fetch and EIP-1193 provider.
