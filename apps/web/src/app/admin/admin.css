@@ -30,7 +30,6 @@
   min-height: 100dvh;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
-  align-items: start;
   background:
     radial-gradient(900px 520px at 82% -10%, rgba(183, 239, 200, 0.14), transparent 62%),
     linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
@@ -384,6 +383,8 @@ html[data-theme="dark"] .adm-root {
 .adm-gate-root {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  width: 100%;
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -1160,6 +1161,7 @@ html[data-theme="dark"] .adm-chip.active {
 
 .adm-loading {
   flex: 1;
+  width: 100%;
   min-height: 60vh;
   color: #d5e8dc;
 }
