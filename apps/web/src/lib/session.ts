@@ -3,7 +3,7 @@ import {
   custom,
   parseUnits,
   keccak256,
-  encodePacked,
+  encodeAbiParameters,
   toHex,
   type Address,
   type Hex,
@@ -34,6 +34,8 @@ export type OpenSessionResult = {
   sessionId: Hex;
   txHash: Hex;
   chainId: number;
+  /** Random salt kept in the local session note for off-chain title/description matching. */
+  taskSalt: Hex;
 };
 
 export type OnChainSession = {
@@ -88,8 +90,12 @@ export function formatToken(amount: bigint, decimals: number, symbol = ''): stri
   return symbol ? `${formatted} ${symbol}` : formatted;
 }
 
-function taskHashFromContent(title: string, description: string): Hex {
-  return keccak256(encodePacked(['string', 'string'], [title, description]));
+export function taskHashFromContent(title: string, description: string, salt: Hex): Hex {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(salt)) throw new Error('Task salt must be 32 bytes.');
+  return keccak256(encodeAbiParameters(
+    [{ type: 'string' }, { type: 'string' }, { type: 'bytes32' }],
+    [title, description, salt],
+  ));
 }
 
 function randomSessionId(): Hex {
@@ -302,7 +308,8 @@ export async function openSessionOnChain(
   const sessionId = randomSessionId();
   const worker = (params.worker ?? '0x0000000000000000000000000000000000000000') as Address;
   const duration = BigInt(params.durationSeconds ?? 7 * 24 * 60 * 60);
-  const taskHash = taskHashFromContent(params.title, params.description);
+  const taskSalt = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const taskHash = taskHashFromContent(params.title, params.description, taskSalt);
 
   const allowance = await publicClient.readContract({
     address: contracts.token,
@@ -335,7 +342,7 @@ export async function openSessionOnChain(
   await publicClient.waitForTransactionReceipt({ hash: txHash });
   trackActivity('session_opened', { wallet: account, chainId, ref: sessionId });
 
-  return { sessionId, txHash, chainId };
+  return { sessionId, txHash, chainId, taskSalt };
 }
 
 export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {

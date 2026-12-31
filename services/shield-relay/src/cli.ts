@@ -38,7 +38,16 @@ async function main() {
     case 'gateway': {
       const privateKey = hexFromEnv('CALYX_OHTTP_PRIVATE_KEY', 32);
       if (!privateKey) throw new Error('Set CALYX_OHTTP_PRIVATE_KEY (run `keygen`).');
-      const keys = await gatewayKeyPairFromPrivate(Buffer.from(privateKey.slice(2), 'hex'), Number(process.env.CALYX_OHTTP_KEY_ID ?? 1));
+      const keys = [await gatewayKeyPairFromPrivate(Buffer.from(privateKey.slice(2), 'hex'), Number(process.env.CALYX_OHTTP_KEY_ID ?? 1))];
+      // Rotation overlap: publish old keys until clients have refreshed, then remove them.
+      const previous = hexFromEnv('CALYX_OHTTP_PREVIOUS_KEY', 32);
+      if (previous) {
+        const keyId = Number(process.env.CALYX_OHTTP_PREVIOUS_KEY_ID ?? (keys[0].keyId === 1 ? 0 : keys[0].keyId - 1));
+        if (!Number.isInteger(keyId) || keyId < 0 || keyId > 255 || keyId === keys[0].keyId) {
+          throw new Error('CALYX_OHTTP_PREVIOUS_KEY_ID must be a distinct byte value.');
+        }
+        keys.push(await gatewayKeyPairFromPrivate(Buffer.from(previous.slice(2), 'hex'), keyId));
+      }
       const { rpc, relay } = chainsFromEnv();
       const relayerKey = hexFromEnv('CALYX_RELAYER_PRIVATE_KEY', 32);
       const relayer = relayerKey && relay.length

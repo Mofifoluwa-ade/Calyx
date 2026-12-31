@@ -4,7 +4,7 @@ This document specifies the Phase 2+ shielded pool, proofs, disclosure and migra
 
 **Implementation status (30 December 2026).** The deployed testnet slice (v2) implements deposits with a balance-delta check, the depth-24 tree and 64-root window, the nullifier mapping, variable verifier registration, envelope validation, `spend` with in-pool outputs/public exits (tested only against a mock verifier), ragequit for unapproved labels, and the `CalyxPasses` create/accept/ragequit wrapper. It does **not** implement: deposit-to-commitment value binding, an ASP membership tree or deposit screening, timelocks, deposit pause, a Spend verifier, Pass-to-escrow linkage, note migration, or scoped/Work Proofs. Owner/ASP powers are immediate; approving a deposit label disables that deposit's ragequit.
 
-**Local-only successors (not deployed).** To avoid changing deployed v2 semantics, `CalyxShieldedPoolV3`, `CalyxPassesV3` and `CalyxPrivateEscrow` have been built and unit-tested locally with `MockContextVerifier` only. They bind deposit amounts into outer leaves, use 12 public Spend inputs, add locked deposits with delayed lock-only refunds, proof-based mature exits bypassing label/ASP approval, ASP root expiry, deposit-only pause, timelocked verifier/ASP-manager changes and a `contextHash` verifier interface. Work kinds remain metadata labels and are not linked to `CalyxEscrow` in local v3 either. None of this is deployed, has a real Spend verifier, is wired into `/app`, or is audited. A separate wallet integration backs up v2 Pass notes. See [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md) for the build sequence and [THREAT_MODEL.md](THREAT_MODEL.md) for limits. Everything marked "target", "design" or "local-only" is not live.
+**Local-only successors (not deployed).** To avoid changing deployed v2 semantics, `CalyxShieldedPoolV3`, `CalyxPassesV3` and `CalyxPrivateEscrow` have been built and unit-tested locally with `MockContextVerifier` only; their constructors now restrict deployment to chain 31337 and mark them deprecated prototypes. They bind deposit amounts into outer leaves, use 12 public Spend inputs, add locked deposits with delayed lock-only refunds, proof-based mature exits bypassing label/ASP approval, ASP root expiry, deposit-only pause, timelocked verifier/ASP-manager changes and a `contextHash` verifier interface. Work kinds remain metadata labels and are not linked to `CalyxEscrow` in local v3 either. None of this is deployed, has a real Spend verifier, is wired into `/app`, or is audited. A separate wallet integration backs up v2 Pass notes. See [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md) for the build sequence and [THREAT_MODEL.md](THREAT_MODEL.md) for limits. Everything marked "target", "design" or "local-only" is not live.
 
 Testnet only. Tokens have no value. Scope: Tempo Moderato (42431), Robinhood (46630), Giwa (91342), Elysium (99801). BSC (97) stays on Nym.
 
@@ -23,7 +23,7 @@ One pool per chain and token (or one pool with token-tagged notes; per-token tre
 - **Versioned verifiers (deployed, immediate owner control).** `verifyProof(bytes32 circuitId, bytes32 circuitVersion, bytes calldata proof, bytes32[] calldata publicInputs)`; the pool stores the allowed verifier per `(circuitId, circuitVersion)`. Unknown versions revert. The owner can call `setVerifier` immediately with no timelock and no immutable path. Once a verifier is registered, a malicious owner could register one that approves forged spends, so this is a material trust assumption before value-bearing use.
 - **No admin withdrawal (deployed).** No owner/ASP function calls `token.transfer`; value leaves only through `ragequit` or `spend`. **Design target, not implemented:** timelocked fee/guard parameters and pausing deposits only. The deployed pool has no pause, no fee parameters and no timelock.
 
-#### 1.1.1 `CalyxShieldedPoolV3` (local only, undeployed, mock verifier only)
+#### 1.1.1 `CalyxShieldedPoolV3` (local only, chain-31337-gated, undeployed, mock verifier only)
 
 Implemented in `contracts/src/privacy/CalyxShieldedPoolV3.sol`, with
 `IShieldContextVerifier.sol` and 15 passing forge tests. Not deployed and tested
@@ -69,7 +69,7 @@ still required.
 
 Separate from the public `CalyxEscrow` so the public escrow's approvals remain auditable and its state machine does not acquire private-circuit coupling.
 
-**Local-only contract implemented, undeployed, mock verifier only.** Built in
+**Local-only contract implemented, chain-31337-gated, undeployed, mock verifier only.** Built in
 `contracts/src/privacy/CalyxPrivateEscrow.sol` with 12 passing forge tests over
 `CalyxShieldedPoolV3`. It is not live and has no real Spend verifier, browser
 UI or encrypted session-detail delivery.
@@ -107,7 +107,7 @@ Implemented in `contracts/src/privacy/CalyxPasses.sol` and deployed with the poo
 
 Because the pool has no registered Spend verifier and `CalyxPasses` has no redemption function, an accepted Pass cannot be redeemed or cancelled in the current contract; `/app` therefore disables acceptance and keeps creator ragequit available for unaccepted Passes after the pool ragequit delay while their label is unapproved. Unlocking an accepted Pass would need a new `CalyxPasses` version/redemption flow plus a verifier. Anyone calling `acceptPass` directly on-chain can still lock it permanently in the current contract. Pass kinds are labels on a pool deposit and are **not** linked to a `CalyxEscrow` session, budget or milestone today.
 
-**Local-only `CalyxPassesV3` (undeployed, mock verifier only).** Implemented in `contracts/src/privacy/CalyxPassesV3.sol` with 8 passing forge tests. It calls `pool.depositLocked` with `lock = passes` and `lockId = passLockId(passId)` (`bytes32(passId + 1)`); creates/accepts Passes with optional salted recipient binding; `redeemPass` requires `Accepted`, a 12-input envelope locked to the contract, exact lock id and leaf index, then calls `pool.spend` and marks `Redeemed`; `ragequitPass` (Open, creator-only) and `reclaimExpiredPass` (Open/Accepted after non-zero expiry, anyone triggers, refund always creator) use `pool.refundLockedDeposit`, so v3 ASP approval cannot block refunds. Work kinds remain metadata only and are still not linked to `CalyxEscrow`. No v3 contract is deployed; `/app` still targets deployed v2 and keeps acceptance paused.
+**Local-only `CalyxPassesV3` (chain-31337-gated, undeployed, mock verifier only).** Implemented in `contracts/src/privacy/CalyxPassesV3.sol` with 8 passing forge tests. It calls `pool.depositLocked` with `lock = passes` and `lockId = passLockId(passId)` (`bytes32(passId + 1)`); creates/accepts Passes with optional salted recipient binding; `redeemPass` requires `Accepted`, a 12-input envelope locked to the contract, exact lock id and leaf index, then calls `pool.spend` and marks `Redeemed`; `ragequitPass` (Open, creator-only) and `reclaimExpiredPass` (Open/Accepted after non-zero expiry, anyone triggers, refund always creator) use `pool.refundLockedDeposit`, so v3 ASP approval cannot block refunds. Work kinds remain metadata only and are still not linked to `CalyxEscrow`. No v3 contract is deployed; `/app` still targets deployed v2 and keeps acceptance paused.
 
 The Pass kinds and their current enforcement:
 
@@ -167,9 +167,9 @@ Rules as intended, with the current gap stated:
 - Designated-verifier mode (later): the proof is encrypted or bound to a verifier key so it is verified without becoming a public disclosure. Not implemented.
 - Version bumps are explicit: old verifier versions stay accepted only while a `(circuitId, circuitVersion)` mapping is active; the owner controls that mapping immediately, and migration events are planned rather than implemented.
 
-## 4. Transparent proof path (end state)
+## 4. Proof-system paths (Groth16 selected for v4; WHIR research)
 
-The intended final proof system is transparent and hash-based:
+The practical v4 path is direct Groth16 over BN254 with a circuit-specific trusted setup and a roughly 100-bit classical security target (no post-quantum guarantee). Local `CalyxShieldedPoolV4` custody uses a disposable development setup only. Public use requires an independently verified phase 2 ceremony, a reviewed new profile and new pins. WHIR remains a separate transparent research path, not the selected v4 end state:
 
 - no trusted setup and no ceremony keys;
 - hash-based sumcheck/commitment scheme over a committed witness vector;
@@ -178,9 +178,9 @@ The intended final proof system is transparent and hash-based:
 - post-quantum orientation: security relies on hash collision/preimage resistance and standard coding assumptions rather than pairing-friendly curves;
 - proofs are expected to be large (hundreds of KB), so the OHTTP gateway body cap is raised (`CALYX_MAX_BODY_BYTES`, default 512 KB) and clients would need to batch/split.
 
-**What exists:** a ZKBoo/MPC-in-the-head demo spike (`TransparentHashVerifier`) for a fixed tiny arithmetic circuit, measured in [TRANSPARENT_PROOF_SPIKE.md](TRANSPARENT_PROOF_SPIKE.md). It is not a Spend proof, proves no note relation, and is not registered. A separate local-only v4 research prototype in `packages/shield-circuits/v4` implements a Poseidon-tree Spend relation and a real Solidity WHIR verifier on Anvil (profile 4: about 17.25–17.40M verification gas per proof, about 20.6M complete payment), but it cannot spend v2/v3 notes, is unaudited, and is far above the gas target. The full transparent Spend relation for the v2/v3 Keccak relation and a viable public deployment remain **not implemented or measured**.
+**What exists:** a ZKBoo/MPC-in-the-head demo spike (`TransparentHashVerifier`) for a fixed tiny arithmetic circuit, measured in [TRANSPARENT_PROOF_SPIKE.md](TRANSPARENT_PROOF_SPIKE.md). It is not a Spend proof, proves no note relation, and is not registered. A separate local-only v4 prototype in `packages/shield-circuits/v4` implements the Poseidon-tree Spend relation. Its Groth16 custody path uses a disposable setup (about 320k verification gas) and is chain-31337-only; its WHIR research profile verifies seven proofs on Anvil at about 17.25–17.40M gas per proof (~20.6M complete payment). Neither can spend v2/v3 notes, both are unaudited, and WHIR remains far above the gas target. The full transparent Spend relation for the v2/v3 Keccak relation and a viable public deployment remain **not implemented or measured**.
 
-The dev Groth16 `Spend(24)` circuit stays in the repo as a testnet-only baseline for circuit logic and wallet/relayer end-to-end tests. It must not hold value and is not registered on any pool. No trusted-setup ceremony is run before privacy end-to-end testing; if Groth16 remains an end state after the spike, run an own multi-party ceremony with a published transcript and then bind it to a new verifier version.
+The legacy dev Groth16 `Spend(24)` circuit stays in the repo only as a single-party baseline; it must not hold value and is not registered on any pool. The v4 Groth16 path likewise uses a disposable development key locally. No public registration before an independent multi-party phase 2 ceremony, published transcript/receipts, review and a new immutable verifier/profile.
 
 ## 5. ASP, compliance and ragequit
 
@@ -192,7 +192,7 @@ The dev Groth16 `Spend(24)` circuit stays in the repo as a testnet-only baseline
 - An unapproved deposit can **ragequit** to the original depositor after `ragequitDelay` with a public event and no ASP signature. **Caveat:** approving the label disables ragequit, so the ASP/owner can block this exit path.
 - No admin withdrawal exists. The pool has no pause function and no timelock; owner and ASP powers are immediate. Ownership transfer is two-step, but there is no fee/guard parameter system in the deployed pool.
 
-**Local-only v3 changes (undeployed, mock verifier only):**
+**Local-only v3 changes (chain-31337-gated, undeployed, mock verifier only):**
 
 - ASP roots carry `aspRootTtl` expiry; `approvedAspRoots` history stays append-only but expired roots fail in `spend`.
 - `matureLeaf` + `ragequitWithProof` provide a delayed proof-based exit against a separate mature tree, requiring positive withdrawal and `aspRoot == 0`, sharing the nullifier set and bypassing ASP/label approval. Direct label-gated ragequit is removed. This still needs the real Spend verifier and deployment.
@@ -230,4 +230,4 @@ Target invariants and what the deployed slice (v2) actually satisfies, with loca
 8. **Verifier version mismatch rejects; migration conservation:** unknown `(circuitId, circuitVersion)` reverts; migration is not implemented, so conservation has no live operation to hold over. Versioned note/vault fields exist, but no migration operation does.
 9. **ASP root changes are evented and cannot silently shrink a user's set:** events are emitted on v2, but `approvedAspRoots` is append-only (old roots never expire) and label approval can immediately disable ragequit; the stronger property is not met on v2. Local v3 adds root TTL expiry and a label-independent mature exit, but still lacks the ASP membership tree/screening policy and is undeployed.
 
-The default local run passed 146 Foundry tests and skipped the opt-in native proof bridge. The 46 Shield SDK tests cover envelopes, encryption, vault, tree mirrors and proof experiments. The browser vault covers v2 Pass records. Separate v4 native and Anvil proof tests use a test ledger and cannot spend v2 or v3 notes. See [the build plan](PRIVACY_BUILD_PLAN.md) for the remaining deployment, screening, private escrow, migration and review requirements.
+The default local run passed 146 Foundry tests and skipped the opt-in native proof bridge. The 52 Shield SDK tests, 6 web tests and 12 relay tests cover envelopes, encryption, vault, tree mirrors, proof experiments, finality floors and transport bounds. The browser vault covers v2 Pass records. Separate v4 Groth16 custody and WHIR research runs use a test ledger and disposable setup and cannot spend v2 or v3 notes. See [the build plan](PRIVACY_BUILD_PLAN.md) for the remaining deployment, screening, private escrow, migration and review requirements.

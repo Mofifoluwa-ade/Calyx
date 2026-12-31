@@ -51,13 +51,12 @@ export function LocalShieldWallet() {
       if (!sender) throw Error();
       if (scan) {
         setSession(undefined);
-        const [pool, token, block, zkey, vkey] = (process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD ?? '').split(',');
-        if (!isAddress(pool) || !isAddress(token) || !/^\d+$/.test(block) ||
-            ![zkey, vkey].every(pin => /^[0-9a-f]{64}$/.test(pin))) throw Error();
+        const [pool, token, block] = (process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD ?? '').split(',');
+        if (!isAddress(pool) || !isAddress(token) || !/^\d+$/.test(block)) throw Error();
         const bitmap = field('bitmap');
         if (!/^[01]*$/.test(bitmap)) throw Error();
         const wallet = await openLocalShieldWallet(client, { chainId: 31337, pool, token }, BigInt(block),
-          shieldKeys, form.has('exit') ? 'exit-only' : [...bitmap].map(bit => bit === '1'), { zkey, vkey }, signal);
+          shieldKeys, form.has('exit') ? 'exit-only' : [...bitmap].map(bit => bit === '1'), signal);
         signal.throwIfAborted();
         setSession({ wallet, sender, token, pool, controller });
         setStatus('Confirmed snapshot loaded.');
@@ -116,7 +115,7 @@ export function LocalShieldWallet() {
     </form>
     <p role="status" style={{ overflowWrap: 'anywhere' }}>{status}</p>
     {current && <>
-      <p>Available {String(current.wallet.available)} · Locked {String(current.wallet.locked)} · Awaiting review {String(current.wallet.awaitingApproval)}</p>
+      <p>Approved set {current.wallet.approvedCount} · Available {String(current.wallet.available)} · Locked {String(current.wallet.locked)} · Awaiting review {String(current.wallet.awaitingApproval)}</p>
       <label>Public Shield recipient <textarea readOnly value={stringify(current.wallet.recipient)} /></label>
       {current.wallet.notes.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.locked ? ['Gift', 'Work Payment', 'Payout'][Number(n.kind)] : 'Available'}</p>)}
       {current.wallet.exitCandidates.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.inserted ? 'Inserted' : 'Needs insertion'}{n.locked && ' · Release required'}</p>)}

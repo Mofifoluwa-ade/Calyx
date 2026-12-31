@@ -16,8 +16,8 @@ async function listen(handler) {
   };
 }
 
-async function stack({ relayToken = 'tok', rpcHandler } = {}) {
-  const keys = await generateGatewayKeyPair(1);
+async function stack({ relayToken = 'tok', rpcHandler, keys: providedKeys, gatewayOptions = {} } = {}) {
+  const keys = providedKeys ?? await generateGatewayKeyPair(1);
   const upstreamSeen = [];
   const rpc = await listen(async (req, res) => {
     let body = '';
@@ -28,7 +28,7 @@ async function stack({ relayToken = 'tok', rpcHandler } = {}) {
     res.end(JSON.stringify(reply));
   });
   const gatewaySeen = [];
-  const gatewayHandler = createGatewayHandler({ keys, rpc: { 46630: rpc.url }, relayToken });
+  const gatewayHandler = createGatewayHandler({ keys, rpc: { 46630: rpc.url }, relayToken, ...gatewayOptions });
   const gateway = await listen((req, res) => {
     gatewaySeen.push({ headers: { ...req.headers }, remote: req.socket.remoteAddress });
     return gatewayHandler(req, res);
@@ -135,8 +135,61 @@ test('disallowed RPC methods never reach the upstream', async () => {
 test('eth_getLogs needs a bounded block range', () => {
   assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{}] }), /numeric/);
   assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0x0', toBlock: '0x100000' }] }), /too large/);
+  assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0xzz', toBlock: '0x20' }] }), /numeric/);
+  assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0x20', toBlock: '0x10' }] }), /exceed/);
   assert.equal(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0x10', toBlock: '0x20' }] }), null);
   assert.equal(checkRpcCall({ method: 'eth_getLogs', params: [{ blockHash: '0xabc' }] }), null);
+});
+
+test('gateway accepts rotated key ids and list key configs', async () => {
+  const older = await generateGatewayKeyPair(1);
+  const active = await generateGatewayKeyPair(2);
+  const s = await stack({ keys: [active, older] });
+  try {
+    const configBytes = new Uint8Array(await (await fetch(`${s.gateway.url}/ohttp-keys`)).arrayBuffer());
+    const first = decodeKeyConfigList(configBytes);
+    assert.equal(first.keyId, 2);
+    for (const keyConfig of [active, older]) {
+      const ofetch = createOhttpFetch({ relayUrl: `${s.relay.url}/ohttp`, keyConfig,
+        gatewayOrigin: 'https://gateway.calyx.invalid' });
+      const res = await ofetch('https://gateway.calyx.invalid/rpc/46630', {
+        method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
+      });
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).result, '0xb626');
+    }
+  } finally { s.close(); }
+});
+
+test('gateway rejects malformed log filters without reaching the upstream', async () => {
+  const s = await stack();
+  try {
+    const ofetch = createOhttpFetch({ relayUrl: `${s.relay.url}/ohttp`, keyConfig: s.keys,
+      gatewayOrigin: 'https://gateway.calyx.invalid' });
+    const res = await ofetch('https://gateway.calyx.invalid/rpc/46630', {
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'eth_getLogs',
+        params: [{ fromBlock: '0xnothex', toBlock: '0x20' }] }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).error.code, -32601);
+    assert.equal(s.upstreamSeen.length, 0);
+  } finally { s.close(); }
+});
+
+test('gateway and relay cap oversized upstream bodies', async () => {
+  const s = await stack({
+    rpcHandler: () => ({ jsonrpc: '2.0', id: 1, result: 'x'.repeat(5000) }),
+    gatewayOptions: { maxUpstreamBytes: 1024 },
+  });
+  try {
+    const ofetch = createOhttpFetch({ relayUrl: `${s.relay.url}/ohttp`, keyConfig: s.keys,
+      gatewayOrigin: 'https://gateway.calyx.invalid' });
+    const res = await ofetch('https://gateway.calyx.invalid/rpc/46630', {
+      method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
+    });
+    assert.equal(res.status, 502);
+  } finally { s.close(); }
 });
 
 test('window limiter forgets keys each window', () => {

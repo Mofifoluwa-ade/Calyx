@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { OHTTP_KEYS_TYPE, OHTTP_REQUEST_TYPE, OHTTP_RESPONSE_TYPE } from '@usecalyx/shield-sdk';
-import { HttpError, WindowLimiter, readBody, send } from './http.js';
+import { HttpError, WindowLimiter, readBody, readResponseBytes, send } from './http.js';
 
 /**
  * The OHTTP relay (RFC 9458 §6.2). It sees who is asking but never what:
@@ -17,6 +17,8 @@ export interface RelayOptions {
   /** Shared token the gateway uses to accept only this relay. */
   relayToken?: string;
   maxBodyBytes?: number;
+  /** Cap on an encapsulated response read from the gateway. */
+  maxUpstreamBytes?: number;
   /** Requests per client IP per minute. The count lives in memory only. */
   perClientPerMinute?: number;
   upstreamTimeoutMs?: number;
@@ -29,6 +31,9 @@ export const RELAY_TOKEN_HEADER = 'x-calyx-relay-token';
 
 export function createRelayHandler(options: RelayOptions) {
   const maxBody = options.maxBodyBytes ?? 512 * 1024;
+  // Padded OHTTP responses add a nonce and AEAD tag on top of a size bucket.
+  const maxUpstream = options.maxUpstreamBytes ?? maxBody + 4096;
+  const maxKeyConfig = 16 * 1024;
   const limiter = new WindowLimiter(options.perClientPerMinute ?? 120, 60_000);
   const doFetch = options.fetchImpl ?? fetch;
   const timeout = options.upstreamTimeoutMs ?? 30_000;
@@ -50,7 +55,7 @@ export function createRelayHandler(options: RelayOptions) {
         if (!cachedKeys || Date.now() - cachedKeys.at > 5 * 60_000) {
           const upstream = await doFetch(options.gatewayKeysUrl, { redirect: 'error', signal: AbortSignal.timeout(timeout) });
           if (!upstream.ok) throw new HttpError(502, 'Gateway keys unavailable.');
-          cachedKeys = { body: new Uint8Array(await upstream.arrayBuffer()), at: Date.now() };
+          cachedKeys = { body: await readResponseBytes(upstream, maxKeyConfig), at: Date.now() };
         }
         return send(res, 200, cachedKeys.body, OHTTP_KEYS_TYPE);
       }
@@ -83,7 +88,7 @@ export function createRelayHandler(options: RelayOptions) {
         // Error statuses from the gateway are passed on without their bodies.
         throw new HttpError(upstream.ok ? 502 : upstream.status, 'Gateway error.');
       }
-      return send(res, 200, new Uint8Array(await upstream.arrayBuffer()), OHTTP_RESPONSE_TYPE);
+      return send(res, 200, await readResponseBytes(upstream, maxUpstream), OHTTP_RESPONSE_TYPE);
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 502;
       const message = error instanceof HttpError ? error.message : 'Gateway unreachable.';

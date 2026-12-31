@@ -127,12 +127,13 @@ via_ir = true
       if (!wallet) return scenario(env, prove, null, true, queued, custody);
       const { localWallet } = await import('./wallet.mjs');
       await localWallet(env, repo, dir, hash);
-    }, async (deploy, a, b, token, from) => {
+    }, async (deploy, a, b, token, from, relayer) => {
       verifier = await deploy(generated);
       assert.equal(verifier.codehash, pin);
       console.log(`Verifier ${verifier.bytes} bytes, ${verifier.gasUsed} deploy gas`);
       if (custody) {
-        const pool = await deploy(artifact('CalyxShieldedPoolV4', 'CalyxShieldedPoolV4'), [a, b, token, verifier.address, pin, from]);
+        const pool = await deploy(artifact('CalyxShieldedPoolV4', 'CalyxShieldedPoolV4'),
+          [a, b, token, verifier.address, pin, [from, relayer], 2n, 1n]);
         console.log(`V4 pool ${pool.bytes} bytes, ${pool.gasUsed} deploy gas`);
         return pool;
       }

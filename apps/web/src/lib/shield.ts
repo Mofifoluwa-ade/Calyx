@@ -105,7 +105,36 @@ export function shieldSessionWorkerAddress(
   }
 }
 
-let ohttpFetchCache: { key: string; fetch: Promise<FetchLike> } | null = null;
+const MAX_KEY_CONFIG_BYTES = 16 * 1024;
+const KEY_CONFIG_TTL_MS = 5 * 60_000;
+let ohttpFetchCache: { key: string; fetch: Promise<FetchLike>; expiresAt: number } | null = null;
+
+async function readBounded(response: Response, limit: number): Promise<Uint8Array> {
+  const declared = Number(response.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declared) && declared > limit) throw new Error('Shield response is too large.');
+  if (!response.body) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('Shield response is too large.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.length; }
+  return out;
+}
 
 async function loadGatewayKeyConfig(config: ShieldRelayConfig): Promise<KeyConfig> {
   if (config.pinnedKeyConfig) {
@@ -129,12 +158,12 @@ async function loadGatewayKeyConfig(config: ShieldRelayConfig): Promise<KeyConfi
   if (!response.ok) {
     throw new Error(`Shield relay key config unavailable (HTTP ${response.status}).`);
   }
-  return decodeKeyConfigList(new Uint8Array(await response.arrayBuffer()));
+  return decodeKeyConfigList(await readBounded(response, MAX_KEY_CONFIG_BYTES));
 }
 
 async function getShieldFetch(config: ShieldRelayConfig): Promise<FetchLike> {
   const key = `${config.relayBaseUrl}|${config.gatewayOrigin}|${config.pinnedKeyConfig ?? 'fetched'}`;
-  if (!ohttpFetchCache || ohttpFetchCache.key !== key) {
+  if (!ohttpFetchCache || ohttpFetchCache.key !== key || Date.now() >= ohttpFetchCache.expiresAt) {
     const load = (async () => {
       const keyConfig = await loadGatewayKeyConfig(config);
       return createOhttpFetch({
@@ -143,7 +172,10 @@ async function getShieldFetch(config: ShieldRelayConfig): Promise<FetchLike> {
         gatewayOrigin: config.gatewayOrigin,
       });
     })();
-    ohttpFetchCache = { key, fetch: load };
+    ohttpFetchCache = {
+      key, fetch: load,
+      expiresAt: config.pinnedKeyConfig ? Number.POSITIVE_INFINITY : Date.now() + KEY_CONFIG_TTL_MS,
+    };
     // A failed key fetch should be retried on the next user action.
     load.catch(() => {
       if (ohttpFetchCache?.key === key && ohttpFetchCache.fetch === load) ohttpFetchCache = null;
@@ -156,6 +188,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+function jitterDelay(attempt: number): number {
+  const lower = Math.min(900 + attempt * 150, 5_000);
+  const spread = Math.min(900, lower);
+  const random = new Uint32Array(1);
+  crypto.getRandomValues(random);
+  return lower + (random[0] % (spread + 1));
 }
 
 async function readJson<T>(response: Response): Promise<T | null> {
@@ -175,8 +215,9 @@ async function waitForShieldJob(
   const deadline = Date.now() + timeoutMs;
   const jobUrl = new URL(`/relayer/actions/${jobId}`, config.gatewayOrigin).toString();
   let lastProblem = 'Shield relayer did not confirm the action.';
+  let attempt = 0;
   while (Date.now() < deadline) {
-    await sleep(1200);
+    await sleep(jitterDelay(attempt++));
     try {
       const response = await ohttpFetch(jobUrl, {
         method: 'GET',

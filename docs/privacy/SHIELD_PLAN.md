@@ -2,7 +2,7 @@
 
 Calyx Shield is Calyx's in-house privacy layer for **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia (91342) and Elysium Testnet (99801)**. BNB Smart Chain Testnet (97) keeps Nym Private Agent Mode. Shield does not use Nym. Testnet only; tokens have no value.
 
-This file is the canonical implementation plan and target invariant list — a plan and design target, **not** a description of what is live today. For what is actually deployed and the open gaps (no Spend verifier, no deposit-to-commitment binding on deployed v2, no context binding inside the deployed verified statement, no ASP tree/timelock on deployed v2, immediate owner/ASP powers, Pass kinds not linked to escrow), read [WHITEPAPER.md](WHITEPAPER.md) and [THREAT_MODEL.md](THREAT_MODEL.md). Local-only v3 contracts are not deployed and are tested only with `MockContextVerifier`; see [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md).
+This file is the canonical implementation plan and target invariant list — a plan and design target, **not** a description of what is live today. For what is actually deployed and the open gaps (no Spend verifier, no deposit-to-commitment binding on deployed v2, no context binding inside the deployed verified statement, no ASP tree/timelock on deployed v2, immediate owner/ASP powers, Pass kinds not linked to escrow), read [WHITEPAPER.md](WHITEPAPER.md) and [THREAT_MODEL.md](THREAT_MODEL.md). Local-only v3 contracts are deprecated chain-31337-gated prototypes, not deployed, and tested only with `MockContextVerifier`; the local v4 Groth16 custody prototype is also chain-31337-only with a disposable setup. See [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md).
 
 Detailed design lives in:
 
@@ -43,12 +43,12 @@ OHTTP gateway (operator B: sees content, not IP)
 Onchain per chain
   CalyxEscrow          public sessions + *BySig actions (deployed)
   CalyxShieldedPool    DEPLOYED v2 slice: deposits, tree roots, nullifiers, ASP maps, ragequit; NO Spend verifier
-  CalyxShieldedPoolV3  LOCAL ONLY: 12-input, leaf binding, locks, timelocks, mature exit; mock verifier, undeployed
+  CalyxShieldedPoolV3  LOCAL ONLY (chain-31337-gated): 12-input, leaf binding, locks, timelocks, mature exit; mock verifier, undeployed
   CalyxPasses          DEPLOYED v2 wrapper: create/accept/ragequit; kinds are metadata; no redemption
-  CalyxPassesV3        LOCAL ONLY: locked deposits, redeem/reclaim; mock verifier, undeployed
-  CalyxPrivateEscrow   LOCAL ONLY: invite/market sessions over v3 locked deposits; mock verifier, undeployed
+  CalyxPassesV3        LOCAL ONLY (chain-31337-gated): locked deposits, redeem/reclaim; mock verifier, undeployed
+  CalyxPrivateEscrow   LOCAL ONLY (chain-31337-gated): invite/market sessions over v3 locked deposits; mock verifier, undeployed
   Note vault           Wallet build: encrypted Pass backup and restore
-  Versioned verifiers  ZKBoo demo and local v4 WHIR research only; no live Spend verifier
+  Versioned verifiers  LOCAL: v4 Groth16 development custody and WHIR research; no live Spend verifier
   ERC-5564 / ERC-6538  stealth announcements / meta-addresses
 ```
 
@@ -63,9 +63,9 @@ Onchain per chain
 
 ## 4. Proof system and envelopes
 
-- Dev Groth16 `Spend(24)` is **testnet-only**; single-party development setup. No value may depend on it.
-- End state: transparent hash-based / post-quantum proofs with no trusted setup (target: hash-based sumcheck commitments, Reed-Solomon coding, Keccak Merkle openings and transcript). The measured ZKBoo demo spike is not a Spend proof; the full Spend relation/verifier and proof-system decision gate remain open after privacy end-to-end tests.
-- An own trusted-setup ceremony for Groth16 runs only if Groth16 remains the chosen end state after privacy end-to-end testing, with a published transcript.
+- The legacy dev Groth16 `Spend(24)` baseline is single-party and must never hold value. The selected practical path is direct Groth16 over BN254 for the v4 Spend relation (`spend@4-groth16-dev-1` locally only; roughly 100-bit classical security target, no post-quantum guarantee).
+- Public Groth16 use requires an independent circuit-specific phase 2 ceremony on top of the verified public Powers of Tau phase 1, published transcript/receipts, a new reviewed profile and new pins. Local disposable keys are never registerable.
+- WHIR remains a separate research path with open soundness-regime and cost questions; the ZKBoo demo spike is not a Spend proof. A future quantum-resistant pool is deferred.
 - Every proof is a versioned `ProofEnvelope`: envelope version, proof-system id/version, circuit id/version, chain id, pool, context hash, public inputs, proof bytes, note version.
 - Context hash is computed from reader, expiry, chain, pool, purpose, circuit id/version and statement fields, and checked by `validateEnvelope`. **Gap on deployed v2:** `verifyProof` does not receive the context hash/reader/expiry/purpose, so the proof is not bound to them yet; fix before relying on proof forwarding or expiry. Local v3 adds `IShieldContextVerifier` passing `contextHash`, but only a mock verifier exists and the real statement must bind it. Designated-verifier mode is planned.
 - OHTTP body defaults are sized for large transparent proofs (`CALYX_MAX_BODY_BYTES`, default 512 KB).
@@ -98,10 +98,10 @@ Differentiated proof family: Settled Work, Verified Delivery, Work Record/Reputa
 ## 8. Phases
 
 - **Phase 0/1 (built):** notes/keys/stealth/dev circuit/first verifier, Shield escrow on all four EVM testnets, OHTTP relay/gateway/relayer (hosted deployment pending), worker `shield-*` CLI.
-- **Phase 2 (in progress):** versioned proof envelopes + transparent ZKBoo demo spike + deployed testnet pool/Pass slice with roots/nullifiers/ASP maps/ragequit/versioned verifiers. Local-only v3 pool adds leaf binding, 12 inputs, locks, timelocks, ASP root TTL, deposit-only pause and mature exits, tested with a mock verifier only. Missing: full Spend relation/verifier, real context binding inside the verified statement, real v3 deployment, ASP membership tree/testnet policy.
-- **Phase 3 (partly started locally):** local `CalyxPrivateEscrow` and `CalyxPassesV3` are built and tested with a mock verifier only (undeployed, not wired into `/app`). Still missing: full Pass redemption live, escrow/session linkage for work Pass kinds, real-verifier settlement, browser private-session integration, viewing-key export, anonymity-set UI, relayed proof submission, note migration.
+- **Phase 2 (in progress):** versioned proof envelopes + transparent ZKBoo demo spike + deployed testnet pool/Pass slice with roots/nullifiers/ASP maps/ragequit/versioned verifiers. Deprecated chain-31337-gated local v3 prototypes add leaf binding, 12 inputs, locks, timelocks, ASP root TTL, deposit-only pause and mature exits, tested with a mock verifier only. The local chain-31337-only v4 Groth16 custody prototype binds context, amount, lock and fee/recipient inside its circuit using a disposable setup, with reviewer-quorum screening and separate Gift/Work Payment registries. Missing: independent ceremony/public profile, external audit, deployable verifier, real deployment, ASP membership tree/testnet policy and migration.
+- **Phase 3 (partly started locally):** local `CalyxPrivateEscrow` and `CalyxPassesV3` are deprecated chain-31337-gated prototypes built and tested with a mock verifier only (undeployed, not wired into `/app`). Local v4 has separate Gift and Work Payment/Payout registries with released-payout protection, but work kinds still do not link to escrow sessions. Still missing: full public Pass redemption live, escrow/session linkage for work Pass kinds, real-verifier settlement, browser private-session integration, viewing-key export, anonymity-set UI, relayed proof submission, note migration.
 - **Phase 4:** Work Proofs and scoped disclosure.
-- **Phase 5:** audits/fuzzing, two-operator hosting, transparent verifier rollout and migration.
+- **Phase 5:** audits/fuzzing, two-operator hosting, reviewed v4 Groth16 public profile ceremony/rollout (WHIR remains research) and migration.
 
 ## 9. Invariants
 
@@ -113,7 +113,7 @@ Target invariants (with current deployed status where it differs):
 4. Token issuer freeze remains effective. (Holds; respected at token level.)
 5. Nullifiers are single-use; roots must be in the active window. (Mapping/root-window checks hold; a sound verifier to bind nullifiers is not built.)
 6. Proofs bind chain id, pool, context hash and circuit version. (Chain id/pool/circuit/version/envelope checks hold on deployed v2; context hash/reader/expiry/purpose are not passed into `verifyProof`, so binding is incomplete. Local v3 passes `contextHash` via `IShieldContextVerifier` but has only a mock verifier; the real statement must bind it.)
-7. Ragequit cannot be blocked by ASP or owner. (**Does not hold on deployed v2:** approving the label disables ragequit, and owner/ASP powers are immediate. Local v3 adds delayed proof-based mature exits and lock-only refunds independent of label/ASP state, but is undeployed, mock-tested only and unaudited.)
+7. Ragequit cannot be blocked by ASP or owner. (**Does not hold on deployed v2:** approving the label disables ragequit, and owner/ASP powers are immediate. Local v3 and v4 add delayed proof-based mature exits and lock-only refunds independent of label/ASP state, but both are chain-31337-only undeployed prototypes and unaudited.)
 8. Migration conserves value (old notes spent = new notes + fees). (Not implemented.)
 9. Dev Groth16 setup is never used for value. (Holds: not registered; testnet-only.)
 10. Calyx Passes always display Gift vs Work Payment/Payout type. (Holds; work kinds now say "escrow link pending" because kinds are metadata only.)
@@ -125,7 +125,7 @@ Target invariants (with current deployed status where it differs):
 | --- | --- |
 | `packages/shield-circuits/` | circom circuits, dev Groth16 setup, tree mirror, chain smoke |
 | `packages/shield-sdk/` | keys, stealth, session keys, notes, relay authorizations, proof envelopes, poolV3 helpers, encrypted Pass backups, OHTTP/BHTTP |
-| `contracts/src/privacy/` | ERC-5564/6538, dev Groth16 verifier, ZKBoo demo verifier, deployed v2 pool/Pass testnet slice, local-only undeployed v3 pool/Passes/PrivateEscrow (mock verifier only) |
+| `contracts/src/privacy/` | ERC-5564/6538, ZKBoo demo verifier, deployed v2 pool/Pass testnet slice, deprecated chain-31337-gated v3 pool/Passes/PrivateEscrow prototypes (mock verifier only), and chain-31337-only v4 Groth16 custody pool/Pass registries (disposable setup) |
 | `services/shield-relay/` | OHTTP relay, allowlisted gateway, relayer |
 | `services/agent-worker/` | Nym mode on BSC; Shield mode on Tempo/Robinhood/Giwa/Elysium |
 | `apps/web/` | public escrow flow; Shield keys/worker actions, OHTTP reads when configured and Pass history and eligible creator refunds UI; private sessions, viewing-key export and anonymity-set UI are not built |

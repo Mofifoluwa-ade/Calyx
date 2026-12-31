@@ -67,7 +67,7 @@ function passLabel(kind: number) {
 /**
  * Calyx Passes panel. Reads the deployed CalyxShieldedPool and CalyxPasses on
  * the selected testnet. Only the creator refund path is enabled. V2 has no
- * redemption function and no transparent Spend verifier is registered, so an
+ * redemption function and no Spend verifier is registered, so an
  * accepted Pass would be locked permanently; acceptance is disabled and the
  * UI says why.
  */

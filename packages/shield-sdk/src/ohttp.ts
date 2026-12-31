@@ -72,6 +72,28 @@ export interface KeyConfig {
   publicKey: Uint8Array;
 }
 
+/** Power-of-two buckets hide request/response sizes from the relay and gateway. */
+export const DEFAULT_PADDING_BUCKETS: readonly number[] = [
+  512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536, 131_072, 262_144, 524_288,
+];
+
+/** RFC 9292 permits zero padding after a known-length message. */
+export function padBhttpMessage(message: Uint8Array, buckets: readonly number[] = DEFAULT_PADDING_BUCKETS): Uint8Array {
+  if (buckets.length === 0) return message;
+  let target = buckets[buckets.length - 1];
+  for (const bucket of buckets) {
+    if (message.length <= bucket) {
+      target = bucket;
+      break;
+    }
+  }
+  if (message.length > target) target = Math.ceil(message.length / 4096) * 4096;
+  if (target === message.length) return message;
+  const padded = new Uint8Array(target);
+  padded.set(message);
+  return padded;
+}
+
 /** RFC 9458 §3 key configuration for our single supported suite. */
 export function encodeKeyConfig(config: KeyConfig): Uint8Array {
   if (config.publicKey.length !== NPK) throw new Error('X25519 public keys are 32 bytes.');
@@ -134,7 +156,11 @@ export interface EncapsulatedRequest {
   open(encapsulatedResponse: Uint8Array): Promise<BinaryResponse>;
 }
 
-export async function encapsulateRequest(config: KeyConfig, request: BinaryRequest): Promise<EncapsulatedRequest> {
+export async function encapsulateRequest(
+  config: KeyConfig,
+  request: BinaryRequest,
+  options: { paddingBuckets?: readonly number[] | false } = {},
+): Promise<EncapsulatedRequest> {
   const hpke = suite();
   const hdr = header(config.keyId);
   const recipientPublicKey = await hpke.kem.deserializePublicKey(config.publicKey.buffer.slice(
@@ -143,7 +169,9 @@ export async function encapsulateRequest(config: KeyConfig, request: BinaryReque
   ) as ArrayBuffer);
   const sender = await hpke.createSenderContext({ recipientPublicKey, info: concat(REQUEST_LABEL, Uint8Array.of(0), hdr) });
   const enc = new Uint8Array(sender.enc);
-  const ct = new Uint8Array(await sender.seal(encodeRequest(request)));
+  const encoded = encodeRequest(request);
+  const padded = options.paddingBuckets === false ? encoded : padBhttpMessage(encoded, options.paddingBuckets);
+  const ct = new Uint8Array(await sender.seal(padded));
   const secret = new Uint8Array(await sender.export(RESPONSE_LABEL, Math.max(NN, NK)));
   return {
     body: concat(hdr, enc, ct),
@@ -232,7 +260,8 @@ export async function decapsulateRequest(keys: GatewayKeyPair, body: Uint8Array)
     async seal(response) {
       const responseNonce = randomBytes(Math.max(NN, NK));
       const { key, nonce } = responseKeys(secret, enc, responseNonce);
-      return concat(responseNonce, gcm(key, nonce).encrypt(encodeResponse(response)));
+      // Pad responses too, so the relay cannot fingerprint action types by size.
+      return concat(responseNonce, gcm(key, nonce).encrypt(padBhttpMessage(encodeResponse(response))));
     },
   };
 }
@@ -252,6 +281,8 @@ export interface OhttpFetchOptions {
   gatewayOrigin: string;
   /** Transport used to reach the relay. Defaults to globalThis.fetch. */
   transportFetch?: FetchLike;
+  /** Disable or override fixed size buckets (tests may set false). */
+  paddingBuckets?: readonly number[] | false;
 }
 
 /**
@@ -288,7 +319,7 @@ export function createOhttpFetch(options: OhttpFetchOptions): FetchLike {
       path: `${url.pathname}${url.search}`,
       headers,
       body,
-    });
+    }, { paddingBuckets: options.paddingBuckets });
     const relayed = await transport(options.relayUrl, {
       method: 'POST',
       credentials: 'omit',

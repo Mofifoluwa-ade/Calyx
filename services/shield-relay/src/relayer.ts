@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -55,8 +55,12 @@ export interface RelayerOptions {
   gasCap?: bigint;
   /** Jobs queued or sending at once, over all chains. */
   maxPending?: number;
+  /** Jobs queued or sending at once for one worker identity. */
+  maxPendingPerClient?: number;
   /** Accepted actions per minute, over all clients. */
   perMinute?: number;
+  /** Accepted actions per minute for one worker identity. */
+  perClientPerMinute?: number;
   /** Test hook: use these clients in place of HTTP ones. */
   clients?: Record<number, { public: PublicClient; wallet: WalletClient }>;
 }
@@ -65,6 +69,8 @@ export type JobState = 'queued' | 'sending' | 'submitted' | 'confirmed' | 'faile
 
 export interface Job {
   id: string;
+  /** Internal worker-quota key; never returned in job status. */
+  client?: string;
   kind: RelayAction['kind'];
   chainId: number;
   state: JobState;
@@ -99,17 +105,20 @@ export class Relayer {
   private readonly options: Required<Omit<RelayerOptions, 'clients' | 'privateKey' | 'chains'>>;
   private minuteWindow = 0;
   private minuteCount = 0;
+  private minuteClients = new Map<string, number>();
 
   constructor(options: RelayerOptions) {
     this.account = privateKeyToAccount(options.privateKey);
     this.options = {
       maxDeadlineSeconds: options.maxDeadlineSeconds ?? 3600,
       minDeadlineSeconds: options.minDeadlineSeconds ?? 60,
-      minDelayMs: options.minDelayMs ?? 0,
+      minDelayMs: options.minDelayMs ?? 1_000,
       maxDelayMs: options.maxDelayMs ?? 15_000,
       gasCap: options.gasCap ?? 800_000n,
       maxPending: options.maxPending ?? 50,
+      maxPendingPerClient: options.maxPendingPerClient ?? 3,
       perMinute: options.perMinute ?? 60,
+      perClientPerMinute: options.perClientPerMinute ?? 10,
     };
     if (this.options.maxDelayMs < this.options.minDelayMs) throw new Error('maxDelayMs must be >= minDelayMs.');
     if (this.options.minDeadlineSeconds * 1000 < this.options.maxDelayMs) {
@@ -144,7 +153,10 @@ export class Relayer {
 
   job(id: string): Job | undefined {
     this.prune();
-    return this.jobs.get(id);
+    const job = this.jobs.get(id);
+    if (!job) return undefined;
+    const { client: _client, ...visible } = job;
+    return visible;
   }
 
   /** Validates and simulates an action, then queues it. Throws RelayRejected. */
@@ -165,24 +177,34 @@ export class Relayer {
     if (action.deadline < now + BigInt(this.options.minDeadlineSeconds)) throw new RelayRejected(400, 'Deadline too soon.');
     if (action.deadline > now + BigInt(this.options.maxDeadlineSeconds)) throw new RelayRejected(400, 'Deadline too far ahead.');
 
-    const replayKey = `${action.chainId}:${action.worker.toLowerCase()}:${action.nonce}`;
+    const clientKey = action.worker.toLowerCase();
+    const replayKey = `${action.chainId}:${clientKey}:${action.nonce}`;
     if (this.seen.has(replayKey)) throw new RelayRejected(409, 'This authorization was already submitted.');
-    const pending = [...this.jobs.values()].filter((job) => job.state === 'queued' || job.state === 'sending').length;
-    if (pending >= this.options.maxPending) throw new RelayRejected(503, 'Relayer busy.');
+    const active = [...this.jobs.values()].filter((job) => job.state === 'queued' || job.state === 'sending');
+    if (active.length >= this.options.maxPending) throw new RelayRejected(503, 'Relayer busy.');
+    if (active.filter((job) => job.client === clientKey).length >= this.options.maxPendingPerClient) {
+      throw new RelayRejected(429, 'Too many pending actions for this client.');
+    }
     const minute = Math.floor(Date.now() / 60_000);
     if (minute !== this.minuteWindow) {
       this.minuteWindow = minute;
       this.minuteCount = 0;
+      this.minuteClients.clear();
     }
     if (this.minuteCount >= this.options.perMinute) throw new RelayRejected(429, 'Relayer rate limit reached.');
+    if ((this.minuteClients.get(clientKey) ?? 0) >= this.options.perClientPerMinute) {
+      throw new RelayRejected(429, 'Relayer per-client rate limit reached.');
+    }
 
     const data = encodeAction(action);
     const gas = await this.simulate(runtime, data);
     this.minuteCount += 1;
+    this.minuteClients.set(clientKey, (this.minuteClients.get(clientKey) ?? 0) + 1);
     this.seen.set(replayKey, Date.now());
 
     const job: Job = {
       id: randomBytes(16).toString('hex'),
+      client: clientKey,
       kind: action.kind,
       chainId: action.chainId,
       state: 'queued',
@@ -190,11 +212,12 @@ export class Relayer {
       updatedAt: Date.now(),
     };
     this.jobs.set(job.id, job);
-    const delay = this.options.minDelayMs + Math.floor(Math.random() * (this.options.maxDelayMs - this.options.minDelayMs + 1));
+    const delay = randomInt(this.options.minDelayMs, this.options.maxDelayMs + 1);
     setTimeout(() => {
       runtime.queue = runtime.queue.then(() => this.send(runtime, job, data, gas)).catch(() => undefined);
     }, delay).unref?.();
-    return { ...job };
+    const { client: _client, ...visible } = job;
+    return visible;
   }
 
   /** Waits for a job to leave the queued/sending/submitted states (tests and CLI). */
@@ -203,7 +226,10 @@ export class Relayer {
     while (Date.now() < until) {
       const job = this.jobs.get(id);
       if (!job) throw new Error('Unknown job.');
-      if (job.state === 'confirmed' || job.state === 'failed') return { ...job };
+      if (job.state === 'confirmed' || job.state === 'failed') {
+        const { client: _client, ...visible } = job;
+        return visible;
+      }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     throw new Error('Timed out waiting for relay job.');

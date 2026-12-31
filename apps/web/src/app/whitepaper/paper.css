@@ -1,0 +1,249 @@
+.wp {
+  --title: #12352e;
+  --body: #40534b;
+  --accent: #137349;
+  max-width: 1160px;
+  padding: 0 clamp(18px, 4vw, 48px);
+  margin: auto;
+}
+html[data-theme='dark'] .wp {
+  --title: #f7f6ec;
+  --body: #c1d4c9;
+  --accent: var(--mint);
+}
+.wp > header,
+.wp nav,
+.wp-brand,
+.wp-app,
+.wp nav a,
+.wp article footer a,
+.wp figcaption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wp > header,
+.wp nav {
+  gap: clamp(12px, 2.5vw, 32px);
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 700;
+  font-size: 14px;
+}
+.wp-brand {
+  margin-right: auto;
+  font-size: 25px;
+  letter-spacing: -0.075em;
+  font-weight: 800;
+}
+.wp-app {
+  padding: 12px 18px;
+  border-radius: 30px;
+  color: var(--paper);
+  background: var(--title);
+}
+.wp main {
+  color: var(--body);
+}
+.wp main [id] {
+  scroll-margin-top: 36px;
+}
+.wp-intro {
+  margin: clamp(46px, 6vw, 82px) auto 44px;
+  text-align: center;
+}
+.wp main small {
+  font:
+    500 12px/1.5 'DM Mono',
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.wp main :is(h1, h2, h3) {
+  font:
+    600 clamp(34px, 5vw, 50px) / 1.1 'Playfair Display',
+    Georgia,
+    serif;
+  color: var(--title);
+  letter-spacing: -0.05em;
+  margin: 14px 0 24px;
+}
+.wp main h1 {
+  font-size: clamp(34px, 7.7vw, 90px);
+  margin: 22px 0 30px;
+  line-height: 1.02;
+}
+.wp main em {
+  color: var(--accent);
+}
+.wp main p {
+  font-size: clamp(17px, 2vw, 20px);
+  font-weight: 500;
+  line-height: 1.74;
+  margin: 0 0 1.15em;
+  letter-spacing: -0.015em;
+}
+.wp .wp-intro p {
+  max-width: 660px;
+  margin: auto;
+  line-height: 1.58;
+}
+.wp-cover {
+  aspect-ratio: 3;
+  background: url('/paper-valley.svg') center / cover;
+  border-radius: 22px;
+}
+.wp nav {
+  flex-wrap: wrap;
+}
+.wp nav a:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+.wp article {
+  max-width: 680px;
+  margin: auto;
+}
+.wp article section,
+.wp article footer {
+  margin: clamp(60px, 8vw, 98px) auto;
+}
+.wp article a {
+  font-weight: 700;
+  color: var(--accent);
+}
+.wp main a:hover,
+.wp > header a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.wp article strong {
+  color: var(--title);
+}
+.wp article footer a {
+  padding: 19px 0;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+.wp figure {
+  margin: 40px 0;
+  border-radius: 18px;
+}
+.wp-receipt {
+  background: var(--card);
+  padding: clamp(22px, 4vw, 40px);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px #12352e0b;
+}
+.wp figcaption {
+  justify-content: space-between;
+}
+.wp-receipt div {
+  height: 12px;
+  background: linear-gradient(to right, #18845a 59.1%, #ecba55 59.1% 60%, #9cddbd 60%);
+  border-radius: 9px;
+  margin: 22px 0;
+}
+.wp dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 0;
+  row-gap: 12px;
+}
+.wp dd {
+  margin: 0;
+  font-family: 'DM Mono', monospace;
+  text-align: right;
+}
+.wp :is(dt, dd):last-of-type {
+  border-top: 1px dashed var(--line);
+  padding-top: 16px;
+  font-weight: bold;
+}
+.wp-plate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  background: #103c34;
+  color: #fffbee;
+  --accent: #b7efc8;
+  --title: #fffbee;
+}
+.wp-shield {
+  background: linear-gradient(120deg, #d5f1d6, #faeac2);
+  --accent: #14693f;
+  --title: #12352e;
+}
+.wp-plate div {
+  padding-left: 6%;
+  flex: none;
+}
+.wp main .wp-plate small {
+  font-size: 10px;
+}
+.wp main h3 {
+  margin: 18px 0 0;
+  font-size: clamp(35px, 6vw, 46px);
+}
+.wp-plate svg {
+  width: 46%;
+  margin: 4% 2% 4% 0;
+}
+@media (max-width: 680px) {
+  .wp-cover {
+    aspect-ratio: 2;
+    border-radius: 14px;
+  }
+  .wp main small {
+    font-size: 10px;
+  }
+  .wp > header {
+    font-size: 12px;
+  }
+  .wp-app {
+    padding: 10px 12px;
+  }
+  .wp nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .wp nav a:last-child {
+    grid-column: span 2;
+    margin: 6px 0 0;
+  }
+  .wp-plate {
+    flex-direction: column;
+    text-align: center;
+  }
+  .wp-plate div {
+    padding: 30px 8px 0;
+  }
+  .wp-plate svg {
+    width: 65%;
+    margin: 0;
+    max-width: 240px;
+  }
+  .wp main h3 {
+    margin-top: 10px;
+  }
+  .wp figure {
+    margin: 30px 0;
+  }
+}
+@media (max-width: 360px) {
+  .wp main h1 {
+    font-size: 9.8vw;
+  }
+  .wp > header {
+    gap: 8px;
+  }
+  .wp-brand {
+    font-size: 21px;
+  }
+  .wp-app {
+    white-space: nowrap;
+    gap: 4px;
+  }
+}

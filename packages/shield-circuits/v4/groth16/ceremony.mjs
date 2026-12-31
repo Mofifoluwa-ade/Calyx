@@ -1,9 +1,19 @@
 // Offline coordinator / contributor commands. Never load wallet or operator keys.
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { powersOfTau, zKey } from 'snarkjs';
+
+const require = createRequire(import.meta.url);
+function toolVersion(name) {
+  try {
+    return JSON.parse(readFileSync(join(dirname(require.resolve(name)), '..', 'package.json'), 'utf8')).version;
+  } catch {
+    return 'unknown';
+  }
+}
 
 const tauDigest = '982372c867d229c236091f767e703253249a9b432c1710b4f326306bfa2428a17b06240359606cfe4d580b10a5a1f63fbed499527069c18ae17060472969ae6e';
 const circuitDigest = '7927482fdd1fc3b74fe115e838baa66eb5339af069a562faa355b09182f95de8';
@@ -37,10 +47,22 @@ async function main([command, r1cs, tau, directory, previous, expected, contribu
   }
   if (command !== 'verify') await verify(out);
   const result = {
-    command, circuitDigest, tauDigest, previousSha256: expected, contributor, contribution,
+    receiptVersion: 1,
+    createdAt: new Date().toISOString(),
+    command,
+    circuitDigest,
+    r1csSha256: await digest(r1cs),
+    tauDigest,
+    previousSha256: expected,
+    contributor,
+    contribution,
     zkeySha256: await digest(command === 'verify' ? previous : out),
+    nodeVersion: process.version,
+    platform: `${process.platform}-${process.arch}`,
+    snarkjsVersion: toolVersion('snarkjs'),
+    note: 'Local unsigned receipt; independence and secret erasure require external attestations.',
   };
-  writeFileSync(join(directory, 'receipt.json'), JSON.stringify(result, null, 2), { flag: 'wx' });
+  writeFileSync(join(directory, 'receipt.json'), JSON.stringify(result, null, 2), { flag: 'wx', mode: 0o600 });
   console.log(result);
 }
 try {

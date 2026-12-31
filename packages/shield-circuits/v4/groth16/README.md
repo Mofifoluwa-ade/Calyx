@@ -48,12 +48,14 @@ It checks the block hash again after replay, the pool scope, counters, the
 ordered event digest and both tree roots. Each rescan starts from scratch.
 This detects inconsistent pages against a trusted checkpoint; a provider
 that invents the entire chain view is outside that guarantee. The test
-uses one confirmation and approves every inserted leaf. A public deployment
-needs chain-specific finality and a source of screening decisions.
+uses one confirmation and approves every inserted leaf; the web wallet
+exposes `shieldFinalityConfirmations` and a minimum approved-count floor. A
+public deployment needs chain-specific finality and a source of screening
+decisions. The indexer is published as `@usecalyx/shield-sdk/sparkIndex`;
+note secrets and derived keys stay local.
 
 The scenario uses these public events and locally derived keys to select
 inputs. After a refund it rolls Anvil back, rescans and reapplies the refund.
-The SDK indexer stays outside the published package allowlist.
 
 ### 31 December 2026: local Anvil results
 
@@ -82,28 +84,38 @@ with outputs. The experiment did not reach a sub-1M complete payment.
 
 ### Custody integration
 
-On 31 December 2026, `--browser --custody` passed all nine real-proof
-cases on Anvil. The two extra cases were a released Work Payment exit
-after the deadline on a reverted branch, and an unlocked note exit, both
-after screening expired. The dedicated Chrome worker produced the accepted
-payment proof in 47.527 seconds. The main page heap does not measure worker
-memory. Node proving ranged from 22.478 to 98.732 seconds under concurrent
-load. The pool runtime was 15,003 bytes (7,685,297 deployment gas), and
-the generated verifier was 4,203 bytes (962,023 deployment gas).
+An earlier 31 December 2026 `--browser --custody` run (before the audit
+quorum/deposit changes) passed all nine real-proof cases on Anvil, including
+Chrome's accepted payment proof in 47.527 seconds. Node proving ranged from
+22.478 to 98.732 seconds under concurrent load.
+
+After the 31 December audit follow-up (2–10 reviewer quorum with fresh-vote
+renewal, minimum deposit, verify-before-mutate and canonical public-input
+checks), the local `--custody` scenario passed all nine real-proof cases
+again on disposable keys: payment, recovery, withdrawal with fee, Gift
+funding/redemption, Work Payment funding/release, expired Gift refund,
+event-only recovery after rollback and sparse mature exits. The pool runtime
+is 15,989 bytes (7,951,984 deployment gas), and the generated verifier is
+4,080 bytes (935,397 deployment gas). Node proving took 16.9–30.4 seconds
+in that local run with 391–496 MiB sampled RSS. A fresh `--browser --custody`
+rerun after the audit fixes also passed all nine cases: Chrome's accepted
+payment proof took 25.608 seconds, and that browser-produced payment used
+3,718,731 gas including verification.
 
 | Custody action | Gas including verification |
 | --- | ---: |
-| Payment | 3,714,395 |
-| Withdrawal with fee | 626,257 |
-| Gift funding | 3,953,503 |
-| Gift redemption | 3,534,509 |
-| Work Payment funding | 3,700,289 |
-| Work Payment settlement | 3,539,512 |
-| Expired Gift funding | 3,648,427 |
+| Payment | 3,718,767 |
+| Withdrawal with fee | 630,595 |
+| Gift funding | 3,957,854 |
+| Gift redemption | 3,538,907 |
+| Work Payment funding | 3,704,640 |
+| Work Payment settlement | 3,543,959 |
+| Expired Gift funding | 3,652,790 |
 
-Verification alone used 319,764–319,765 gas. Reviewer updates, release,
-refund and sparse insertions are separate transactions. These are local
-measurements. See the [interactive wallet instructions](../../../../docs/privacy/SHIELD_V4_HANDOFF.md).
+Verification alone used 319,771–319,772 gas. Reviewer updates, release,
+refund and sparse insertions are separate transactions. These are disposable
+local measurements, not a production benchmark. See the
+[interactive wallet instructions](../../../../docs/privacy/SHIELD_V4_HANDOFF.md).
 
 `--custody --browser` selects the chain-31337-only `CalyxShieldedPoolV4`
 and its separate Gift and Work Payment instances. The recipient redeems
@@ -117,8 +129,14 @@ index and can narrow the anonymity set. The local operator approves all
 leaves explicitly for the scripted test. `buildScreeningSnapshot` requires
 the reviewer to bind decisions to the chain/pool/token scope, block hash,
 height, leaf and index. Omitted, pending or blocked entries are ineligible.
-No live reviewer is provisioned. `exit-only` replay needs no reviewer bitmap
-and returns zero available balance. The pool checks release at withdrawal.
+No live reviewer is provisioned. The local `--custody` pool configures two
+Anvil accounts as reviewers with threshold two; each review snapshot needs
+both votes, expires after one day and can be renewed with fresh votes. The
+wallet enforces an optional approved-count privacy floor. `exit-only` replay
+needs no reviewer bitmap and returns zero available balance. The pool checks
+release at withdrawal. The worker reads `/shield/artifacts.json` from the
+same origin instead of accepting page-supplied pins. Approval of local
+artifacts is for Anvil only; never publish or register them.
 
 ### Preparing an independent ceremony
 
@@ -138,7 +156,10 @@ Each participant independently rebuilds the circuit, checks the previous
 hash against an authenticated publication and contributes on their own
 machine. Publish the resulting zkey, receipt and signed hashes; verify the
 chain of contributions and each participant's inclusion independently.
-Keep private randomness off logs, backups and shared machines. Erase local
+Receipts now record UTC time, R1CS digest, Node/platform and snarkjs version
+and are written owner-readable, but they are unsigned local records: the
+script still cannot certify independence, erasure or attestations. Keep
+private randomness off logs, backups and shared machines. Erase local
 secrets and retire disposable environments. The setup relies on at least
 one honest contributor in each phase. A valid initial file alone provides
 no phase 2 security. The script cannot certify independence or erasure.

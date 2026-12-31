@@ -19,6 +19,8 @@ import { getAddress, isAddress, isHex, keccak256, stringToHex, toHex, encodeAbiP
 export const PROOF_ENVELOPE_VERSION = 1 as const;
 export const PROOF_CONTEXT_DOMAIN = 'CalyxProofContext@1';
 export const PROOF_CONTEXT_DOMAIN_HASH = keccak256(stringToHex(PROOF_CONTEXT_DOMAIN)) as Hex;
+/** SDK-created envelopes may not outlive this short disclosure window. */
+export const MAX_PROOF_EXPIRY_SECONDS = 3600;
 
 export interface ProofSystemDescriptor {
   /** e.g. "groth16-dev" or "transparent-hash" */
@@ -126,6 +128,10 @@ export function createProofEnvelope(input: ProofEnvelopeInput): ProofEnvelope {
   if (!input.circuit?.id || !input.circuit?.version) throw new Error('circuit id and version are required.');
   if (!isAddress(input.pool)) throw new Error('pool must be an address.');
   if (!Array.isArray(input.publicInputs) || input.publicInputs.length === 0) throw new Error('publicInputs must be a non-empty array.');
+  const now = Math.floor(Date.now() / 1000);
+  if (input.context.expiry > now + MAX_PROOF_EXPIRY_SECONDS) {
+    throw new Error(`Proof envelope expiry may be at most ${MAX_PROOF_EXPIRY_SECONDS} seconds from now.`);
+  }
   const normalizedInputs = input.publicInputs.map((value, index) => requireBytes32(value, `publicInputs[${index}]`));
   const proof = requireHex(input.proof, 'proof');
   const contextHash = proofContextHash({

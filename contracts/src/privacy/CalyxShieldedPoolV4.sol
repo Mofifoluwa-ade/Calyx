@@ -82,7 +82,12 @@ contract CalyxShieldedPoolV4 is SparkTree {
     IV4Asset public immutable token;
     IV4Spend public immutable verifier;
     uint256 public immutable scope;
-    address public immutable screening;
+    uint128 public immutable minimumDeposit;
+    /// Distinct reviewers required to activate an ASP root. Even a compromised
+    /// reviewer cannot publish a root alone; production sets should also keep a
+    /// published bitmap and a minimum approved-set floor in the wallet.
+    uint256 public immutable threshold;
+    mapping(address => bool) public isReviewer;
     CalyxPassesV4 public immutable gifts;
     CalyxPassesV4 public immutable escrow;
     mapping(uint256 => CalyxPassesV4) public wrapperAt;
@@ -93,7 +98,12 @@ contract CalyxShieldedPoolV4 is SparkTree {
     mapping(uint256 => bool) public matureRoots;
     uint256 public matureRoot;
     bytes32 public approvedRoot;
+    bytes32 public approvedPoolRoot;
+    uint256 public approvedCount;
     uint256 public validUntil;
+    uint256 public approvalRound;
+    mapping(bytes32 => uint256) private approvals;
+    mapping(bytes32 => mapping(address => bool)) private approvedBy;
     uint256 private spendCount;
     uint256 private lockChanges;
     bytes32 private history;
@@ -103,7 +113,8 @@ contract CalyxShieldedPoolV4 is SparkTree {
     event Spent(bytes32 indexed nullifier);
     event LockOpened(uint256 index, address wrapper, uint256 id, uint128 amount, uint256 kind);
     event LockClosed(uint256 index);
-    event Screened(bytes32 root, uint256 count, uint256 expiry);
+    event Screened(bytes32 root, bytes32 poolRoot, uint256 count, uint256 expiry);
+    event ReviewerApproved(bytes32 indexed proposal, address indexed reviewer, uint256 approvals);
     event Matured(uint256 index, uint256 root);
 
     modifier guarded() {
@@ -113,12 +124,27 @@ contract CalyxShieldedPoolV4 is SparkTree {
         busy = false;
     }
 
-    constructor(address a, address b, IV4Asset asset, IV4Spend v, bytes32 pin, address asp) SparkTree(a, b) {
+    constructor(
+        address a,
+        address b,
+        IV4Asset asset,
+        IV4Spend v,
+        bytes32 pin,
+        address[] memory reviewers,
+        uint256 threshold_,
+        uint128 minimumDeposit_
+    ) SparkTree(a, b) {
         require(block.chainid == 31337 && address(v).code.length > 0 && address(v).codehash == pin);
-        require(address(asset).code.length > 0 && asp != address(0));
+        require(address(asset).code.length > 0 && minimumDeposit_ > 0);
+        require(reviewers.length >= 2 && reviewers.length <= 10 && threshold_ >= 2 && threshold_ <= reviewers.length);
+        for (uint256 i; i < reviewers.length; ++i) {
+            require(reviewers[i] != address(0) && !isReviewer[reviewers[i]]);
+            isReviewer[reviewers[i]] = true;
+        }
         token = asset;
         verifier = v;
-        screening = asp;
+        threshold = threshold_;
+        minimumDeposit = minimumDeposit_;
         gifts = new CalyxPassesV4(false);
         escrow = new CalyxPassesV4(true);
         matureRoot = root;
@@ -137,12 +163,30 @@ contract CalyxShieldedPoolV4 is SparkTree {
         return (nextIndex, root, bytes32(0), spendCount, lockChanges, scope, history);
     }
 
-    function approveRoot(bytes32 value, uint256 reviewedRoot) external {
-        require(msg.sender == screening && value != 0 && uint256(value) < FIELD);
+    /// Threshold approval over one published review snapshot. Each reviewer
+    /// submits the same (aspRoot, poolRoot, approvedCount) tuple. The tuple is
+    /// activated only when `threshold` distinct reviewers agree.
+    function approveRoot(bytes32 value, uint256 reviewedRoot, uint256 approvedCount_) external {
+        require(isReviewer[msg.sender] && value != 0 && uint256(value) < FIELD);
         require(roots[reviewedRoot], "unknown review snapshot");
-        approvedRoot = value;
-        validUntil = block.timestamp + 1 days;
-        emit Screened(value, nextIndex, validUntil);
+        require(approvedCount_ > 0 && approvedCount_ <= nextIndex, "invalid approved count");
+        if (
+            approvedRoot == value && approvedPoolRoot == bytes32(reviewedRoot) && approvedCount == approvedCount_
+                && block.timestamp < validUntil
+        ) return;
+        bytes32 proposal = keccak256(abi.encode(value, reviewedRoot, approvedCount_, approvalRound));
+        require(!approvedBy[proposal][msg.sender], "already reviewed");
+        approvedBy[proposal][msg.sender] = true;
+        uint256 votes = ++approvals[proposal];
+        emit ReviewerApproved(proposal, msg.sender, votes);
+        if (votes == threshold) {
+            approvedRoot = value;
+            approvedPoolRoot = bytes32(reviewedRoot);
+            approvedCount = approvedCount_;
+            validUntil = block.timestamp + 1 days;
+            ++approvalRound;
+            emit Screened(value, bytes32(reviewedRoot), approvedCount_, validUntil);
+        }
     }
 
     function deliver(uint256 index, uint256 leaf, bytes calldata ciphertext) private {
@@ -154,6 +198,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
     }
 
     function depositWithDelivery(uint128 amount, uint256 commitment, bytes calldata ciphertext) external guarded {
+        require(amount >= minimumDeposit);
         uint256 balance = token.balanceOf(address(this));
         require(token.transferFrom(msg.sender, address(this), amount));
         require(token.balanceOf(address(this)) == balance + amount);
@@ -217,6 +262,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
             abi.decode(e.proof, (uint256[2], uint256[2][2], uint256[2]));
         uint256[20] memory f;
         for (uint256 i; i < 12; ++i) {
+            require(uint256(e.publicInputs[i]) < FIELD);
             f[i] = uint256(e.publicInputs[i]);
         }
         f[12] = scope;
@@ -247,23 +293,22 @@ contract CalyxShieldedPoolV4 is SparkTree {
         } else {
             require(roots[uint256(w[0])] && w[2] == approvedRoot && block.timestamp < validUntil);
         }
+        CalyxPassesV4 consumedWrapper;
+        uint256 consumedIndex;
         if (w[9] != 0) {
-            uint256 index = uint256(w[11]);
-            CalyxPassesV4 wrapper = wrapperAt[index];
-            require(address(wrapper) != address(0) && uint160(address(wrapper)) == uint256(w[9]));
-            wrapper.consume(index, uint256(w[10]));
-            if (w[2] != 0) action = wrapper == gifts ? "gift:redeem" : "escrow:settle";
-            close(index);
+            consumedIndex = uint256(w[11]);
+            consumedWrapper = wrapperAt[consumedIndex];
+            require(
+                address(consumedWrapper) != address(0) &&
+                    uint160(address(consumedWrapper)) == uint256(w[9])
+            );
+            if (w[2] != 0) action = consumedWrapper == gifts ? "gift:redeem" : "escrow:settle";
         }
+        CalyxPassesV4 openedWrapper;
         if (t.wrapper != address(0)) {
             require(t.refund == msg.sender && t.kind <= 2);
-            CalyxPassesV4 wrapper = t.kind == 0 ? gifts : escrow;
-            require(t.wrapper == address(wrapper));
-            wrapper.open(nextIndex, t.id, t.amount, t.deadline, t.refund);
-            wrapperAt[nextIndex] = wrapper;
-            history = keccak256(abi.encode(history, uint256(3), nextIndex, t.wrapper, t.id, t.amount, t.kind));
-            ++lockChanges;
-            emit LockOpened(nextIndex, t.wrapper, t.id, t.amount, t.kind);
+            openedWrapper = t.kind == 0 ? gifts : escrow;
+            require(t.wrapper == address(openedWrapper));
             action = "lock:fund";
         } else {
             require(t.deadline == 0 && t.refund == address(0) && t.id == 0 && t.amount == 0 && t.kind == 0);
@@ -277,7 +322,19 @@ contract CalyxShieldedPoolV4 is SparkTree {
         }
         require(keccak256(bytes(e.purpose)) == keccak256(abi.encodePacked(action, ":0x", hexed)));
         bytes memory params = _parameters();
+        // Verify before touching wrapper, nullifier, tree or payout state.
         verify(e, t, params);
+        if (w[9] != 0) {
+            consumedWrapper.consume(consumedIndex, uint256(w[10]));
+            close(consumedIndex);
+        }
+        if (t.wrapper != address(0)) {
+            openedWrapper.open(nextIndex, t.id, t.amount, t.deadline, t.refund);
+            wrapperAt[nextIndex] = openedWrapper;
+            history = keccak256(abi.encode(history, uint256(3), nextIndex, t.wrapper, t.id, t.amount, t.kind));
+            ++lockChanges;
+            emit LockOpened(nextIndex, t.wrapper, t.id, t.amount, t.kind);
+        }
         spent[w[1]] = true;
         ++spendCount;
         history = keccak256(abi.encode(history, uint256(2), w[1]));

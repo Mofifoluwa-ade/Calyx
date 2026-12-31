@@ -20,7 +20,15 @@
     "dist/proofEnvelope.js", "dist/proofEnvelope.d.ts",
     "dist/relay.js", "dist/relay.d.ts",
     "dist/sessionKeys.js", "dist/sessionKeys.d.ts",
-    "dist/stealth.js", "dist/stealth.d.ts"
+    "dist/stealth.js", "dist/stealth.d.ts",
+    "dist/sparkField.js", "dist/sparkField.d.ts",
+    "dist/sparkPoseidon.js", "dist/sparkPoseidon.d.ts",
+    "dist/sparkSpend.js", "dist/sparkSpend.d.ts",
+    "dist/sparkStatement.js", "dist/sparkStatement.d.ts",
+    "dist/sparkWallet.js", "dist/sparkWallet.d.ts",
+    "dist/sparkIndex.js", "dist/sparkIndex.d.ts",
+    "dist/sparkScreening.js", "dist/sparkScreening.d.ts",
+    "dist/zkboo.js", "dist/zkboo.d.ts"
   ],
   "description": "Calyx Shield client SDK: signature-derived keys, ERC-5564 stealth addresses, per-session worker keys, relayed escrow authorizations and note helpers",
   "type": "module",
@@ -74,6 +82,38 @@
     "./stealth": {
       "types": "./dist/stealth.d.ts",
       "import": "./dist/stealth.js"
+    },
+    "./sparkField": {
+      "types": "./dist/sparkField.d.ts",
+      "import": "./dist/sparkField.js"
+    },
+    "./sparkPoseidon": {
+      "types": "./dist/sparkPoseidon.d.ts",
+      "import": "./dist/sparkPoseidon.js"
+    },
+    "./sparkSpend": {
+      "types": "./dist/sparkSpend.d.ts",
+      "import": "./dist/sparkSpend.js"
+    },
+    "./sparkStatement": {
+      "types": "./dist/sparkStatement.d.ts",
+      "import": "./dist/sparkStatement.js"
+    },
+    "./sparkWallet": {
+      "types": "./dist/sparkWallet.d.ts",
+      "import": "./dist/sparkWallet.js"
+    },
+    "./sparkIndex": {
+      "types": "./dist/sparkIndex.d.ts",
+      "import": "./dist/sparkIndex.js"
+    },
+    "./sparkScreening": {
+      "types": "./dist/sparkScreening.d.ts",
+      "import": "./dist/sparkScreening.js"
+    },
+    "./zkboo": {
+      "types": "./dist/zkboo.d.ts",
+      "import": "./dist/zkboo.js"
     }
   },
   "scripts": {

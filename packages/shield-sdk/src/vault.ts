@@ -23,6 +23,8 @@ export const NOTE_VAULT_FORMAT = 'calyx-note-vault' as const;
 export const NOTE_VAULT_VERSION = 1 as const;
 export const NOTE_VAULT_KDF = 'scrypt' as const;
 export const NOTE_VAULT_CIPHER = 'chacha20poly1305' as const;
+export const MIN_VAULT_PASSPHRASE_LENGTH = 8;
+export const MIN_NOTE_VAULT_SCRYPT_N = 2 ** 14;
 
 export interface NoteVaultScryptParams {
   N: number;
@@ -87,10 +89,15 @@ const ZERO_BYTES32 = `0x${'00'.repeat(32)}`;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 function requirePassphrase(passphrase: string): string {
-  if (typeof passphrase !== 'string' || passphrase.length === 0) {
-    throw new Error('A non-empty vault passphrase is required.');
+  if (typeof passphrase !== 'string') throw new Error('A vault passphrase is required.');
+  // Normalize before length checking and key derivation so visually identical
+  // composed/decomposed passphrases open the same backup.
+  const normalized = passphrase.normalize('NFC');
+  if ([...normalized].length < MIN_VAULT_PASSPHRASE_LENGTH) {
+    throw new Error(`Vault passphrase must be at least ${MIN_VAULT_PASSPHRASE_LENGTH} characters.`);
   }
-  return passphrase;
+  if (normalized.trim().length === 0) throw new Error('Vault passphrase cannot be blank.');
+  return normalized;
 }
 
 function requireBytes32(value: unknown, name: string): Hex {
@@ -107,8 +114,8 @@ function optionalBytes32(value: unknown, name: string): Hex | undefined {
 
 function validateScryptParams(params: NoteVaultScryptParams): NoteVaultScryptParams {
   const { N, r, p, dkLen } = params;
-  if (!Number.isInteger(N) || N < 2 || N > 2 ** 18 || (N & (N - 1)) !== 0) {
-    throw new Error('Vault scrypt N must be a power of two between 2 and 2^18.');
+  if (!Number.isInteger(N) || N < MIN_NOTE_VAULT_SCRYPT_N || N > 2 ** 18 || (N & (N - 1)) !== 0) {
+    throw new Error('Vault scrypt N must be a power of two between 2^14 and 2^18.');
   }
   if (!Number.isInteger(r) || r < 1 || r > 32) throw new Error('Vault scrypt r must be between 1 and 32.');
   if (!Number.isInteger(p) || p < 1 || p > 16) throw new Error('Vault scrypt p must be between 1 and 16.');

@@ -20,8 +20,12 @@ export function artifact(file, name) {
 }
 
 export async function onAnvil(test, customPool, port = 0) {
+  // Start in the past so tests that fast-forward Anvil (expiry and mature
+  // exits) can still create envelopes within the SDK's one-hour wall-clock cap.
+  const timestamp = Math.floor(Date.now() / 1000) - 10 * 86400;
   const node = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '31337',
-    '--hardfork', 'prague', '--gas-limit', '30000000', '--accounts', '2'], {
+    '--hardfork', 'prague', '--gas-limit', '30000000', '--accounts', '3',
+    '--timestamp', String(timestamp)], {
     stdio: ['ignore', 'pipe', 'inherit'], env: { HOME: process.env.HOME, PATH: process.env.PATH },
   });
   try {
@@ -35,7 +39,7 @@ export async function onAnvil(test, customPool, port = 0) {
     });
     const client = createPublicClient({ transport: http(url, { retryCount: 0 }), pollingInterval: 20 });
     assert.equal(await client.getChainId(), 31337);
-    const [from, relayer] = await client.request({ method: 'eth_accounts' });
+    const [from, relayer, outsider] = await client.request({ method: 'eth_accounts' });
     const gas = toHex(16_777_216);
     const tx = async (data, to, sender = from, reject = false) => {
       const hash = await client.request({ method: 'eth_sendTransaction', params: [{ from: sender, to, data, gas }] });
@@ -68,9 +72,9 @@ export async function onAnvil(test, customPool, port = 0) {
     const b = await deploy(store, [params, 21888n]);
     const token = await deploy(artifact('LegacyTestToken', 'LegacyTestToken'));
     if (customPool) {
-      const pool = await customPool(deploy, a.address, b.address, token.address, from);
+      const pool = await customPool(deploy, a.address, b.address, token.address, from, relayer);
       const config = { pool: pool.address, token: token.address, chainId: 31337 };
-      return await test({ client, from, relayer, config, token, pool, deploy });
+      return await test({ client, from, relayer, outsider, config, token, pool, deploy });
     }
     const nonce = BigInt(await client.getTransactionCount({ address: from }));
     const predicted = getContractAddress({ from, nonce: nonce + 2n });

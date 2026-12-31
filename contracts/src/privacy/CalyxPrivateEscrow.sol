@@ -132,6 +132,9 @@ contract CalyxPrivateEscrow {
     }
 
     constructor(address pool_) {
+        // DEPRECATED local prototype. Known H6 issues: commitment/worker
+        // binding and squat-locking. Superseded by explicit Pass custody.
+        require(block.chainid == 31337, "local prototype only");
         require(pool_ != address(0), "pool");
         pool = CalyxShieldedPoolV3(pool_);
     }

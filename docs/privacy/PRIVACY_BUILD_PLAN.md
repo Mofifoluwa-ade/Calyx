@@ -4,7 +4,8 @@ Status: **testnet-only build plan and exact status record, 31 December 2026.**
 This document separates what is deployed, what exists only in local tests, and
 what is still missing before Calyx privacy is end to end. It does not claim that
 the v3 contracts, private escrow, encrypted note vault or full Spend proof are
-live. Testnet tokens have no value.
+live; local v4 is a disposable-development prototype only. Testnet tokens have
+no value.
 
 Scope: **Tempo Moderato (42431), Robinhood Chain Testnet (46630), Giwa Sepolia
 (91342) and Elysium Testnet (99801)** use Calyx Shield. BNB Smart Chain
@@ -41,19 +42,19 @@ disabled.
 | --- | --- | --- | --- |
 | `CalyxShieldedPool` (v2) | **Deployed testnet slice** on all four Shield chains | 15 forge tests | No Spend verifier, no ASP root, no deposit-to-commitment binding, no timelock, no deposit pause, no ASP root expiry, label-gated ragequit can be disabled, immediate owner/ASP powers |
 | `CalyxPasses` (v2) | **Deployed testnet slice** on all four Shield chains | 8 forge tests | No redemption function; accepted Pass is permanently locked; kinds are metadata only, not linked to `CalyxEscrow`; `/app` acceptance paused |
-| `CalyxShieldedPoolV3` | **Built locally, undeployed**; tested only with `MockContextVerifier` | 15 forge tests | No real Spend verifier; no audit; no deployment; no browser integration |
-| `CalyxPassesV3` | **Built locally, undeployed**; tested only with `MockContextVerifier` | 8 forge tests | No real Spend verifier; no deployment; does not link work kinds to `CalyxEscrow` |
-| `CalyxPrivateEscrow` | **Built locally, undeployed**; tested only with `MockContextVerifier` | 12 forge tests | No real Spend verifier; no deployment; session metadata, budget band and amounts remain public on-chain; no encrypted session-detail delivery or browser UI |
+| `CalyxShieldedPoolV3` | **Deprecated chain-31337-gated local prototype**; tested only with `MockContextVerifier` | 15 forge tests | No real Spend verifier; no audit; no deployment; no browser integration |
+| `CalyxPassesV3` | **Deprecated chain-31337-gated local prototype**; tested only with `MockContextVerifier` | 8 forge tests | No real Spend verifier; no deployment; does not link work kinds to `CalyxEscrow` |
+| `CalyxPrivateEscrow` | **Deprecated chain-31337-gated local prototype**; tested only with `MockContextVerifier` | 12 forge tests | No real Spend verifier; no deployment; session metadata, budget band and amounts remain public on-chain; no encrypted session-detail delivery or browser UI |
 | SDK `poolV3` helpers | **Built locally** | SDK tests, cross-checked fixed vectors against Solidity | No prover or verifier |
 | Pass note vault (`apps/web/src/lib/passVault.ts`) | **Integrated in the local wallet build** | Storage, migration and backup tests | Requires matching Shield keys; legacy records stay in plaintext until migrated. No recovery service or passkey lock |
-| Versioned proof envelope | **Implemented + tested** | Fixed cross-language vectors | Deployed v2 verifier call does not receive `contextHash`; v3 passes `contextHash` via `IShieldContextVerifier`, but only a mock verifier exists |
+| Versioned proof envelope | **Implemented + tested** | Fixed cross-language vectors; SDK expiry cap of one hour | Deployed v2 verifier call does not receive `contextHash`; local v3 passes `contextHash` via `IShieldContextVerifier` with a mock verifier; local v4 binds context-hash limbs in the Groth16 circuit |
 | Transparent ZKBoo spike | **Demo spike only** | Forge + SDK tests; 137 reps, 113,984-byte proof, ~3.2M Foundry verify gas | Not a Spend proof, not registered |
 | Dev Groth16 `Spend(24)` | **Dev baseline only** | Circuit/verifier tests | Single-party setup; not registered; not used for value |
-| V4 Groth16, custody, screening and browser worker | **Local only** | [Operator handoff](SHIELD_V4_HANDOFF.md), [proof measurements](../../packages/shield-circuits/v4/groth16/README.md) | Independent ceremony, operators, live reviewer, public profile, app rollout and migration outstanding |
-| Transparent Spend | **V4 research only** | 16 Noir constraint checks, native WHIR proofs and seven real proofs verified in Solidity on Anvil | About 17.25–17.40M verification gas over 3 transactions (profile 4). No public pool has a registered verifier. |
+| V4 Groth16, custody, screening and browser worker | **Local only, chain 31337** | [Operator handoff](SHIELD_V4_HANDOFF.md), [proof measurements](../../packages/shield-circuits/v4/groth16/README.md); nine-proof Anvil custody run in Node and a fresh Chrome worker rerun | Independent ceremony, operators, live reviewer, public profile, app rollout and migration outstanding; delivery/recipient binding, EIP-712 scope and output-kind bounds remain deploy gates |
+| WHIR v4 research profile | **Local research only** | 16 Noir constraint checks, native WHIR proofs and seven real proofs verified in Solidity on Anvil | About 17.25–17.40M verification gas over 3 transactions (profile 4); soundness regime and aggregation open. No public pool has a registered verifier. |
 | Hosted two-operator OHTTP relay/gateway | **Missing** | Code + Anvil E2E exist | No public endpoint or separate operators; configured `/app` fails closed |
 | Note migration operation | **Missing** | Version tags exist | No v1/v2/v3 migration flow |
-| ASP membership tree / screening / timelock rollout | **Partly local only** | v3 timelock, deposit-only pause and ASP root TTL are local tests | Not deployed; no production ASP tree or screening policy |
+| ASP membership tree / screening / timelock rollout | **Partly local only** | v3 timelock/root TTL and v4 reviewer-quorum screening snapshot are local prototypes | Not deployed; no production ASP tree, reviewer policy or appeals process |
 | Work Proofs / scoped disclosure / designated-verifier mode | **Missing** | Design only | No circuits or verifiers |
 | External audit / fuzzing / reproducible build report | **Missing** | Internal unit tests only | Not production-ready |
 
@@ -68,7 +69,7 @@ arbitrary deposit commitments are not bound to the deposited amount, owner/ASP
 powers are immediate, ASP roots never expire, approving a label disables
 ragequit, and accepted Passes cannot be redeemed or cancelled.
 
-### 3.2 `CalyxShieldedPoolV3` (local only, mock verifier only)
+### 3.2 `CalyxShieldedPoolV3` (deprecated chain-31337-gated local prototype, mock verifier only)
 
 Implemented in `contracts/src/privacy/CalyxShieldedPoolV3.sol` with
 `IShieldContextVerifier.sol` and `contracts/test/ShieldedPoolV3.t.sol`:
@@ -102,9 +103,10 @@ Implemented in `contracts/src/privacy/CalyxShieldedPoolV3.sol` with
 
 All 15 tests pass locally (`forge test --match-contract ShieldedPoolV3Test`),
 but every proof check uses `MockContextVerifier`. The contract is **not
-deployed and has no compatible Spend verifier**.
+deployed, its constructor requires chain 31337 and it has no compatible Spend
+verifier**.
 
-### 3.3 `CalyxPassesV3` (local only, mock verifier only)
+### 3.3 `CalyxPassesV3` (deprecated chain-31337-gated local prototype, mock verifier only)
 
 Implemented in `contracts/src/privacy/CalyxPassesV3.sol` with 8 passing forge
 tests. It wraps v3 locked deposits:
@@ -124,7 +126,7 @@ tests. It wraps v3 locked deposits:
 This contract is **not deployed**; `/app` still targets the deployed v2
 `CalyxPasses` and acceptance stays paused.
 
-### 3.4 `CalyxPrivateEscrow` (local only, mock verifier only)
+### 3.4 `CalyxPrivateEscrow` (deprecated chain-31337-gated local prototype, mock verifier only)
 
 Implemented in `contracts/src/privacy/CalyxPrivateEscrow.sol` with 12 passing
 forge tests:
@@ -146,7 +148,7 @@ forge tests:
   Open/Active after expiry, refund to requester) call `pool.refundLockedDeposit`
   and still obey the pool delay.
 
-Limits: **undeployed**, mock verifier only, no encrypted session-detail
+Limits: **chain-31337-gated, undeployed**, mock verifier only, no encrypted session-detail
 delivery, and on-chain session metadata, participants, budget/amounts and timing
 remain public. The unbuilt full Spend relation must enforce commitment opening,
 value conservation, range checks, lock binding and ASP membership.
@@ -174,7 +176,7 @@ value conservation, range checks, lock binding and ASP membership.
   from spendable funds. V2 acceptance stays disabled even if a verifier is
   subsequently registered. V2 has no redemption entry point.
 
-### 3.6 V4 research (local, incompatible with v2 and v3)
+### 3.6 V4 prototype (local only, chain 31337, incompatible with v2 and v3)
 
 `SparkTree` and `SparkPoseidon` match SDK depth-24 vectors. Moving the two
 parameter contracts to separate deployments reduced the tree harness init
@@ -188,7 +190,9 @@ tree is abstract and cannot hold tokens. The SDK scanner consumes a complete
 confirmed snapshot, checks roots and decrypts matching outputs locally.
 Live event indexing, ASP policy and chain reorg handling remain integration work.
 
-`packages/shield-circuits/v4` contains a separate Noir circuit for ownership,
+**Selected practical path — direct Groth16.** The v4 Spend relation is also compiled to Circom 2.2.2 (`--O2`: 24,526 constraints, 20 public inputs) and proved in a local Groth16 custody pool (`CalyxShieldedPoolV4`) with separate Gift and Work Payment registries. The profile is `calyx-groth16-dev@1` / `spend@4-groth16-dev-1`, envelope v1/note v4. It uses a disposable development key only (roughly 100-bit classical security target on BN254; no post-quantum guarantee). Local nine-proof Anvil custody passes cover payment, recovery, withdrawal, Gift redemption, Work Payment release/refund, released-payout protection and mature exit, with reviewer quorum/expiry-renewal checks. This is a local prototype, not deployable.
+
+`packages/shield-circuits/v4` also contains a separate Noir circuit for ownership,
 depth-24 pool and ASP paths, mature exits, two output slots, fees, withdrawal,
 nullifier, value conservation and wrapper funding. The 12 envelope inputs
 are supplemented by the circuit's scope, two context limbs, binding hash
@@ -202,7 +206,7 @@ flows against a test token and a test-controlled approval root. It left 22
 units in the pool after a 59-unit withdrawal, 1-unit fee and 18-unit refund
 from a 100-unit deposit. The delayed exit was checked separately in memory.
 
-The separate `calyx-whir-evm@3` profile ran seven proofs through Solidity
+The separate `calyx-whir-evm@3` research profile ran seven proofs through Solidity
 on a disposable Anvil chain, without FFI. The sparse R1CS and two-template
 matrix layout cut verification from profile 2's roughly 920M gas across 96
 transactions to about 26.1–26.2M gas across 3 transactions; profile 3 used
@@ -227,7 +231,8 @@ public rollout, and WHIR soundness-regime choices (capacity-style
 conjectured versus proven Johnson bounds) and aggregation still need a
 decision. The test ledger has controlled eligibility, synthetic tokens and
 fixed wrapper identities. It does not implement a production pool, the v3
-contracts or browser proving. See the [reproduction commands and
+contracts or browser proving. The separate Groth16 custody ledger does
+include a dedicated browser-worker proof run. See the [reproduction commands and
 measurements](../../packages/shield-circuits/v4/README.md).
 
 ## 4. Remaining build sequence and gates
@@ -236,7 +241,8 @@ measurements](../../packages/shield-circuits/v4/README.md).
 
 The local integration uses a circuit-specific Groth16 verifier. WHIR
 remains research. The v4 relation uses note v4 and envelope v1 with a
-distinct development profile. Review these bindings before freezing it:
+distinct development profile. Review these bindings plus the audit residual
+gates before freezing it:
 
 1. depth-24 Poseidon membership with separate ASP and maturity domains;
 2. note opening with token, amount, ownerKey, blinding, kind, lock, lockId,
@@ -246,7 +252,9 @@ distinct development profile. Review these bindings before freezing it:
    relayer fee;
 5. token/chain/pool/root binding and ASP root membership with expiry;
 6. `contextHash` included in the verified statement/Fiat-Shamir transcript;
-7. lock record and deposit leaf index binding.
+7. lock record and deposit leaf index binding;
+8. encrypted delivery/recipient key binding, per-pool/chain EIP-712 domain and
+   viewing-key scope, and output-one kind range checks before public use.
 
 Prepare the [independent setup and hosting handoff](SHIELD_V4_HANDOFF.md).
 Require a verified phase 2 transcript and new public pins before deployment.
@@ -293,22 +301,25 @@ From the repo root (Node 20+ is used for the SDK in this workspace):
 cd contracts
 /Users/sage/.foundry/bin/forge test
 # Default run: 146 passed, 0 failed, 1 skipped; the native WHIR check is opt-in.
-#   ShieldedPoolV3Test 15, CalyxPassesV3Test 8, CalyxPrivateEscrowTest 12,
-#   deployed ShieldedPoolTest 15, CalyxPassesTest 8, TransparentHashVerifierTest 6,
-#   SparkTreeTest 7, WhirMatrixTest 8.
+# Suites include deployed v2 pool/Pass, chain-gated v3/PassesV3/PrivateEscrow,
+# proof envelope, ZKBoo spike, Spark tree/Poseidon, WHIR matrix and Groth16 ledger.
 
 cd ..
 # Use Node 24 for the browser storage tests.
 npm run build --workspace @usecalyx/shield-sdk
 npm test --workspace @usecalyx/shield-sdk
-node --test apps/web/test/passVault.test.mjs
-# Local v4 prototype; requires Nargo 1.0.0. Native proof and optional Forge
-# integration instructions are in packages/shield-circuits/v4/README.md.
+npm test --workspace @calyx/web
+npm test --workspace @calyx/shield-relay
+# Local v4 research/constraint checks; requires Nargo 1.0.0.
 npm run test:v4:constraints --workspace @calyx/shield-circuits
+# Local Groth16 custody needs Circom 2.2.2 and a disposable phase-2 key.
+# See packages/shield-circuits/v4/groth16/README.md; never register the key.
 ```
 
-All v3 and private escrow tests use `MockContextVerifier`. The v4 experiment
-uses a different commitment and tree and cannot enable v3 settlement.
+All v3 and private escrow tests use `MockContextVerifier`; their contracts are
+chain-31337-only deprecated prototypes. The v4 prototype uses a different
+commitment, tree and development proof library and cannot enable v1/v2/v3
+settlement.
 
 ## 6. Definition of done for privacy end to end
 
@@ -332,5 +343,6 @@ documented honestly:
 - public docs updated to describe only what is actually deployed and measured.
 
 Until then, the honest summary is: **deployed v2 pool/Pass slice with no
-verifier, local v3 contract tests with a mock verifier, browser encryption
-and backup for v2 Pass records, experimental v4 circuits, and no hosted OHTTP.**
+verifier, deprecated chain-gated local v3 contract tests with a mock verifier,
+browser encryption and backup for v2 Pass records, a local v4 Groth16 custody
+prototype with a disposable setup, WHIR research, and no hosted OHTTP.**

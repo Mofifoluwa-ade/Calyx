@@ -185,6 +185,10 @@ contract CalyxShieldedPoolV3 {
     }
 
     constructor(address token_, address aspManager_, uint64 ragequitDelay_, uint64 configDelay_, uint64 aspRootTtl_) {
+        // DEPRECATED local prototype superseded by CalyxShieldedPoolV4. Known
+        // design flaws (H5): tree-index double-spend hazard and unmatureable
+        // output notes. Keep local-only so it can never be deployed by accident.
+        require(block.chainid == 31337, "local prototype only");
         require(token_ != address(0), "token");
         require(aspManager_ != address(0), "asp");
         require(ragequitDelay_ > 0, "ragequit delay");

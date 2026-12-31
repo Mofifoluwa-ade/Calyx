@@ -114,6 +114,7 @@ export function NewSessionView() {
         chainId,
         title: title.trim(),
         description: description.trim(),
+        taskSalt: outcome.taskSalt,
       });
       reloadNotes();
       await refreshAll();

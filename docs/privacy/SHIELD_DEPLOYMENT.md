@@ -42,7 +42,7 @@ Status and limits:
 - The Spend verifier is **not registered** on any pool, and `CalyxPasses` has
   **no redemption function** at all. An accepted Pass is therefore locked
   permanently in the current contract; unlocking it would need a new
-  `CalyxPasses` version/redemption flow plus a transparent Spend verifier.
+  `CalyxPasses` version/redemption flow plus a registered Spend verifier.
   The `/app` Pass UI disables new funding and acceptance. Acceptance could still be called
   directly on-chain; do not accept a Pass.
 - **Open contract gaps** (see [THREAT_MODEL.md](THREAT_MODEL.md)): the deployed
@@ -53,8 +53,9 @@ Status and limits:
   `setLabelApproved`, `setAspRoot`) are immediate with no timelock, pause or
   ASP root expiry; approving a label disables ragequit. Do not register a
   Spend verifier or hold value in this pool version. Local-only v3 contracts
-  add contract-level fixes for later deployment but are not live and still
-  require the real transparent Spend verifier and audit.
+  add contract-level fixes for later deployment but are deprecated,
+  chain-31337-gated prototypes; they are not live and still require the real
+  Spend verifier and audit.
 - The `/app` reads `passCount` and `getPass` through the OHTTP read transport
   when relay configuration is present. Pass history is public on-chain.
 - Pass kind, amount, creator, recipient hash, accepter and ragequit are public.
@@ -67,9 +68,13 @@ Status and limits:
 ### Local-only successors (not deployed)
 
 `CalyxShieldedPoolV3`, `CalyxPassesV3` and `CalyxPrivateEscrow` are built and
-tested locally only, using `MockContextVerifier`; there are no testnet addresses
-for them. They are not used by `/app`, have no real Spend verifier and are not
-audited. See [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md) and
+tested locally only, using `MockContextVerifier`; their constructors now
+require `block.chainid == 31337` and they are deprecated prototypes. The local
+v4 Groth16 custody pool and its Gift/Work Payment Pass registries are also
+chain-31337-only development prototypes with a disposable setup. There are no
+testnet addresses for any of them. They are not used by `/app`, have no public
+Spend verifier and are not audited. See [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md),
+[SHIELD_V4_HANDOFF.md](SHIELD_V4_HANDOFF.md) and
 [SHIELD_POOL_DESIGN.md](SHIELD_POOL_DESIGN.md). The deployed v2 pool and Pass
 contracts above stay unchanged.
 
@@ -296,8 +301,9 @@ wallet.
 - **Vercel / Calyx web host:** sees IP, user agent and URLs for page loads,
   `/api/sessions`, `/api/activity`, `/api/faucet`, `/admin` and other normal
   HTTP requests. OHTTP does not carry page loads or Next.js API calls.
-- **OHTTP relay:** sees client IP, ciphertext length and timing. Size/timing
-  are not padded or batched.
+- **OHTTP relay:** sees client IP and timing. Messages use power-of-two
+  size-bucket padding, but there is no batching, so timing and bucket sizes
+  remain observable.
 - **OHTTP gateway:** sees decrypted RPC/action content and the relay IP. Run by
   a different operator from the relay.
 - **Relayer inside gateway:** sees each signed worker/requester action before
@@ -318,8 +324,9 @@ wallet.
 - `services/shield-relay/test/e2e-anvil.test.mjs` passes end-to-end on Anvil:
   requester voucher signature → worker `settleSessionBySig` through OHTTP
   relay/gateway/relayer, claim, withdraw and replay/foreign-escrow rejection.
-- `packages/shield-sdk` + `services/shield-relay` tests pass 35/35 after latest
-  `shield-sdk`/`shield-relay` builds.
+- Shield SDK tests pass 52/52 and relay/gateway/relayer tests pass 12/12 after
+  latest builds. Web public tests (`npm test --workspace=@calyx/web`) pass 6/6,
+  including the local v4 wallet finality/approved-count floor checks.
 - Live testnet smoke (2026-12-29): on Giwa Sepolia, the SDK commitment was
   checked against `CalyxShieldedPool.computeCommitment`, then `CalyxPasses.createPass`
   was called from the deployer for a 1 tUSD Gift Pass. Tx
@@ -334,9 +341,11 @@ wallet.
   deposit-to-commitment binding, no context binding inside the verified
   statement, no ASP membership tree/timelock, no Pass escrow linkage and no
   live in-pool private escrow. Local-only undeployed `CalyxShieldedPoolV3`,
-  `CalyxPassesV3` and `CalyxPrivateEscrow` are
-  mock-tested only; they do not change this. The browser OHTTP path is built
-  but unconfigured builds use direct RPC and page loads/API routes/wallet
+  `CalyxPassesV3` and `CalyxPrivateEscrow` are deprecated chain-31337-gated
+  mock-tested prototypes; the v4 Groth16 custody pool is a chain-31337-only
+  development prototype with a disposable setup. None changes this. The
+  browser OHTTP path is built with power-of-two padding and response caps, but
+  unconfigured builds use direct RPC and page loads/API routes/wallet
   submission stay outside OHTTP. See [WHITEPAPER.md](WHITEPAPER.md),
   [THREAT_MODEL.md](THREAT_MODEL.md) and
   [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md).

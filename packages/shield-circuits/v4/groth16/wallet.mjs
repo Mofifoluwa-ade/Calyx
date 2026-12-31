@@ -1,13 +1,13 @@
 // Interactive, disposable Anvil reviewer. Never serve contributor files.
 import { createInterface } from 'node:readline/promises';
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fieldToHex } from '../../../shield-sdk/dist/sparkField.js';
 import { readSparkSnapshot } from '../../../shield-sdk/dist/sparkIndex.js';
 import { sparkScope } from '../../../shield-sdk/dist/sparkSpend.js';
 import { buildScreeningSnapshot } from '../../../shield-sdk/dist/sparkScreening.js';
 
-export async function localWallet({ client, pool, config, token, from }, repo, dir, hash) {
+export async function localWallet({ client, pool, config, token, from, relayer }, repo, dir, hash) {
   const block = await client.getBlockNumber({ cacheTime: 0 });
   await token.send('mint', [from, 1_000_000n]);
   const target = join(repo, 'apps/web/public/shield');
@@ -20,7 +20,12 @@ export async function localWallet({ client, pool, config, token, from }, repo, d
     copyFileSync(vk, join(target, 'vkey.json'));
     copyFileSync(join(dir, 'spend_js/spend.wasm'), join(target, 'spend.wasm'));
     copyFileSync(join(repo, 'node_modules/snarkjs/build/snarkjs.min.js'), join(target, 'snarkjs.min.js'));
-    const manifest = [pool.address, token.address, block, hash(key), hash(vk)].join(',');
+    writeFileSync(join(target, 'artifacts.json'), JSON.stringify({
+      profile: 'calyx-groth16-dev@1',
+      zkey: hash(key),
+      vkey: hash(vk),
+    }) + '\n', { mode: 0o600 });
+    const manifest = [pool.address, token.address, block].join(',');
     console.log(`From repository root:\nNEXT_PUBLIC_CALYX_ANVIL_SHIELD=${manifest} npm run dev --workspace=@calyx/web -- --hostname 127.0.0.1`);
     console.log('Start in recovery mode to approve and deposit. Enter quit to remove local files.');
     while (true) {
@@ -44,8 +49,12 @@ export async function localWallet({ client, pool, config, token, from }, repo, d
         scope: sparkScope(config), blockNumber, hash: blockHash,
         decisions: leaves.map((leaf, index) => ({ index, leaf, status: bits[index] === '1' ? 'approved' : 'blocked' })),
       });
-      await pool.send('approveRoot', [fieldToHex(review.aspRoot), review.poolRoot]);
-      console.log(`Published bitmap: ${bits}`);
+      const approvedCount = [...bits].filter((bit) => bit === '1').length;
+      if (approvedCount === 0) continue;
+      const args = [fieldToHex(review.aspRoot), review.poolRoot, BigInt(approvedCount)];
+      await pool.send('approveRoot', args, from);
+      await pool.send('approveRoot', args, relayer);
+      console.log(`Published bitmap: ${bits} (${approvedCount} approved)`);
     }
   } finally {
     terminal.close();

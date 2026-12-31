@@ -1,12 +1,11 @@
 import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbiParameters, parseAbi, zeroAddress,
   type Address, type ContractFunctionArgs, type Hex, type PublicClient } from 'viem';
-import { createProofEnvelope, proofContextHash, type ProofContextInput } from '@usecalyx/shield-sdk/proofEnvelope';
-import { checkSparkWitness, sparkScope, type SparkFunding, type SparkPool, type SparkWitness } from '../../../../packages/shield-sdk/dist/sparkSpend.js';
-import { poseidon8 } from '../../../../packages/shield-sdk/dist/sparkPoseidon.js';
-import { fieldToHex } from '../../../../packages/shield-sdk/dist/sparkField.js';
-import { readSparkSnapshot } from '../../../../packages/shield-sdk/dist/sparkIndex.js';
-import { prepareSparkOutput, scanSparkWallet, sparkRecipient, type SparkWalletKeys } from '../../../../packages/shield-sdk/dist/sparkWallet.js';
-import { proofLabelHash } from '@usecalyx/shield-sdk/proofEnvelope';
+import { createProofEnvelope, proofContextHash, proofLabelHash, type ProofContextInput } from '@usecalyx/shield-sdk/proofEnvelope';
+import { checkSparkWitness, sparkScope, type SparkFunding, type SparkPool, type SparkWitness } from '@usecalyx/shield-sdk/sparkSpend';
+import { poseidon8 } from '@usecalyx/shield-sdk/sparkPoseidon';
+import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
+import { readSparkSnapshot } from '@usecalyx/shield-sdk/sparkIndex';
+import { prepareSparkOutput, scanSparkWallet, sparkRecipient, type SparkWalletKeys } from '@usecalyx/shield-sdk/sparkWallet';
 
 const abi = parseAbi([
   'function depositWithDelivery(uint128 amount,uint256 commitment,bytes ciphertext)',
@@ -27,17 +26,39 @@ type Action =
   | { type: 'exit'; recipient: Address }
   | { type: 'withdraw'; recipient: Address; amount: bigint };
 
+/** Confirmations to wait before proving against a snapshot. Only chain 31337
+ * has a verifier today; public chains must use their own finality depth. */
+export function shieldFinalityConfirmations(chainId: number): bigint {
+  switch (chainId) {
+    case 31337:
+      return 1n;
+    case 42431:
+    case 46630:
+    case 91342:
+    case 99801:
+      return 12n;
+    default:
+      return 12n;
+  }
+}
+
 /** Development-only wallet. Keep the returned wallet in memory and discard
  * it on account/network changes. Only the prepared calldata leaves the tab. */
 export async function openLocalShieldWallet(client: PublicClient, config: SparkPool, deployment: bigint,
-  keys: SparkWalletKeys, approved: readonly boolean[] | 'exit-only', pins: { zkey: string; vkey: string }, signal: AbortSignal) {
+  keys: SparkWalletKeys, approved: readonly boolean[] | 'exit-only', signal: AbortSignal,
+  options: { confirmations?: bigint; minApproved?: number } = {}) {
   if (config.chainId !== 31337) throw Error('No public verifier is configured.');
-  const snapshot = await readSparkSnapshot(client, config, deployment, 1n, approved);
+  const minApproved = options.minApproved ?? 1;
+  if (!Number.isSafeInteger(minApproved) || minApproved < 1) throw Error('Invalid approval floor.');
+  const snapshot = await readSparkSnapshot(
+    client, config, deployment, options.confirmations ?? shieldFinalityConfirmations(config.chainId), approved);
   const scan = scanSparkWallet(config, keys, snapshot);
   const self = sparkRecipient(config, keys);
+  const approvedCount = snapshot.approved.filter(Boolean).length;
   signal.throwIfAborted();
   return {
     recipient: self,
+    approvedCount,
     available: scan.available, awaitingApproval: scan.awaitingApproval, locked: scan.locked,
     exitCandidates: snapshot.maturity ? scan.exitCandidates.map(({ input, index }) =>
       ({ index, amount: input.amount, locked: !!input.lock, inserted: snapshot.matured.has(index) })) : [],
@@ -72,6 +93,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
         { ...candidate, siblings: snapshot.maturity.path(index), aspSiblings: undefined } :
         (action.type === 'redeem' ? scan.lockedNotes : scan.notes).find(n => n.index === index);
       if (!source) throw Error('No eligible note at this position.');
+      if (!exit && approvedCount < minApproved) throw Error('Approved set is smaller than the configured privacy floor.');
       const amount = action.type === 'redeem' || exit ? source.input.amount : action.amount;
       if (amount <= 0n || amount > source.input.amount) throw Error('Amount exceeds this note.');
       const change = source.input.amount - amount;
@@ -99,7 +121,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
         withdraw ? BigInt(action.recipient) : 0n, 0n, 0n, BigInt(source.input.lock ?? 0n),
         source.input.lockId ?? 0n, source.input.lock ? BigInt(index) : 0n].map(fieldToHex);
       const e = await proveLocalSpend(config, context, words, { ...source, spendingKey: keys.spendingKey,
-        outputs: [first?.note ?? null, second?.note ?? null] }, funding, pins, signal);
+        outputs: [first?.note ?? null, second?.note ?? null] }, funding, signal);
       const data = encodeFunctionData({ abi, functionName: 'spend', args: [[e.envelopeVersion,
         proofLabelHash(e.proofSystem.id), proofLabelHash(e.proofSystem.version), proofLabelHash(e.circuit.id),
         proofLabelHash(e.circuit.version), BigInt(config.chainId), config.pool, context.reader, BigInt(context.expiry),
@@ -113,7 +135,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
 
 // Until ceremony outputs are reviewed the only permitted profile is Anvil.
 export async function proveLocalSpend(config: SparkPool, context: ProofContextInput, publicInputs: Hex[],
-  witness: SparkWitness, funding: SparkFunding | undefined, pins: { zkey: string; vkey: string }, signal: AbortSignal) {
+  witness: SparkWitness, funding: SparkFunding | undefined, signal: AbortSignal) {
   if (config.chainId !== 31337 || context.reader.toLowerCase() !== config.pool.toLowerCase()) throw Error('Unsupported pool.');
   signal.throwIfAborted();
   checkSparkWitness(config, publicInputs, witness, funding);
@@ -151,7 +173,7 @@ export async function proveLocalSpend(config: SparkPool, context: ProofContextIn
           ]));
         } catch { fail(); }
       };
-      worker.postMessage({ input, expected: Object.values(fields), pins });
+      worker.postMessage({ input, expected: Object.values(fields) });
     });
     cancel.throwIfAborted();
     return createProofEnvelope({ proofSystem: { id: 'calyx-groth16-dev', version: '1' }, circuit,

@@ -16,7 +16,7 @@ import { backend, constructorArgs } from './backend.mjs';
 
 const addr = n => toHex(n, { size: 20 });
 
-export async function scenario({ config, client, from, relayer, token, pool }, prove, staged, passes = true, queued = false, custody = false) {
+export async function scenario({ config, client, from, relayer, outsider, token, pool }, prove, staged, passes = true, queued = false, custody = false) {
   const alice = deriveShieldKeys(bytesToHex(randomBytes(65)));
   const signature = bytesToHex(randomBytes(65));
   const bob = deriveShieldKeys(signature);
@@ -33,6 +33,7 @@ export async function scenario({ config, client, from, relayer, token, pool }, p
     };
   }
   const wallet = keys => scanSparkWallet(config, keys, state());
+  let renewalTested = false;
   await token.send('mint', [from, 100n]);
   await token.send('approve', [pool.address, 100n]);
   const entry = staged ? await pool.send('deposit', [100n, deposit.commitment])
@@ -52,14 +53,40 @@ export async function scenario({ config, client, from, relayer, token, pool }, p
       const decisions = leaves.map((leaf, index) => ({ leaf, index, status: 'approved' }));
       const review = buildScreeningSnapshot(config, { blockNumber, hash, leaves },
         { scope: sparkScope(config), blockNumber, hash, decisions });
-      await pool.send('approveRoot', [fieldToHex(review.aspRoot), review.poolRoot]);
+      const args = [fieldToHex(review.aspRoot), review.poolRoot, BigInt(leaves.length)];
+      const active = BigInt(await pool.read('approvedRoot')) === review.aspRoot &&
+        await pool.read('approvedCount') === BigInt(leaves.length);
+      if (active) {
+        // Repeating an active tuple is a no-op for either reviewer.
+        await pool.send('approveRoot', args, from);
+        await pool.send('approveRoot', args, relayer);
+      } else {
+        await pool.send('approveRoot', args, from);
+        assert.notEqual(BigInt(await pool.read('approvedRoot')), review.aspRoot);
+        await pool.refuse('approveRoot', args, from);
+        await pool.send('approveRoot', args, relayer);
+      }
+      assert.equal(BigInt(await pool.read('approvedRoot')), review.aspRoot);
+      assert.equal(await pool.read('approvedCount'), BigInt(leaves.length));
+      if (!renewalTested) {
+        // Expired approvals can be renewed with fresh votes on the same snapshot.
+        const beforeRenewal = await client.request({ method: 'evm_snapshot' });
+        await client.request({ method: 'evm_increaseTime', params: [86401] });
+        await client.request({ method: 'evm_mine' });
+        await pool.send('approveRoot', args, from);
+        await pool.send('approveRoot', args, relayer);
+        assert.equal(await pool.read('approvedCount'), BigInt(leaves.length));
+        assert.equal(await client.request({ method: 'evm_revert', params: [beforeRenewal] }), true);
+        renewalTested = true;
+      }
     } else await pool.send('approveRoot', [fieldToHex(state().aspRoot)]);
     for (const keys of [alice, bob]) assert.deepEqual(await recover(keys), wallet(keys));
   }
   if (!staged) await publish();
   if (custody) {
-    await pool.refuse('approveRoot', [fieldToHex(1n), state().root], relayer);
-    await pool.refuse('approveRoot', [fieldToHex(1n), 0n]);
+    await pool.refuse('approveRoot', [fieldToHex(1n), 0n, 1n], relayer);
+    await pool.refuse('approveRoot', [fieldToHex(1n), state().root, 0n], relayer);
+    await pool.refuse('approveRoot', [fieldToHex(1n), state().root, 1n], outsider);
     await pool.refuse('mature', [0n, sparkTree([deposit.delivery.leaf], 'mature').path(0)]);
   }
 

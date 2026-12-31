@@ -4,9 +4,9 @@ import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, parseAbiP
 import { openLocalShieldWallet } from '../src/lib/shieldSpend.ts';
 import { deriveShieldKeys } from '@usecalyx/shield-sdk/keys';
 import { tryDecryptNote } from '@usecalyx/shield-sdk/notes';
-import { sparkLeaf, sparkScope } from '../../../packages/shield-sdk/dist/sparkSpend.js';
-import { sparkTree } from '../../../packages/shield-sdk/dist/sparkWallet.js';
-import { fieldToHex } from '../../../packages/shield-sdk/dist/sparkField.js';
+import { sparkLeaf, sparkScope } from '@usecalyx/shield-sdk/sparkSpend';
+import { sparkTree } from '@usecalyx/shield-sdk/sparkWallet';
+import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
 
 test('wallet prepares recoverable encrypted deposits locally and refuses public chains and cancelled operations', async () => {
   const config = { chainId: 31337, pool: '0x' + '11'.repeat(20), token: '0x' + '22'.repeat(20) };
@@ -20,7 +20,7 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
     getLogs: async () => [],
   };
   const ctrl = new AbortController();
-  const open = c => openLocalShieldWallet(client, c, 1n, keys, [], {}, ctrl.signal);
+  const open = c => openLocalShieldWallet(client, c, 1n, keys, [], ctrl.signal);
   for (const chainId of [97, 42431, 46630, 91342, 99801]) await assert.rejects(open({ ...config, chainId }), /verifier/);
   const wallet = await open(config);
   assert.equal(wallet.available, 0n);
@@ -44,7 +44,7 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
     },
     getLogs: async () => [{ address: config.pool, blockNumber: 1n, eventName: 'Delivery',
       args: { index: 0n, leaf, ciphertext: args[2] } }],
-  }, config, 1n, keys, 'exit-only', {}, ctrl.signal);
+  }, config, 1n, keys, 'exit-only', ctrl.signal);
   assert.equal(recovery.available, 0n);
   assert.deepEqual(recovery.exitCandidates, [{ index: 0, amount: 23n, locked: false, inserted: false }]);
   const insert = decodeFunctionData({ abi: parseAbi(['function mature(uint256,uint256[24])']),
@@ -52,6 +52,17 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
   assert.deepEqual(insert.args, [0n, sparkTree([leaf], 'mature').path(0)]);
   assert.throws(() => recovery.insertMature(1), /candidate/);
   await assert.rejects(recovery.prepare(0, { type: 'exit', recipient: config.token }), /eligible/);
+  const approvedClient = {
+    ...client,
+    readContract: async () => [1n, sparkTree([leaf]).root, fieldToHex(sparkTree([leaf], 'asp').root),
+      0n, 0n, sparkScope(config), history],
+    getLogs: async () => [{ address: config.pool, blockNumber: 1n, eventName: 'Delivery',
+      args: { index: 0n, leaf, ciphertext: args[2] } }],
+  };
+  const floored = await openLocalShieldWallet(approvedClient, config, 1n, keys, [true], ctrl.signal,
+    { minApproved: 2 });
+  assert.equal(floored.approvedCount, 1);
+  await assert.rejects(floored.prepare(0, { type: 'withdraw', amount: 1n, recipient: config.token }), /floor/);
   ctrl.abort();
   assert.throws(() => wallet.deposit(1n), /abort/i);
 });

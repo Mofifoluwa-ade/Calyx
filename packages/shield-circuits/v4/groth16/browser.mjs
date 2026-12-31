@@ -20,6 +20,11 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
       });
       return;
     }
+    if (path === '/shield/artifacts.json') {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ profile: 'calyx-groth16-dev@1', zkey: pins.zkey, vkey: pins.vkey }));
+      return;
+    }
     if (path === '/') {
       res.setHeader('content-type', 'text/html');
       res.end(`<!doctype html><meta charset="utf-8"><body>proving...</body><script>
@@ -31,7 +36,7 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
       const worker = new Worker('/shield-spend-worker.js');
       worker.onerror = () => reject(Error('Worker failed'));
       worker.onmessage = ({ data }) => data.error ? reject(Error(data.error)) : resolve(data);
-      worker.postMessage({ input, pins: ${JSON.stringify(pins)}, expected: ${JSON.stringify(expected)} });
+      worker.postMessage({ input, expected: ${JSON.stringify(expected)} });
     });
     const ms = Math.round(performance.now() - t0);
     const memory = performance.memory ? {

@@ -117,6 +117,9 @@ contract CalyxPassesV3 {
     }
 
     constructor(address pool_) {
+        // DEPRECATED local prototype. Known H6 issues: recipient binding and
+        // squat-locking. Superseded by the CalyxPassesV4 registries.
+        require(block.chainid == 31337, "local prototype only");
         require(pool_ != address(0), "pool");
         pool = CalyxShieldedPoolV3(pool_);
     }

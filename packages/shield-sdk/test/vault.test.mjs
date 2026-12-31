@@ -8,7 +8,7 @@ import {
   encryptNoteVault,
 } from '../dist/index.js';
 
-const FAST_SCRYPT = { N: 1024, r: 8, p: 1 };
+const FAST_SCRYPT = { N: 16384, r: 8, p: 1 };
 const ZERO32 = `0x${'00'.repeat(32)}`;
 const NOTES = [
   {
@@ -105,7 +105,7 @@ test('vault rejects wrong passphrase, tampering and unsupported versions', async
 
   const kdfTampered = JSON.parse(encrypted);
   kdfTampered.kdf.N = 2048;
-  await assert.rejects(() => decryptNoteVault(JSON.stringify(kdfTampered), passphrase), /wrong passphrase|corrupted/);
+  await assert.rejects(() => decryptNoteVault(JSON.stringify(kdfTampered), passphrase), /scrypt N/);
 
   await assert.rejects(() => decryptNoteVault('not json', passphrase), /valid JSON/);
   await assert.rejects(() => decryptNoteVault('{}', passphrase), /Unsupported note vault format/);
@@ -114,6 +114,9 @@ test('vault rejects wrong passphrase, tampering and unsupported versions', async
 test('vault validates passphrase, KDF parameters and note records', async () => {
   const passphrase = 'correct horse battery staple';
   await assert.rejects(() => encryptNoteVault({ passphrase: '', notes: NOTES }), /passphrase/);
+  await assert.rejects(() => encryptNoteVault({ passphrase: 'short', notes: NOTES }), /at least 8/);
+  await assert.rejects(() => encryptNoteVault({ passphrase: '        ', notes: NOTES }), /blank/);
+  await assert.rejects(() => encryptNoteVault({ passphrase, notes: [], scrypt: { N: 2048 } }), /between 2\^14/);
   await assert.rejects(() => encryptNoteVault({ passphrase, notes: [], scrypt: { N: 1000 } }), /power of two/);
   await assert.rejects(() => encryptNoteVault({ passphrase, notes: [], scrypt: { r: 0 } }), /scrypt r/);
   await assert.rejects(() => encryptNoteVault({ passphrase, notes: [], scrypt: { p: 99 } }), /scrypt p/);
@@ -169,4 +172,11 @@ test('vault validates passphrase, KDF parameters and note records', async () => 
   const zeroLock = { ...base, lock: '0x0000000000000000000000000000000000000000', lockId: ZERO32 };
   const vault = await encryptNoteVault({ passphrase, notes: [zeroLock], scrypt: FAST_SCRYPT });
   assert.deepEqual((await decryptNoteVault(vault, passphrase)).notes, [zeroLock]);
+});
+
+test('vault passphrases are NFC-normalized', async () => {
+  const composed = 'caf\u00e9-strong-passphrase';
+  const decomposed = 'cafe\u0301-strong-passphrase';
+  const encrypted = await encryptNoteVault({ passphrase: composed, notes: NOTES, scrypt: FAST_SCRYPT });
+  assert.deepEqual((await decryptNoteVault(encrypted, decomposed)).notes, NOTES);
 });
