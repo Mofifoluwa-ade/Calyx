@@ -1,0 +1,162 @@
+import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbiParameters, parseAbi, zeroAddress,
+  type Address, type ContractFunctionArgs, type Hex, type PublicClient } from 'viem';
+import { createProofEnvelope, proofContextHash, type ProofContextInput } from '@usecalyx/shield-sdk/proofEnvelope';
+import { checkSparkWitness, sparkScope, type SparkFunding, type SparkPool, type SparkWitness } from '../../../../packages/shield-sdk/dist/sparkSpend.js';
+import { poseidon8 } from '../../../../packages/shield-sdk/dist/sparkPoseidon.js';
+import { fieldToHex } from '../../../../packages/shield-sdk/dist/sparkField.js';
+import { readSparkSnapshot } from '../../../../packages/shield-sdk/dist/sparkIndex.js';
+import { prepareSparkOutput, scanSparkWallet, sparkRecipient, type SparkWalletKeys } from '../../../../packages/shield-sdk/dist/sparkWallet.js';
+import { proofLabelHash } from '@usecalyx/shield-sdk/proofEnvelope';
+
+const abi = parseAbi([
+  'function depositWithDelivery(uint128 amount,uint256 commitment,bytes ciphertext)',
+  'function spend((uint32,bytes32,bytes32,bytes32,bytes32,uint256,address,address,uint64,string,bytes32,uint32,bytes32[],bytes),bytes[],(address,uint256,uint128,uint256,uint64,address))',
+  'function gifts() view returns (address)',
+  'function escrow() view returns (address)',
+  'function mature(uint256 index,uint256[24] path)',
+  'function release(uint256 index)',
+  'function refund(uint256 index)',
+]);
+
+type Recipient = ReturnType<typeof sparkRecipient>;
+type Action =
+  | { type: 'payment'; recipient: Recipient; amount: bigint }
+  | { type: 'Gift' | 'Work Payment' | 'Payout'; recipient: Recipient; amount: bigint;
+      id: bigint; refund: Address; deadline: bigint }
+  | { type: 'redeem' }
+  | { type: 'exit'; recipient: Address }
+  | { type: 'withdraw'; recipient: Address; amount: bigint };
+
+/** Development-only wallet. Keep the returned wallet in memory and discard
+ * it on account/network changes. Only the prepared calldata leaves the tab. */
+export async function openLocalShieldWallet(client: PublicClient, config: SparkPool, deployment: bigint,
+  keys: SparkWalletKeys, approved: readonly boolean[] | 'exit-only', pins: { zkey: string; vkey: string }, signal: AbortSignal) {
+  if (config.chainId !== 31337) throw Error('No public verifier is configured.');
+  const snapshot = await readSparkSnapshot(client, config, deployment, 1n, approved);
+  const scan = scanSparkWallet(config, keys, snapshot);
+  const self = sparkRecipient(config, keys);
+  signal.throwIfAborted();
+  return {
+    recipient: self,
+    available: scan.available, awaitingApproval: scan.awaitingApproval, locked: scan.locked,
+    exitCandidates: snapshot.maturity ? scan.exitCandidates.map(({ input, index }) =>
+      ({ index, amount: input.amount, locked: !!input.lock, inserted: snapshot.matured.has(index) })) : [],
+    insertMature(index: number) {
+      signal.throwIfAborted();
+      if (!snapshot.maturity || !scan.exitCandidates.some(n => n.index === index)) throw Error('Unknown exit candidate.');
+      const path = snapshot.maturity.path(index, true);
+      if (path.length !== 24) throw Error('Invalid maturity path.');
+      return { to: config.pool, data: encodeFunctionData({ abi, functionName: 'mature',
+        args: [BigInt(index), path as unknown as ContractFunctionArgs<typeof abi, 'nonpayable', 'mature'>[1]] }) };
+    },
+    manage(index: number, operation: 'release' | 'refund') {
+      signal.throwIfAborted();
+      const lock = snapshot.locks.get(index);
+      if (!lock || lock.consumed || (operation === 'release' && !lock.kind)) throw Error('No matching open position.');
+      return { to: config.pool, data: encodeFunctionData({ abi, functionName: operation, args: [BigInt(index)] }) };
+    },
+    notes: [...scan.notes, ...scan.lockedNotes].map(({ input, index }) =>
+      ({ index, amount: input.amount, kind: input.kind, locked: !!input.lock })),
+    deposit(amount: bigint) {
+      signal.throwIfAborted();
+      const out = prepareSparkOutput(config, self, amount);
+      return { to: config.pool, data: encodeFunctionData({ abi, functionName: 'depositWithDelivery',
+        args: [amount, out.commitment, out.delivery.ciphertext] }) };
+    },
+    async prepare(index: number, action: Action) {
+      signal.throwIfAborted();
+      const exit = action.type === 'exit';
+      const withdraw = action.type === 'withdraw' || exit;
+      const candidate = exit && scan.exitCandidates.find(n => n.index === index);
+      const source = exit ? candidate && snapshot.maturity && snapshot.matured.has(index) &&
+        { ...candidate, siblings: snapshot.maturity.path(index), aspSiblings: undefined } :
+        (action.type === 'redeem' ? scan.lockedNotes : scan.notes).find(n => n.index === index);
+      if (!source) throw Error('No eligible note at this position.');
+      const amount = action.type === 'redeem' || exit ? source.input.amount : action.amount;
+      if (amount <= 0n || amount > source.input.amount) throw Error('Amount exceeds this note.');
+      const change = source.input.amount - amount;
+      const now = (await client.getBlock()).timestamp;
+      let funding: SparkFunding | undefined;
+      if ('deadline' in action) {
+        if (action.deadline <= now || action.refund === zeroAddress) throw Error('Invalid refund terms.');
+        const lock = await client.readContract({ address: config.pool, abi,
+          functionName: action.type === 'Gift' ? 'gifts' : 'escrow' });
+        funding = { lock, lockId: action.id, amount, kind: action.type === 'Gift' ? 0n : action.type === 'Work Payment' ? 1n : 2n };
+      }
+      const first = withdraw ? null :
+        prepareSparkOutput(config, action.type === 'redeem' ? self : action.recipient, amount, funding);
+      const second = change ? prepareSparkOutput(config, self, change) : null;
+      const messages = [first, second].flatMap(o => o ? [o.delivery.ciphertext] : []);
+      const refund = 'refund' in action ? action.refund : zeroAddress;
+      const deadline = 'deadline' in action ? action.deadline : 0n;
+      const digest = keccak256(encodeAbiParameters(parseAbiParameters('bytes[],uint64,uint160'),
+        [messages, deadline, BigInt(refund)]));
+      const mode = exit ? 'shield:mature' : funding ? 'lock:fund' : !source.input.lock ? 'shield:spend' :
+        source.input.kind === 0n ? 'gift:redeem' : 'escrow:settle';
+      const context = { reader: config.pool, expiry: Number(now + 900n), purpose: `${mode}:${digest}` };
+      const words = [exit ? snapshot.maturity!.root : snapshot.root, BigInt(source.nullifier), exit ? 0n : snapshot.aspRoot,
+        first?.delivery.leaf ?? 0n, second?.delivery.leaf ?? 0n, withdraw ? amount : 0n,
+        withdraw ? BigInt(action.recipient) : 0n, 0n, 0n, BigInt(source.input.lock ?? 0n),
+        source.input.lockId ?? 0n, source.input.lock ? BigInt(index) : 0n].map(fieldToHex);
+      const e = await proveLocalSpend(config, context, words, { ...source, spendingKey: keys.spendingKey,
+        outputs: [first?.note ?? null, second?.note ?? null] }, funding, pins, signal);
+      const data = encodeFunctionData({ abi, functionName: 'spend', args: [[e.envelopeVersion,
+        proofLabelHash(e.proofSystem.id), proofLabelHash(e.proofSystem.version), proofLabelHash(e.circuit.id),
+        proofLabelHash(e.circuit.version), BigInt(config.chainId), config.pool, context.reader, BigInt(context.expiry),
+        context.purpose, e.contextHash, e.noteVersion, words, e.proof], messages, [funding?.lock ?? zeroAddress,
+        funding?.lockId ?? 0n, funding?.amount ?? 0n, funding?.kind ?? 0n, deadline, refund]] });
+      signal.throwIfAborted();
+      return { to: config.pool, data };
+    },
+  };
+}
+
+// Until ceremony outputs are reviewed the only permitted profile is Anvil.
+export async function proveLocalSpend(config: SparkPool, context: ProofContextInput, publicInputs: Hex[],
+  witness: SparkWitness, funding: SparkFunding | undefined, pins: { zkey: string; vkey: string }, signal: AbortSignal) {
+  if (config.chainId !== 31337 || context.reader.toLowerCase() !== config.pool.toLowerCase()) throw Error('Unsupported pool.');
+  signal.throwIfAborted();
+  checkSparkWitness(config, publicInputs, witness, funding);
+  const circuit = { id: 'spend', version: '4-groth16-dev-1' };
+  const { chainId, pool } = config;
+  const digest = BigInt(proofContextHash({ ...context, chainId, pool, circuit, publicInputs }));
+  const scope = sparkScope(config);
+  const context0 = digest >> 128n;
+  const context1 = BigInt.asUintN(128, digest);
+  const [root, nullifier, aspRoot, outputLeaf0, outputLeaf1, withdrawAmount, recipient, fee, relayer,
+    lock, lockId, depositLeafIndex] = publicInputs.map(BigInt);
+  const binding = poseidon8([409n, scope, context0, context1, nullifier, recipient, relayer, 0n]);
+  const fields = { root, nullifier, aspRoot, outputLeaf0, outputLeaf1, withdrawAmount, recipient, fee, relayer,
+    lock, lockId, depositLeafIndex, scope, context0, context1, binding, fundingLock: BigInt(funding?.lock ?? 0),
+    fundingLockId: funding?.lockId ?? 0n, fundingAmount: funding?.amount ?? 0n, fundingKind: funding?.kind ?? 0n };
+  const notes = [witness.input, ...witness.outputs];
+  const input = { ...fields, spendingKey: witness.spendingKey, index: witness.index, siblings: witness.siblings,
+    aspSiblings: witness.aspSiblings ?? Array(24).fill(0n), amounts: notes.map(n => n?.amount ?? 0n),
+    blindings: notes.map(n => n?.blinding ?? 0n), kinds: notes.map(n => n?.kind ?? 0n),
+    owners: witness.outputs.map(n => n?.ownerKey ?? 0n) };
+  const worker = new Worker('/shield-spend-worker.js');
+  const timeout = AbortSignal.timeout(240_000);
+  const cancel = AbortSignal.any([signal, timeout]);
+  try {
+    const proof = await new Promise<Hex>((resolve, reject) => {
+      const fail = () => reject(Error('Unable to verify the local Spend proof.'));
+      cancel.addEventListener('abort', fail, { once: true });
+      worker.onerror = fail;
+      worker.onmessage = ({ data }) => {
+        try {
+          const { pi_a: a, pi_b: b, pi_c: c } = data.proof;
+          resolve(encodeAbiParameters(parseAbiParameters('uint256[2],uint256[2][2],uint256[2]'), [
+            [BigInt(a[0]), BigInt(a[1])], [[BigInt(b[0][1]), BigInt(b[0][0])], [BigInt(b[1][1]), BigInt(b[1][0])]],
+            [BigInt(c[0]), BigInt(c[1])],
+          ]));
+        } catch { fail(); }
+      };
+      worker.postMessage({ input, expected: Object.values(fields), pins });
+    });
+    cancel.throwIfAborted();
+    return createProofEnvelope({ proofSystem: { id: 'calyx-groth16-dev', version: '1' }, circuit,
+      chainId, pool, context, noteVersion: 4, publicInputs, proof });
+  } finally {
+    worker.terminate();
+  }
+}

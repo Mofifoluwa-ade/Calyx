@@ -144,7 +144,7 @@ const trustRows = [
 
 const roadmap = [
   ['Phase 0/1', 'Foundations and Shield transport', 'built, deployed', 'Notes, keys, stealth addresses, dev Spend circuit, OHTTP relay/gateway/relayer code, Shield escrow on Tempo, Robinhood, Giwa and Elysium. Hosted relay/gateway operators pending.'],
-  ['Phase 2', 'Proof spike and pool core', 'in progress', 'Deployed v2 pool/Pass contracts, versioned proof envelopes, ZKBoo demo spike. Local-only undeployed v3 pool adds contract-level deposit binding, 12 inputs, locks, timelocks, ASP root expiry and mature exits, tested with a mock verifier only. Local v4 research has a Poseidon-tree Spend relation and real Solidity WHIR verifier on Anvil, but it cannot spend v2/v3 notes, costs about 17.25–17.40M verification gas per proof, and remains unaudited. Gate: resolve WHIR soundness regime/aggregation and gas target, define ASP membership tree/policy, audit and deploy a versioned pool with a real verifier, fix remaining owner/verifier trust assumptions.'],
+  ['Phase 2', 'Proof and pool core', 'in progress', 'V2 is deployed without a Spend verifier. Local v3 tests use a mock verifier. The v4 Groth16 integration requires independent setup, review, screening operations, recovery testing and separate deployments on all four Shield networks.'],
   ['Phase 3', 'Private escrow and full Passes', 'partly started locally', 'Deployed Pass v2 contract/UI, voucher handoff and Shield worker settlement exist. Local-only CalyxPassesV3 and CalyxPrivateEscrow are built and mock-verified only (undeployed, not wired into /app). Full Pass redemption live, real-verifier escrow settlement, escrow/session linkage, browser private sessions, viewing-key export, relayed proof submission and note migration remain.'],
   ['Phase 4', 'Calyx Work Proofs', 'planned', 'Settled Work, Verified Delivery, Work Record, Escrow Reserve, Milestone Receipt and Batch Settlement proofs with snapshot semantics and scoped disclosure.'],
   ['Phase 5', 'Hardening and transparent migration', 'planned', 'External audits and fuzzing, two-operator OHTTP hosting, timelocked/immutable verifier controls, transparent verifier rollout, note migration and public reports.'],
@@ -178,7 +178,7 @@ export default function WhitepaperPage() {
 
       <div className="dc-wrap">
         <section className="dc-hero">
-          <span className="dc-kicker">Calyx Whitepaper · Version 0.10 · Testnet · 30 December 2026</span>
+          <span className="dc-kicker">Calyx Whitepaper · Version 0.11 · Testnet · 31 December 2026</span>
           <h1>
             Private work <em>settlement.</em>
           </h1>
@@ -459,7 +459,10 @@ export default function WhitepaperPage() {
               </ul>
               <div className="dc-prose">
                 <p>
-                  The default end state is transparent, hash-based proving with no trusted setup, using hash commitments, Fiat-Shamir over Keccak, note versions and proof envelopes for migration. Groth16 is testnet-only; a trusted-setup ceremony would be considered only if Groth16 remained an end state after privacy end-to-end testing, and none has run.
+                  Calyx is integrating Groth16 over BN254 for v4. A local test ledger measured about 320,000 gas for verification and 3.60M for a complete payment using disposable keys. The target is roughly 100 bits of classical security, with no quantum-resistance claim. Public use requires an independently verified, circuit-specific multi-party setup. No independent phase 2 contributions have been made. WHIR remains a separate research path.
+                </p>
+                <p>
+                  Local v4 custody requires explicit reviewer approval for ordinary spends. Released Work Payments stay reserved for the worker after expiry. Unredeemed Gifts and unreleased work can refund at expiry. A delayed public exit for unlocked notes and released payouts can reveal the leaf index. V4 cannot redeem legacy notes.
                 </p>
               </div>
 
@@ -707,7 +710,7 @@ Per-chain contracts (testnets)
                 <li>Testnet only; tokens have no value; mainnet transactions are disabled.</li>
                 <li>No external audit; pool/Pass contracts have internal tests only. No admin withdrawal exists, but the owner can set any verifier immediately today — not trustless custody.</li>
                 <li>The development Groth16 setup is testnet-only and not registered.</li>
-                <li>No live Spend verifier, Pass redemption, private sessions, Work Proofs, ASP screening or cross-version note migration. The deployed v2 contracts have immediate owner/ASP powers and no timelock. Local v4 research has a real verifier on Anvil only, is incompatible with v2/v3 notes, and remains too expensive for public use.</li>
+                <li>No live Spend verifier, Pass redemption, private sessions, Work Proofs, ASP screening or cross-version note migration. The deployed v2 contracts have immediate owner/ASP powers and no timelock. V4 has only been tested locally and cannot spend v2/v3 notes.</li>
                 <li>Local-only v3/PassesV3/PrivateEscrow contracts are tested only with <code>MockContextVerifier</code>, are undeployed and unaudited; session metadata/amounts in the local escrow contract remain public.</li>
                 <li>Privacy is stated per surface; public exits and public escrow sessions are public. OHTTP does not cover page loads, API routes, wallet submission or admin.</li>
                 <li>Issuer-level token freezes and pauses are respected and disclosed.</li>
@@ -716,10 +719,10 @@ Per-chain contracts (testnets)
               </ul>
               <div className="dc-prose">
                 <p>
-                  <strong>Prior work / not new:</strong> notes, nullifiers and Merkle trees follow Zerocash and the Zcash line; Tornado, Railgun and Cloak use similar shielded-pool patterns; Oblivious HTTP is RFC 9458; Nym is a separate mixnet; stealth addresses use ERC-5564/ERC-6538; vouchers use EIP-712; the ZKBoo demo uses MPC-in-the-head and Fiat-Shamir. Calyx&apos;s intended addition is the work-settlement surface (sessions, vouchers, typed Passes, Work Proofs, scoped disclosure) and the combination with OHTTP transport, not the underlying primitives.
+                  <strong>Prior work:</strong> Calyx combines established shielded-pool techniques with Oblivious HTTP (RFC 9458), stealth addresses (ERC-5564/ERC-6538) and EIP-712 vouchers. Its focus is work settlement, typed Passes and scoped disclosure.
                 </p>
                 <p>
-                  <strong>Not decided:</strong> mainnet timing/chain, proof-system end state if transparent proving cannot fit the gas/size budget, future governance/ownership/multisig, whether Groth16 is ever acceptable as a fallback, and what compliance or screening (if any) belongs at the application edge.
+                  <strong>Not decided:</strong> mainnet timing or chain, future proof upgrades, governance, reviewer identities, screening criteria and appeals.
                 </p>
               </div>
               <div className="dc-callout mint">

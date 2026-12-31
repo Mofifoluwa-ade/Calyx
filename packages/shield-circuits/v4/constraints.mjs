@@ -29,7 +29,10 @@ const words = [
 ];
 const hash = '0x' + 'ff'.repeat(32);
 const fields = publicFields(config, words.map(fieldToHex), hash);
-function execute(label, statement, secret, valid) {
+const wasm = process.argv.includes('--constraints') && process.env.CALYX_TEST_WASM;
+const check = wasm && (await import('./groth16/constraints.mjs')).calculator(wasm);
+async function execute(label, statement, secret, valid) {
+  if (check) return check(label, statement, secret, valid);
   const file = join(cwd, `${name}.toml`);
   try {
     writeFileSync(file, witnessToml(statement, secret), { mode: 0o600, flag: 'wx' });
@@ -43,14 +46,14 @@ function execute(label, statement, secret, valid) {
     rmSync(join(cwd, 'target', `${name}.gz`), { force: true });
   }
 }
-execute('locked withdrawal', fields, witness, true);
-execute('mature exit', { ...fields, statement: words.with(0, mature.root).with(2, 0n) },
+await execute('locked withdrawal', fields, witness, true);
+await execute('mature exit', { ...fields, statement: words.with(0, mature.root).with(2, 0n) },
   { ...witness, siblings: mature.path(1), aspSiblings: undefined }, true);
 for (const [label, i] of [['wrong root', 0], ['wrong ASP', 2], ['inflation', 5], ['wrong lock', 9], ['wrong ID', 10], ['wrong index', 11]]) {
-  execute(label, { ...fields, statement: words.with(i, words[i] + 1n) }, witness, false);
+  await execute(label, { ...fields, statement: words.with(i, words[i] + 1n) }, witness, false);
 }
-execute('wrong owner', fields, { ...witness, spendingKey: 8n }, false);
-execute('wrong context', { ...fields, context: [0n, fields.context[1]] }, witness, false);
+await execute('wrong owner', fields, { ...witness, spendingKey: 8n }, false);
+await execute('wrong context', { ...fields, context: [0n, fields.context[1]] }, witness, false);
 
 const unlocked = { ...input, lock: undefined, lockId: undefined };
 const source = sparkNote(scope, unlocked).leaf;
@@ -62,8 +65,8 @@ const funding = publicFields(config, [
 const fundWitness = {
   input: unlocked, index: 0, spendingKey: 7n, siblings: ordinary.path(0), aspSiblings: approved.path(0), outputs: [input, null],
 };
-execute('fund work payment', funding, fundWitness, true);
+await execute('fund work payment', funding, fundWitness, true);
 for (const [i, part] of ['wrapper', 'lock id', 'budget', 'kind'].entries()) {
-  execute(`changed ${part}`, { ...funding, funding: funding.funding.with(i, funding.funding[i] + 1n) }, fundWitness, false);
+  await execute(`changed ${part}`, { ...funding, funding: funding.funding.with(i, funding.funding[i] + 1n) }, fundWitness, false);
 }
-execute('unregistered lock', { ...funding, funding: [0n, 0n, 0n, 0n] }, fundWitness, false);
+await execute('unregistered lock', { ...funding, funding: [0n, 0n, 0n, 0n] }, fundWitness, false);

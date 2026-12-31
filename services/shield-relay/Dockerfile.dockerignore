@@ -1,0 +1,9 @@
+**
+!package.json
+!package-lock.json
+!packages/shield-sdk/package.json
+!packages/shield-sdk/tsconfig.json
+!packages/shield-sdk/src/**
+!services/shield-relay/package.json
+!services/shield-relay/tsconfig.json
+!services/shield-relay/src/**

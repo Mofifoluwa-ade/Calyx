@@ -1,3 +1,8 @@
+if (process.env.NODE_ENV === 'production' &&
+    require('node:fs').existsSync(require('node:path').join(__dirname, 'public/shield'))) {
+  throw Error('Remove disposable Anvil prover files before building the public app.');
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,

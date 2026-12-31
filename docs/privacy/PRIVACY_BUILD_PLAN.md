@@ -1,6 +1,6 @@
 # Calyx privacy build plan
 
-Status: **testnet-only build plan and exact status record, 30 December 2026.**
+Status: **testnet-only build plan and exact status record, 31 December 2026.**
 This document separates what is deployed, what exists only in local tests, and
 what is still missing before Calyx privacy is end to end. It does not claim that
 the v3 contracts, private escrow, encrypted note vault or full Spend proof are
@@ -15,9 +15,10 @@ disabled.
 
 1. **Four Shield testnets stay consistent.** Tempo, Robinhood, Giwa and Elysium
    are all Shield-enabled; BSC testnet stays on Nym.
-2. **No trusted-setup ceremony before privacy end to end.** The end-state proof
-   system is transparent, hash-based and post-quantum oriented. The Phase 0
-   Groth16 setup stays a testnet-only baseline and is not registered on a pool.
+2. **No disposable setup on public pools.** The current v4 integration uses
+   Groth16 locally. Prepare an independent ceremony handoff only. WHIR remains
+   a separate experiment and quantum-resistant upgrades are deferred. Neither
+   the legacy Phase 0 key nor a local v4 key can be registered for public use.
 3. **Deployed v2 contracts stay untouched.** `CalyxShieldedPool` and
    `CalyxPasses` on the four testnets have no Spend verifier registered. `/app`
    Pass acceptance stays paused so a Pass is not locked unredeemable.
@@ -48,6 +49,7 @@ disabled.
 | Versioned proof envelope | **Implemented + tested** | Fixed cross-language vectors | Deployed v2 verifier call does not receive `contextHash`; v3 passes `contextHash` via `IShieldContextVerifier`, but only a mock verifier exists |
 | Transparent ZKBoo spike | **Demo spike only** | Forge + SDK tests; 137 reps, 113,984-byte proof, ~3.2M Foundry verify gas | Not a Spend proof, not registered |
 | Dev Groth16 `Spend(24)` | **Dev baseline only** | Circuit/verifier tests | Single-party setup; not registered; not used for value |
+| V4 Groth16, custody, screening and browser worker | **Local only** | [Operator handoff](SHIELD_V4_HANDOFF.md), [proof measurements](../../packages/shield-circuits/v4/groth16/README.md) | Independent ceremony, operators, live reviewer, public profile, app rollout and migration outstanding |
 | Transparent Spend | **V4 research only** | 16 Noir constraint checks, native WHIR proofs and seven real proofs verified in Solidity on Anvil | About 17.25–17.40M verification gas over 3 transactions (profile 4). No public pool has a registered verifier. |
 | Hosted two-operator OHTTP relay/gateway | **Missing** | Code + Anvil E2E exist | No public endpoint or separate operators; configured `/app` fails closed |
 | Note migration operation | **Missing** | Version tags exist | No v1/v2/v3 migration flow |
@@ -230,18 +232,13 @@ measurements](../../packages/shield-circuits/v4/README.md).
 
 ## 4. Remaining build sequence and gates
 
-### Gate A — Production transparent Spend relation and review (blocker)
+### Gate A — V4 Spend integration and review (blocker)
 
-Local v4 research now implements a transparent, hash-based Spend relation and
-a real Solidity verifier. It cannot be registered yet: verification still
-costs about 17.25–17.40M gas per spend (about 20.6M including payment
-settlement), production custody and screening are unbuilt, and the proof
-system lacks independent review. WHIR soundness regime, target chain, batch
-latency and implementation-location decisions remain open. The v3 relation below
-remains the compatibility checklist; the v4 prototype uses poseidon trees and
-a separate envelope version:
+The local integration uses a circuit-specific Groth16 verifier. WHIR
+remains research. The v4 relation uses note v4 and envelope v1 with a
+distinct development profile. Review these bindings before freezing it:
 
-1. depth-24 membership over Keccak outer leaves;
+1. depth-24 Poseidon membership with separate ASP and maturity domains;
 2. note opening with token, amount, ownerKey, blinding, kind, lock, lockId,
    noteVersion;
 3. nullifier derivation bound to the note and leaf;
@@ -251,29 +248,26 @@ a separate envelope version:
 6. `contextHash` included in the verified statement/Fiat-Shamir transcript;
 7. lock record and deposit leaf index binding.
 
-No trusted-setup ceremony. Decide and measure the construction (for example
-hash-sumcheck/Ligero/STARK-style commitment; naive ZKBoo for depth-24 Keccak is
-not viable). Register nothing until the relation, verifier, proof size/gas
-measurements and independent review of the proof system are done.
+Prepare the [independent setup and hosting handoff](SHIELD_V4_HANDOFF.md).
+Require a verified phase 2 transcript and new public pins before deployment.
 
-Exit criteria: SDK prover/verifier, Solidity verifier implementing
-`IShieldContextVerifier`, cross-language fixed vectors, tamper/replay tests,
+Exit criteria: browser prover, pinned Solidity verifier with 20 public
+signals, cross-language fixed vectors, tamper/replay tests,
 proof size and gas measurements within the OHTTP body cap or an explicit
 batching/splitting design, and no mock verifier in the E2E path.
 
-### Gate B — v3 testnet deployment and app integration
+### Gate B — v4 testnet deployment and app integration
 
 Only after Gate A:
 
-1. Deploy `CalyxShieldedPoolV3` and `CalyxPassesV3` on all four Shield chains
-   consistently (BSC unchanged on Nym), with a real verifier queued through the
-   timelock.
-2. Deploy `CalyxPrivateEscrow` if the session flow is ready; otherwise leave it
-   local and say so.
-3. Wire `/app` to v3 reads, note scanning, prover, vault import/export and
+1. Deploy reviewed v4 custody and its Gift and Work Payment registries on
+   all four Shield chains with immutable verifier pins. Keep BSC on Nym.
+2. Confirm reviewer operations, payout protection and delayed exits. Keep
+   voucher-based private sessions separate until implemented and tested.
+3. Wire `/app` to v4 reads, note scanning, prover, vault import/export and
    private session UI; keep the deployed v2 pools readable and unchanged.
-4. Re-enable Pass acceptance only when redemption is actually possible and
-   tested end to end. Keep Gift vs Work Payment/Payout labels explicit.
+4. Enable direct redemption only after end-to-end tests. Keep legacy
+   acceptance disabled and Gift vs Work Payment/Payout labels explicit.
 5. Exercise note migration from earlier versions without changing user funds;
    document the migration path and test conservation.
 
@@ -321,16 +315,16 @@ uses a different commitment and tree and cannot enable v3 settlement.
 Privacy end to end is **not** reached until all of the following hold and are
 documented honestly:
 
-- a real transparent Spend verifier for the v3 12-input relation, with
+- a reviewed Spend verifier for the v4 relation, with
   `contextHash` bound inside the verified statement;
-- v3 pool, v3 Passes and private escrow deployed consistently on the four
-  Shield testnets with the real verifier registered after the timelock;
+- v4 pool, Passes and private escrow deployed consistently on the four
+  Shield testnets with the reviewed verifier pinned;
 - browser note scanning, proving, vault-based encrypted backup/restore and note
   migration exercised end to end;
 - at least one in-pool private payment/session settlement that reveals no
   public token transfer, plus deliberate public exit behavior documented;
 - hosted two-operator OHTTP with measured source-IP separation;
-- Pass acceptance/redemption live with Gift vs Work Payment/Payout labels
+- Pass redemption live with Gift vs Work Payment/Payout labels
   enforced in UI and contracts;
 - tests for double-spend, root expiry, fee/recipient/lock binding, ASP root
   expiry, mature ragequit, replay and migration conservation, plus external

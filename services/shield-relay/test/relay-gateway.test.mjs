@@ -44,6 +44,21 @@ async function stack({ relayToken = 'tok', rpcHandler } = {}) {
   };
 }
 
+test('browser preflight stays at the relay and allows the OHTTP media type', async () => {
+  const s = await stack();
+  try {
+    const response = await fetch(`${s.relay.url}/ohttp`, { method: 'OPTIONS', headers: {
+      origin: 'https://wallet.example', 'access-control-request-method': 'POST',
+      'access-control-request-headers': 'content-type',
+    } });
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('access-control-allow-origin'), '*');
+    assert.equal(response.headers.get('access-control-allow-headers'), 'content-type');
+    assert.equal(response.headers.get('access-control-allow-credentials'), null);
+    assert.equal(s.gatewaySeen.length, 0);
+  } finally { s.close(); }
+});
+
 test('a JSON-RPC call goes client -> relay -> gateway -> RPC and back', async () => {
   const s = await stack();
   try {

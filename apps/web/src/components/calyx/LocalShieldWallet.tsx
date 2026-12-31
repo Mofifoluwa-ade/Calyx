@@ -1,0 +1,140 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { createPublicClient, createWalletClient, encodeFunctionData, http, isAddress, parseAbi, type Address, type Hex } from 'viem';
+import { openLocalShieldWallet } from '@/lib/shieldSpend';
+import { useCalyx } from './CalyxProvider';
+
+const transport = http('http://127.0.0.1:8545', { retryCount: 0, fetchOptions: { redirect: 'error', credentials: 'omit' } });
+const client = createPublicClient({ transport });
+const anvil = createWalletClient({ transport });
+const operations = ['Approve token', 'Deposit', 'Payment', 'Gift', 'Work Payment', 'Payout', 'Redeem',
+  'Withdraw', 'Release', 'Refund', 'Insert mature note', 'Exit'] as const;
+type Operation = typeof operations[number];
+type Wallet = Awaited<ReturnType<typeof openLocalShieldWallet>>;
+const stringify = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v);
+
+// Local Anvil signs public transactions. The connected wallet supplies only
+// Shield keys. Never ask the connected wallet to change chain or sign a tx.
+export function LocalShieldWallet() {
+  const { shieldKeys } = useCalyx();
+  const [session, setSession] = useState<{
+    wallet: Wallet; sender: Address; token: Address; pool: Address; controller: AbortController;
+  }>();
+  const [controller, setController] = useState<AbortController>();
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [operation, select] = useState<Operation>('Deposit');
+  useEffect(() => {
+    const next = new AbortController();
+    setController(next);
+    setSession(undefined);
+    setBusy(false);
+    setStatus('');
+    return () => next.abort();
+  }, [shieldKeys]);
+  if (!shieldKeys || !controller || controller.signal.aborted || typeof window === 'undefined' ||
+      !['127.0.0.1', 'localhost'].includes(window.location.hostname)) return null;
+  const current = session?.controller === controller ? session : undefined;
+  const transfer = ['Payment', 'Gift', 'Work Payment', 'Payout'].includes(operation);
+  const funding = transfer && operation !== 'Payment';
+  const addressField = operation === 'Withdraw' || operation === 'Exit';
+  async function run(form: FormData, scan: boolean) {
+    if (!controller || !shieldKeys || busy) return;
+    const { signal } = controller;
+    const field = (key: string) => String(form.get(key) ?? '').trim();
+    setBusy(true);
+    setStatus(scan ? 'Reading confirmed events…' : 'Preparing transaction locally…');
+    try {
+      if (await client.getChainId() !== 31337) throw Error();
+      const [sender] = await anvil.getAddresses();
+      if (!sender) throw Error();
+      if (scan) {
+        setSession(undefined);
+        const [pool, token, block, zkey, vkey] = (process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD ?? '').split(',');
+        if (!isAddress(pool) || !isAddress(token) || !/^\d+$/.test(block) ||
+            ![zkey, vkey].every(pin => /^[0-9a-f]{64}$/.test(pin))) throw Error();
+        const bitmap = field('bitmap');
+        if (!/^[01]*$/.test(bitmap)) throw Error();
+        const wallet = await openLocalShieldWallet(client, { chainId: 31337, pool, token }, BigInt(block),
+          shieldKeys, form.has('exit') ? 'exit-only' : [...bitmap].map(bit => bit === '1'), { zkey, vkey }, signal);
+        signal.throwIfAborted();
+        setSession({ wallet, sender, token, pool, controller });
+        setStatus('Confirmed snapshot loaded.');
+        return;
+      }
+      if (!current || current.sender !== sender) throw Error();
+      const { wallet, pool, token } = current;
+      const amount = BigInt(field('amount'));
+      const index = Number(field('index'));
+      let tx: { to: Address; data: Hex };
+      if (operation === 'Approve token') {
+        tx = { to: token, data: encodeFunctionData({ abi: parseAbi(['function approve(address,uint256)']),
+          functionName: 'approve', args: [pool, amount] }) };
+      } else if (operation === 'Deposit') tx = wallet.deposit(amount);
+      else if (operation === 'Release' || operation === 'Refund') {
+        tx = wallet.manage(index, operation === 'Release' ? 'release' : 'refund');
+      } else if (operation === 'Insert mature note') tx = wallet.insertMature(index);
+      else if (operation === 'Redeem') tx = await wallet.prepare(index, { type: 'redeem' });
+      else if (operation === 'Withdraw' || operation === 'Exit') {
+        const recipient = field('recipient');
+        if (!isAddress(recipient)) throw Error();
+        tx = await wallet.prepare(index, operation === 'Exit' ? { type: 'exit', recipient } :
+          { type: 'withdraw', amount, recipient });
+      } else {
+        const raw = JSON.parse(field('recipient'));
+        const recipient = { scope: BigInt(raw.scope), ownerKey: BigInt(raw.ownerKey), viewingKey: raw.viewingKey };
+        tx = await wallet.prepare(index, operation === 'Payment' ? { type: 'payment', amount, recipient } :
+          { type: operation, amount, recipient, id: BigInt(field('id')), deadline: BigInt(field('deadline')), refund: sender });
+      }
+      signal.throwIfAborted();
+      if (!window.confirm(`${operation} on local chain 31337 from ${sender} to ${tx.to}?`)) {
+        setStatus('Cancelled.');
+        return;
+      }
+      if (await client.getChainId() !== 31337) throw Error();
+      signal.throwIfAborted();
+      setSession(undefined);
+      const hash = await anvil.request({ method: 'eth_sendTransaction', params: [{ ...tx, from: sender, gas: '0x1000000' }] });
+      const receipt = await client.waitForTransactionReceipt({ hash });
+      if (receipt.status !== 'success') throw Error();
+      if (!signal.aborted) setStatus(`Confirmed ${hash}. Rescan before continuing.`);
+    } catch {
+      if (!signal.aborted) setStatus('Could not complete the action. Check Anvil, reviewer bitmap, note eligibility and terms. Rescan before retrying.');
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+  return <section className="cx-panel">
+    <h3>Local Shield · Anvil 31337</h3>
+    <p>Disposable tokens only. Amounts use base units. The first unlocked Anvil account pays gas and receives refunds.
+      Funding and withdrawals are public. Released work cannot be refunded.</p>
+    <form onSubmit={event => { event.preventDefault(); void run(new FormData(event.currentTarget), true); }}>
+      <label>Reviewer bitmap <input name="bitmap" pattern="[01]*" placeholder="One bit per leaf" /></label>
+      <label><input type="checkbox" name="exit" /> Recovery without reviewer</label>
+      <button className="cx-btn" disabled={busy}>Rescan</button>
+    </form>
+    <p role="status" style={{ overflowWrap: 'anywhere' }}>{status}</p>
+    {current && <>
+      <p>Available {String(current.wallet.available)} · Locked {String(current.wallet.locked)} · Awaiting review {String(current.wallet.awaitingApproval)}</p>
+      <label>Public Shield recipient <textarea readOnly value={stringify(current.wallet.recipient)} /></label>
+      {current.wallet.notes.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.locked ? ['Gift', 'Work Payment', 'Payout'][Number(n.kind)] : 'Available'}</p>)}
+      {current.wallet.exitCandidates.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.inserted ? 'Inserted' : 'Needs insertion'}{n.locked && ' · Release required'}</p>)}
+      <form onSubmit={event => { event.preventDefault(); void run(new FormData(event.currentTarget), false); }}>
+        <fieldset disabled={busy} style={{ display: 'grid', gap: 10 }}>
+          <select aria-label="Local action" value={operation} onChange={event => select(event.target.value as Operation)}>
+            {operations.map(op => <option key={op}>{op}</option>)}
+          </select>
+          {!['Approve token', 'Deposit'].includes(operation) && <label>Note index <input required name="index" pattern="[0-9]+" /></label>}
+          {(transfer || ['Approve token', 'Deposit', 'Withdraw'].includes(operation)) && <label>Amount <input required name="amount" pattern="[1-9][0-9]*" /></label>}
+          {(transfer || addressField) && <label>{addressField ? 'Public address' : 'Shield recipient JSON'} <textarea key={operation} required name="recipient" /></label>}
+          {funding && <>
+            <label>Pass ID <input required name="id" pattern="[1-9][0-9]*" /></label>
+            <label>Deadline (Unix seconds) <input required name="deadline" pattern="[1-9][0-9]*" /></label>
+          </>}
+          <button className="cx-btn cx-btn-primary">Prepare {operation}</button>
+        </fieldset>
+      </form>
+    </>}
+  </section>;
+}

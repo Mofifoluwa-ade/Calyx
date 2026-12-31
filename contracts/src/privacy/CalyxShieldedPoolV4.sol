@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import "./ProofEnvelopeLib.sol";
+import "./SparkTree.sol";
+
+interface IV4Asset {
+    function balanceOf(address) external view returns (uint256);
+    function transfer(address, uint256) external returns (bool);
+    function transferFrom(address, address, uint256) external returns (bool);
+}
+
+interface IV4Spend {
+    function verifyProof(uint256[2] calldata, uint256[2][2] calldata, uint256[2] calldata, uint256[20] calldata)
+        external
+        view
+        returns (bool);
+}
+
+/// A proof opens the recipient's locked note. No public acceptance transition
+/// can transfer title or disable a refund without completing redemption.
+contract CalyxPassesV4 {
+    address public immutable pool = msg.sender;
+    bool public immutable work;
+
+    struct Position {
+        address requester;
+        uint64 deadline;
+        bool released;
+        uint256 id;
+        uint128 amount;
+    }
+    mapping(uint256 => Position) public positions;
+    mapping(uint256 => bool) public used;
+    event Released(uint256 indexed index);
+    event Opened(uint256 indexed index, uint256 id, address requester, uint64 deadline);
+
+    constructor(bool isWork) {
+        work = isWork;
+    }
+
+    function open(uint256 index, uint256 id, uint128 amount, uint64 deadline, address requester) external {
+        require(msg.sender == pool && !used[id] && id != 0 && amount != 0 && deadline > block.timestamp);
+        used[id] = true;
+        positions[index] = Position(requester, deadline, !work, id, amount);
+        emit Opened(index, id, requester, deadline);
+    }
+
+    function release(uint256 index, address caller) external {
+        Position storage p = positions[index];
+        require(msg.sender == pool && work && !p.released && caller == p.requester && block.timestamp < p.deadline);
+        p.released = true;
+        emit Released(index);
+    }
+
+    function consume(uint256 index, uint256 id) external {
+        Position memory p = positions[index];
+        require(msg.sender == pool && p.id == id && p.released && (work || block.timestamp < p.deadline));
+        delete positions[index];
+    }
+
+    function refund(uint256 index) external returns (address, uint128) {
+        Position memory p = positions[index];
+        require(msg.sender == pool && p.amount != 0 && block.timestamp >= p.deadline);
+        require(!work || !p.released, "reserved payout");
+        delete positions[index];
+        return (p.requester, p.amount);
+    }
+}
+
+/// Local-only integration pending independent setup, policy and deployment pins.
+/// Exact-transfer tokens only. No admin withdrawal or verifier replacement.
+contract CalyxShieldedPoolV4 is SparkTree {
+    struct Terms {
+        address wrapper;
+        uint256 id;
+        uint128 amount;
+        uint256 kind;
+        uint64 deadline;
+        address refund;
+    }
+    IV4Asset public immutable token;
+    IV4Spend public immutable verifier;
+    uint256 public immutable scope;
+    address public immutable screening;
+    CalyxPassesV4 public immutable gifts;
+    CalyxPassesV4 public immutable escrow;
+    mapping(uint256 => CalyxPassesV4) public wrapperAt;
+    mapping(bytes32 => bool) public spent;
+    mapping(uint256 => bool) public roots;
+    mapping(uint256 => uint256) public eligibleAt;
+    mapping(uint256 => uint256) public leaves;
+    mapping(uint256 => bool) public matureRoots;
+    uint256 public matureRoot;
+    bytes32 public approvedRoot;
+    uint256 public validUntil;
+    uint256 private spendCount;
+    uint256 private lockChanges;
+    bytes32 private history;
+    bool private busy;
+    event Verification(uint256 gasUsed);
+    event Delivery(uint256 indexed index, uint256 leaf, bytes ciphertext);
+    event Spent(bytes32 indexed nullifier);
+    event LockOpened(uint256 index, address wrapper, uint256 id, uint128 amount, uint256 kind);
+    event LockClosed(uint256 index);
+    event Screened(bytes32 root, uint256 count, uint256 expiry);
+    event Matured(uint256 index, uint256 root);
+
+    modifier guarded() {
+        require(!busy);
+        busy = true;
+        _;
+        busy = false;
+    }
+
+    constructor(address a, address b, IV4Asset asset, IV4Spend v, bytes32 pin, address asp) SparkTree(a, b) {
+        require(block.chainid == 31337 && address(v).code.length > 0 && address(v).codehash == pin);
+        require(address(asset).code.length > 0 && asp != address(0));
+        token = asset;
+        verifier = v;
+        screening = asp;
+        gifts = new CalyxPassesV4(false);
+        escrow = new CalyxPassesV4(true);
+        matureRoot = root;
+        scope = _hash(
+            _parameters(), [uint256(401), block.chainid, uint160(address(this)), uint160(address(asset)), 0, 0, 0, 0]
+        );
+    }
+
+    function checkpoint() external view returns (uint256, uint256, bytes32, uint256, uint256, uint256, bytes32) {
+        require(block.timestamp < validUntil);
+        return (nextIndex, root, approvedRoot, spendCount, lockChanges, scope, history);
+    }
+
+    // Recovery must remain possible even when no reviewer is available.
+    function exitCheckpoint() external view returns (uint256, uint256, bytes32, uint256, uint256, uint256, bytes32) {
+        return (nextIndex, root, bytes32(0), spendCount, lockChanges, scope, history);
+    }
+
+    function approveRoot(bytes32 value, uint256 reviewedRoot) external {
+        require(msg.sender == screening && value != 0 && uint256(value) < FIELD);
+        require(roots[reviewedRoot], "unknown review snapshot");
+        approvedRoot = value;
+        validUntil = block.timestamp + 1 days;
+        emit Screened(value, nextIndex, validUntil);
+    }
+
+    function deliver(uint256 index, uint256 leaf, bytes calldata ciphertext) private {
+        require(ciphertext.length == 221);
+        leaves[index] = leaf;
+        eligibleAt[index] = block.timestamp + 7 days;
+        history = keccak256(abi.encode(history, uint256(1), index, leaf, keccak256(ciphertext)));
+        emit Delivery(index, leaf, ciphertext);
+    }
+
+    function depositWithDelivery(uint128 amount, uint256 commitment, bytes calldata ciphertext) external guarded {
+        uint256 balance = token.balanceOf(address(this));
+        require(token.transferFrom(msg.sender, address(this), amount));
+        require(token.balanceOf(address(this)) == balance + amount);
+        bytes memory params = _parameters();
+        uint256 leaf = _depositLeaf(params, scope, amount, commitment, address(0), 0);
+        deliver(_append(params, leaf), leaf, ciphertext);
+        roots[root] = true;
+    }
+
+    // Permissionless sparse insertion at the original position. Prove the
+    // slot empty against the current mature root before updating the path.
+    function mature(uint256 index, uint256[24] calldata path) external guarded {
+        require(index < nextIndex && block.timestamp >= eligibleAt[index]);
+        bytes memory params = _parameters();
+        uint256 node = _hash(params, [uint256(407), index, leaves[index], 0, 0, 0, 0, 0]);
+        uint256 empty;
+        for (uint256 i; i < DEPTH; ++i) {
+            uint256 s = path[i];
+            require(s < FIELD);
+            bool right = ((index >> i) & 1) == 1;
+            empty = _hash(params, [uint256(405), i, right ? s : empty, right ? empty : s, 0, 0, 0, 0]);
+            node = _hash(params, [uint256(405), i, right ? s : node, right ? node : s, 0, 0, 0, 0]);
+        }
+        require(empty == matureRoot);
+        matureRoot = node;
+        matureRoots[node] = true;
+        emit Matured(index, node);
+    }
+
+    function release(uint256 index) external guarded {
+        require(wrapperAt[index] == escrow);
+        escrow.release(index, msg.sender);
+    }
+
+    function close(uint256 index) private {
+        delete wrapperAt[index];
+        history = keccak256(abi.encode(history, uint256(4), index));
+        emit LockClosed(index);
+        ++lockChanges;
+    }
+
+    function pay(address recipient, uint256 amount) private {
+        require(recipient != address(0) && recipient != address(this));
+        uint256 balance = token.balanceOf(address(this));
+        uint256 received = token.balanceOf(recipient);
+        require(token.transfer(recipient, amount));
+        require(token.balanceOf(address(this)) == balance - amount && token.balanceOf(recipient) == received + amount);
+    }
+
+    function refund(uint256 index) external guarded {
+        (address recipient, uint128 amount) = wrapperAt[index].refund(index);
+        close(index);
+        pay(recipient, amount);
+    }
+
+    function verify(ProofEnvelopeLib.ProofEnvelope calldata e, Terms calldata t, bytes memory params) private {
+        require(e.proofSystemId == keccak256("calyx-groth16-dev") && e.proofSystemVersion == keccak256("1"));
+        require(e.circuitId == keccak256("spend") && e.circuitVersion == keccak256("4-groth16-dev-1"));
+        require(e.proof.length == 256);
+        (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) =
+            abi.decode(e.proof, (uint256[2], uint256[2][2], uint256[2]));
+        uint256[20] memory f;
+        for (uint256 i; i < 12; ++i) {
+            f[i] = uint256(e.publicInputs[i]);
+        }
+        f[12] = scope;
+        f[13] = uint256(e.contextHash) >> 128;
+        f[14] = uint128(uint256(e.contextHash));
+        f[15] = _hash(params, [uint256(409), scope, f[13], f[14], f[1], f[6], f[8], 0]);
+        f[16] = uint160(t.wrapper);
+        f[17] = t.id;
+        f[18] = t.amount;
+        f[19] = t.kind;
+        uint256 beforeGas = gasleft();
+        require(verifier.verifyProof(a, b, c, f), "proof");
+        emit Verification(beforeGas - gasleft());
+    }
+
+    function spend(ProofEnvelopeLib.ProofEnvelope calldata e, bytes[] calldata messages, Terms calldata t)
+        external
+        guarded
+    {
+        ProofEnvelopeLib.validateEnvelope(e, address(this));
+        bytes32[] calldata w = e.publicInputs;
+        require(e.reader == address(this) && e.noteVersion == 4 && w.length == 12 && !spent[w[1]]);
+        string memory action = "shield:spend";
+        if (w[2] == 0) {
+            require(matureRoots[uint256(w[0])] && w[5] != 0 && w[3] == 0 && w[4] == 0);
+            require(w[9] == 0 || uint256(w[9]) == uint160(address(escrow)));
+            action = "shield:mature";
+        } else {
+            require(roots[uint256(w[0])] && w[2] == approvedRoot && block.timestamp < validUntil);
+        }
+        if (w[9] != 0) {
+            uint256 index = uint256(w[11]);
+            CalyxPassesV4 wrapper = wrapperAt[index];
+            require(address(wrapper) != address(0) && uint160(address(wrapper)) == uint256(w[9]));
+            wrapper.consume(index, uint256(w[10]));
+            if (w[2] != 0) action = wrapper == gifts ? "gift:redeem" : "escrow:settle";
+            close(index);
+        }
+        if (t.wrapper != address(0)) {
+            require(t.refund == msg.sender && t.kind <= 2);
+            CalyxPassesV4 wrapper = t.kind == 0 ? gifts : escrow;
+            require(t.wrapper == address(wrapper));
+            wrapper.open(nextIndex, t.id, t.amount, t.deadline, t.refund);
+            wrapperAt[nextIndex] = wrapper;
+            history = keccak256(abi.encode(history, uint256(3), nextIndex, t.wrapper, t.id, t.amount, t.kind));
+            ++lockChanges;
+            emit LockOpened(nextIndex, t.wrapper, t.id, t.amount, t.kind);
+            action = "lock:fund";
+        } else {
+            require(t.deadline == 0 && t.refund == address(0) && t.id == 0 && t.amount == 0 && t.kind == 0);
+        }
+        bytes32 digest = keccak256(abi.encode(messages, t.deadline, uint160(t.refund)));
+        bytes memory hexed = new bytes(64);
+        bytes16 digits = "0123456789abcdef";
+        for (uint256 i; i < 32; ++i) {
+            hexed[2 * i] = digits[uint8(digest[i]) >> 4];
+            hexed[2 * i + 1] = digits[uint8(digest[i]) & 15];
+        }
+        require(keccak256(bytes(e.purpose)) == keccak256(abi.encodePacked(action, ":0x", hexed)));
+        bytes memory params = _parameters();
+        verify(e, t, params);
+        spent[w[1]] = true;
+        ++spendCount;
+        history = keccak256(abi.encode(history, uint256(2), w[1]));
+        emit Spent(w[1]);
+        uint256 x = uint256(w[3]);
+        uint256 y = uint256(w[4]);
+        if (x != 0 && y != 0) {
+            require(messages.length == 2);
+            uint256 start = _appendPair(params, x, y);
+            deliver(start, x, messages[0]);
+            deliver(start + 1, y, messages[1]);
+        } else if (x != 0 || y != 0) {
+            require(messages.length == 1);
+            deliver(_append(params, x + y), x + y, messages[0]);
+        } else {
+            require(messages.length == 0);
+        }
+        roots[root] = true;
+        if (w[5] != 0) pay(address(uint160(uint256(w[6]))), uint256(w[5]));
+        if (w[7] != 0) pay(address(uint160(uint256(w[8]))), uint256(w[7]));
+    }
+}

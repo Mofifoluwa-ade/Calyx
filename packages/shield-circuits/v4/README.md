@@ -1,5 +1,10 @@
 # Calyx Shield v4 local Spend tests
 
+For the separate [Groth16 development benchmark](groth16/README.md),
+including a Chrome-generated proof and two seven-proof Anvil runs, see
+its own setup instructions and measurements. The following sections
+describe WHIR.
+
 This experiment uses disposable keys and synthetic notes. It does not use a
 wallet provider, RPC credentials, live balances, the v2/v3 contracts, Circom
 artifacts or a setup ceremony. Keep personal notes and keys out of this runner.

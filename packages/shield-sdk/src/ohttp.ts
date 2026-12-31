@@ -291,6 +291,9 @@ export function createOhttpFetch(options: OhttpFetchOptions): FetchLike {
     });
     const relayed = await transport(options.relayUrl, {
       method: 'POST',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
       headers: { 'content-type': OHTTP_REQUEST_TYPE },
       body: encapsulated.body as unknown as BodyInit,
       signal: init.signal ?? undefined,

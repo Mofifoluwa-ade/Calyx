@@ -11,6 +11,18 @@ const port = (fallback: number) => Number(process.env.PORT ?? fallback);
 
 async function main() {
   const command = process.argv[2];
+  if (process.env.NODE_ENV === 'production' && (command === 'gateway' || command === 'relay')) {
+    if ((process.env.CALYX_RELAY_TOKEN?.length ?? 0) < 32) throw Error('A strong inter-operator token is required.');
+    if (command === 'relay') {
+      if (process.env.CALYX_OHTTP_PRIVATE_KEY || process.env.CALYX_RELAYER_PRIVATE_KEY) {
+        throw Error('Gateway keys must never be present on the relay.');
+      }
+      const url = new URL(process.env.CALYX_GATEWAY_URL ?? '');
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+        throw Error('Use a fixed HTTPS gateway URL.');
+      }
+    }
+  }
   switch (command) {
     case 'keygen': {
       const keys = await generateGatewayKeyPair(Number(process.env.CALYX_OHTTP_KEY_ID ?? 1));

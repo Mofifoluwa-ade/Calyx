@@ -36,14 +36,19 @@ export function createRelayHandler(options: RelayOptions) {
 
   return async (req: IncomingMessage, res: ServerResponse) => {
     try {
+      // Public OHTTP transport never accepts browser credentials.
+      res.setHeader('access-control-allow-origin', '*');
+      res.setHeader('access-control-allow-methods', 'POST, GET, OPTIONS');
+      res.setHeader('access-control-allow-headers', 'content-type');
       const url = new URL(req.url ?? '/', 'http://relay.invalid');
+      if (req.method === 'OPTIONS' && url.pathname === '/ohttp') return send(res, 204, '');
       if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, 'ok');
 
       if (req.method === 'GET' && url.pathname === '/ohttp-keys') {
         if (!options.gatewayKeysUrl) throw new HttpError(404, 'Not found.');
         // Everyone gets the same cached config, so fetching it reveals nothing.
         if (!cachedKeys || Date.now() - cachedKeys.at > 5 * 60_000) {
-          const upstream = await doFetch(options.gatewayKeysUrl, { signal: AbortSignal.timeout(timeout) });
+          const upstream = await doFetch(options.gatewayKeysUrl, { redirect: 'error', signal: AbortSignal.timeout(timeout) });
           if (!upstream.ok) throw new HttpError(502, 'Gateway keys unavailable.');
           cachedKeys = { body: new Uint8Array(await upstream.arrayBuffer()), at: Date.now() };
         }
@@ -68,6 +73,7 @@ export function createRelayHandler(options: RelayOptions) {
       };
       if (options.relayToken) headers[RELAY_TOKEN_HEADER] = options.relayToken;
       const upstream = await doFetch(options.gatewayUrl, {
+        redirect: 'error',
         method: 'POST',
         headers,
         body: body as unknown as BodyInit,

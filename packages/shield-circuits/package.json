@@ -5,6 +5,7 @@
   "description": "Calyx Shield circom circuits, Groth16 dev setup and generated Solidity verifiers",
   "type": "module",
   "scripts": {
+    "test:v4:groth16": "npm --prefix ../.. run build --workspace=@usecalyx/shield-sdk && node v4/groth16/run.mjs",
     "test:v4": "npm --prefix ../.. run build --workspace=@usecalyx/shield-sdk && node v4/e2e.mjs",
     "test:v4:evm": "npm --prefix ../.. run build --workspace=@usecalyx/shield-sdk && node v4/evm/run.mjs",
     "build:v4:evm": "npm --prefix ../.. run build --workspace=@usecalyx/shield-sdk && node v4/evm/export.mjs",

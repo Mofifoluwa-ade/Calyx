@@ -63,8 +63,11 @@ export function sparkTree(leaves: readonly bigint[], tree: 'pool' | 'asp' | 'mat
   }
   return {
     root: layers[SPARK_DEPTH][0] ?? emptyAt(SPARK_DEPTH),
-    path(index: number) {
-      if (!Number.isInteger(index) || index < 0 || !layers[0][index]) throw new Error('Leaf absent from snapshot.');
+    path(index: number, emptySlot = false) {
+      if (!Number.isInteger(index) || index < 0 || index >= layers[0].length ||
+          (emptySlot ? tree !== 'mature' || !!layers[0][index] : !layers[0][index])) {
+        throw new Error('Leaf absent from snapshot.');
+      }
       return Array.from({ length: SPARK_DEPTH }, (_, level) => layers[level][(index >> level) ^ 1] ?? emptyAt(level));
     },
   };
@@ -91,6 +94,8 @@ export function scanSparkWallet(config: SparkPool, keys: SparkWalletKeys, snapsh
   let available = 0n, pending = 0n, awaitingApproval = 0n, locked = 0n;
   const notes: { input: SparkNote; index: number; nullifier: Hex; siblings: bigint[]; aspSiblings: bigint[] }[] = [];
   const lockedNotes: typeof notes = [];
+  // Candidates only. Maturity and release must be checked against pool state.
+  const exitCandidates: { input: SparkNote; index: number; nullifier: Hex }[] = [];
   for (const [index, delivery] of snapshot.deliveries.entries()) {
     if (delivery.version !== 4 || !/^0x[0-9a-fA-F]{442}$/.test(delivery.ciphertext)) continue;
     const plain = tryDecryptNote(delivery.ciphertext, keys.noteViewingKey);
@@ -106,6 +111,7 @@ export function scanSparkWallet(config: SparkPool, keys: SparkWalletKeys, snapsh
     const nullifier = sparkNullifier(scope, delivery.leaf, index, keys.spendingKey);
     if (snapshot.spent.has(nullifier)) continue;
     if (snapshot.pending?.has(nullifier)) { pending += note.amount; continue; }
+    if (!terms || terms.kind !== 0n) exitCandidates.push({ input: note, index, nullifier: fieldToHex(nullifier) });
     if (!snapshot.approved[index]) { awaitingApproval += note.amount; continue; }
     const entry = { input: note, index, nullifier: fieldToHex(nullifier), siblings: pool.path(index), aspSiblings: asp.path(index) };
     if (terms) {
@@ -116,5 +122,5 @@ export function scanSparkWallet(config: SparkPool, keys: SparkWalletKeys, snapsh
       notes.push(entry);
     }
   }
-  return { available, pending, awaitingApproval, locked, notes, lockedNotes };
+  return { available, pending, awaitingApproval, locked, notes, lockedNotes, exitCandidates };
 }

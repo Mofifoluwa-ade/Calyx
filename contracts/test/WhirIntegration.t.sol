@@ -35,13 +35,17 @@ abstract contract TestLedger is SparkTree {
     LegacyTestToken private immutable token;
     uint256 internal immutable scope;
     address private immutable operator;
-    bytes32 private approvedRoot;
+    bytes32 public approvedRoot;
     mapping(bytes32 => bool) private spent;
     mapping(address => mapping(uint256 => bool)) private used;
     mapping(uint256 => Terms) private positions;
     mapping(uint256 => bool) private released;
     event Delivery(uint256 indexed index, uint256 leaf, bytes ciphertext);
+    function deliver(uint256 index, uint256 leaf, bytes calldata ciphertext) internal virtual {
+        emit Delivery(index, leaf, ciphertext);
+    }
     event Spent(bytes32 indexed nullifier);
+    function onRefund(uint256) internal virtual {}
 
     constructor(address a, address b, LegacyTestToken asset) SparkTree(a, b) {
         token = asset;
@@ -56,7 +60,7 @@ abstract contract TestLedger is SparkTree {
         approvedRoot = value;
     }
 
-    function deposit(uint128 amount, uint256 commitment) external {
+    function deposit(uint128 amount, uint256 commitment) public virtual {
         require(token.transferFrom(msg.sender, address(this), amount));
         bytes memory params = _parameters();
         _append(params, _depositLeaf(params, scope, amount, commitment, address(0), 0));
@@ -72,10 +76,15 @@ abstract contract TestLedger is SparkTree {
         Terms memory t = positions[index];
         require(t.wrapper != address(0) && block.timestamp >= t.deadline, "refund");
         delete positions[index];
+        onRefund(index);
         require(token.transfer(t.refund, t.amount));
     }
 
     function verify(ProofEnvelopeLib.ProofEnvelope calldata e, Terms calldata t, bytes memory params) internal virtual;
+
+    function insertOutputs(bytes memory params, uint256 left, uint256 right) internal virtual returns (uint256) {
+        return right == 0 ? _append(params, left) : _appendPair(params, left, right);
+    }
 
     function hexDigest(bytes32 digest) private pure returns (bytes memory result) {
         bytes16 digits = "0123456789abcdef";
@@ -129,16 +138,16 @@ abstract contract TestLedger is SparkTree {
         uint256 count;
         if (w[3] != 0 && w[4] != 0) {
             require(messages.length == 2 && messages[0].length == 221 && messages[1].length == 221);
-            uint256 position = _appendPair(params, uint256(w[3]), uint256(w[4]));
-            emit Delivery(position, uint256(w[3]), messages[0]);
-            emit Delivery(position + 1, uint256(w[4]), messages[1]);
+            uint256 position = insertOutputs(params, uint256(w[3]), uint256(w[4]));
+            deliver(position, uint256(w[3]), messages[0]);
+            deliver(position + 1, uint256(w[4]), messages[1]);
             count = 2;
         } else {
             for (uint256 i = 3; i <= 4; ++i) {
                 if (w[i] == 0) continue;
                 require(messages[count++].length == 221);
-                uint256 position = _append(params, uint256(w[i]));
-                emit Delivery(position, uint256(w[i]), messages[count - 1]);
+                uint256 position = insertOutputs(params, uint256(w[i]), 0);
+                deliver(position, uint256(w[i]), messages[count - 1]);
             }
         }
         require(count == messages.length);

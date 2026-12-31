@@ -23,7 +23,7 @@ const PREVIEW = [
     key: 'gift',
     name: 'Gift Pass',
     label: 'GIFT · no work required',
-    description: 'A value-backed pool deposit labelled as a gift with no work attached. No Spend verifier or Pass redemption function exists yet, so redemption is not live; the creator can ragequit after the delay while the label is unapproved.',
+    description: 'A value-backed pool deposit labelled as a gift with no work attached. This deployed pool has no registered Spend verifier. The creator can request a refund after the delay while the label is unapproved.',
     icon: Gift,
   },
   {
@@ -291,7 +291,8 @@ export function PassesPanel() {
       <div className="cx-alert" role="note" style={{ marginBottom: 12 }}>
         <p>
           <AlertTriangle size={13} /> Funding and acceptance are disabled. The deployed v2 contract
-          cannot redeem accepted Passes. A creator can ragequit an open Pass after the delay while
+          cannot redeem accepted Passes, and the newer proof format cannot spend v2 notes.
+          A creator can ragequit an open Pass after the delay while
           the deposit label remains unapproved. Restoring a backup does not unlock funds.
         </p>
       </div>

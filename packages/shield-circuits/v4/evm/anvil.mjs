@@ -19,8 +19,8 @@ export function artifact(file, name) {
   return JSON.parse(readFileSync(join(contracts, 'out', file + '.sol', name + '.json'), 'utf8'));
 }
 
-export async function onAnvil(test) {
-  const node = spawn('anvil', ['--host', '127.0.0.1', '--port', '0', '--chain-id', '31337',
+export async function onAnvil(test, customPool, port = 0) {
+  const node = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '31337',
     '--hardfork', 'prague', '--gas-limit', '30000000', '--accounts', '2'], {
     stdio: ['ignore', 'pipe', 'inherit'], env: { HOME: process.env.HOME, PATH: process.env.PATH },
   });
@@ -67,6 +67,11 @@ export async function onAnvil(test) {
     const a = await deploy(store, [params, 0n]);
     const b = await deploy(store, [params, 21888n]);
     const token = await deploy(artifact('LegacyTestToken', 'LegacyTestToken'));
+    if (customPool) {
+      const pool = await customPool(deploy, a.address, b.address, token.address, from);
+      const config = { pool: pool.address, token: token.address, chainId: 31337 };
+      return await test({ client, from, relayer, config, token, pool, deploy });
+    }
     const nonce = BigInt(await client.getTransactionCount({ address: from }));
     const predicted = getContractAddress({ from, nonce: nonce + 2n });
     const pool = await deploy(artifact('WhirIntegration.t', 'WhirEvmTestPool'), [a.address, b.address, token.address, predicted]);

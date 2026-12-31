@@ -34,24 +34,13 @@ import { calyxEscrowAbi } from './contracts';
  * ciphertext, and the gateway sees the action but only the relay IP. Both
  * NEXT_PUBLIC_CALYX_SHIELD_RELAY_URL and
  * NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_ORIGIN must be set or this module fails
- * closed. The gateway key config can be pinned with
- * NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG; when omitted it is fetched
- * from the relay's /ohttp-keys endpoint, which is simpler but trusts the
- * relay not to substitute its own gateway key.
+ * closed. Remote deployments must pin the gateway key config with
+ * NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG. Only local development can
+ * trust the loopback relay's /ohttp-keys endpoint.
  */
 
-export type ShieldRelayConfig = {
-  /** Relay origin, e.g. https://relay.example (without /ohttp). */
-  relayBaseUrl: string;
-  /** Encapsulated request endpoint, e.g. https://relay.example/ohttp. */
-  relayActionUrl: string;
-  /** Gateway key config endpoint served by the relay. */
-  relayKeysUrl: string;
-  /** Logical origin used inside the binary HTTP request. */
-  gatewayOrigin: string;
-  /** Optional out-of-band pinned key config list (hex). */
-  pinnedKeyConfig: Hex | null;
-};
+import { getShieldRelayConfig, readRelaySettings, type ShieldRelayConfig } from './shieldRelayConfig';
+export { getShieldRelayConfig, type ShieldRelayConfig };
 
 export type ShieldRelayJob = {
   id: string;
@@ -69,67 +58,16 @@ export type ShieldRelayResult = {
   txHash: Hex;
 };
 
-function normalizeRelayBase(value: string): string {
-  const trimmed = value.trim().replace(/\/+$/, '');
-  return trimmed.replace(/\/ohttp$/i, '');
-}
-
-function normalizeGatewayOrigin(value: string): string {
-  const url = new URL(value);
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new Error('Shield gateway origin must be an http(s) URL.');
-  }
-  return url.origin;
-}
-
-/**
- * Reads the public browser configuration. Returns null when the relay is not
- * configured, so callers can fail closed and keep the direct wallet paths.
- */
-export function getShieldRelayConfig(env: Record<string, string | undefined> = {
-  NEXT_PUBLIC_CALYX_SHIELD_RELAY_URL: process.env.NEXT_PUBLIC_CALYX_SHIELD_RELAY_URL,
-  NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_ORIGIN: process.env.NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_ORIGIN,
-  NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG: process.env.NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG,
-}): ShieldRelayConfig | null {
-  const rawRelay = env.NEXT_PUBLIC_CALYX_SHIELD_RELAY_URL?.trim();
-  if (!rawRelay) return null;
-  let relayBaseUrl: string;
-  try {
-    relayBaseUrl = normalizeRelayBase(rawRelay);
-    const parsed = new URL(relayBaseUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-  } catch {
-    return null;
-  }
-  const rawGateway = env.NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_ORIGIN?.trim();
-  if (!rawGateway) return null;
-  let gatewayOrigin: string;
-  try {
-    gatewayOrigin = normalizeGatewayOrigin(rawGateway);
-  } catch {
-    return null;
-  }
-  const rawPin = env.NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG?.trim();
-  const pinnedKeyConfig = rawPin && /^0x[0-9a-fA-F]+$/.test(rawPin) && rawPin.length % 2 === 0
-    ? (rawPin as Hex)
-    : null;
-  return {
-    relayBaseUrl,
-    relayActionUrl: `${relayBaseUrl}/ohttp`,
-    relayKeysUrl: `${relayBaseUrl}/ohttp-keys`,
-    gatewayOrigin,
-    pinnedKeyConfig,
-  };
-}
-
 export function shieldRelayConfigured(): boolean {
   return getShieldRelayConfig() !== null;
 }
 
 export function shieldRelayStatusLabel(): string {
-  return shieldRelayConfigured()
-    ? 'OHTTP relay configured'
-    : 'Relay not configured on this build';
+  try {
+    return readRelaySettings() ? 'OHTTP relay configured' : 'Relay not configured on this build';
+  } catch {
+    return 'Invalid relay configuration. Shield reads disabled.';
+  }
 }
 
 export function shieldMetaAddressUri(keys: ShieldKeys): string {
@@ -182,6 +120,7 @@ async function loadGatewayKeyConfig(config: ShieldRelayConfig): Promise<KeyConfi
   try {
     response = await fetch(config.relayKeysUrl, {
       headers: { accept: 'application/ohttp-keys' },
+      credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
       cache: 'no-store',
     });
   } catch {
@@ -268,7 +207,7 @@ export async function submitShieldAction(
   action: RelayAction,
   options: { timeoutMs?: number } = {},
 ): Promise<ShieldRelayResult> {
-  const config = getShieldRelayConfig();
+  const config = readRelaySettings();
   if (!config) {
     throw new Error(
       'Calyx Shield relay is not configured on this build. Set NEXT_PUBLIC_CALYX_SHIELD_RELAY_URL to use relayed worker actions.',
@@ -417,7 +356,7 @@ export async function settleSessionWithShield(options: {
 export async function createShieldReadClient(chainId: number): Promise<PublicClient> {
   const chain = getChain(chainId);
   if (!chain?.testnet) throw new Error(`Calyx only supports configured testnets. Unsupported chain ${chainId}.`);
-  const config = getShieldRelayConfig();
+  const config = readRelaySettings();
   if (!config) return createPublicClient({ chain, transport: http() }) as PublicClient;
   const ohttpFetch = await getShieldFetch(config);
   const rpcUrl = new URL(`/rpc/${chainId}`, config.gatewayOrigin).toString();

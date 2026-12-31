@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, parseAbiParameters, zeroHash } from 'viem';
+import { openLocalShieldWallet } from '../src/lib/shieldSpend.ts';
+import { deriveShieldKeys } from '@usecalyx/shield-sdk/keys';
+import { tryDecryptNote } from '@usecalyx/shield-sdk/notes';
+import { sparkLeaf, sparkScope } from '../../../packages/shield-sdk/dist/sparkSpend.js';
+import { sparkTree } from '../../../packages/shield-sdk/dist/sparkWallet.js';
+import { fieldToHex } from '../../../packages/shield-sdk/dist/sparkField.js';
+
+test('wallet prepares recoverable encrypted deposits locally and refuses public chains and cancelled operations', async () => {
+  const config = { chainId: 31337, pool: '0x' + '11'.repeat(20), token: '0x' + '22'.repeat(20) };
+  const keys = deriveShieldKeys('0x' + '33'.repeat(65));
+  const root = sparkTree([]).root;
+  const client = {
+    getChainId: async () => 31337,
+    getBlockNumber: async () => 1n,
+    getBlock: async () => ({ hash: fieldToHex(1n) }),
+    readContract: async () => [0n, root, fieldToHex(root), 0n, 0n, sparkScope(config), zeroHash],
+    getLogs: async () => [],
+  };
+  const ctrl = new AbortController();
+  const open = c => openLocalShieldWallet(client, c, 1n, keys, [], {}, ctrl.signal);
+  for (const chainId of [97, 42431, 46630, 91342, 99801]) await assert.rejects(open({ ...config, chainId }), /verifier/);
+  const wallet = await open(config);
+  assert.equal(wallet.available, 0n);
+  const { data, to } = wallet.deposit(23n);
+  assert.equal(to, config.pool);
+  const { args } = decodeFunctionData({ abi: parseAbi(['function depositWithDelivery(uint128,uint256,bytes)']), data });
+  const note = tryDecryptNote(args[2], keys.noteViewingKey);
+  assert.equal(note.amount, 23n);
+  assert.equal(note.ownerKey, wallet.recipient.ownerKey);
+  assert.equal(note.token, BigInt(config.token));
+  await assert.rejects(wallet.prepare(0, { type: 'redeem' }), /eligible/);
+  const leaf = sparkLeaf(sparkScope(config), args[0], args[1]);
+  const history = keccak256(encodeAbiParameters(parseAbiParameters('bytes32,uint256,uint256,uint256,bytes32'),
+    [zeroHash, 1n, 0n, leaf, keccak256(args[2])]));
+  const recovery = await openLocalShieldWallet({
+    ...client,
+    readContract: async ({ functionName }) => {
+      if (functionName === 'matureRoot') return root;
+      assert.equal(functionName, 'exitCheckpoint');
+      return [1n, sparkTree([leaf]).root, zeroHash, 0n, 0n, sparkScope(config), history];
+    },
+    getLogs: async () => [{ address: config.pool, blockNumber: 1n, eventName: 'Delivery',
+      args: { index: 0n, leaf, ciphertext: args[2] } }],
+  }, config, 1n, keys, 'exit-only', {}, ctrl.signal);
+  assert.equal(recovery.available, 0n);
+  assert.deepEqual(recovery.exitCandidates, [{ index: 0, amount: 23n, locked: false, inserted: false }]);
+  const insert = decodeFunctionData({ abi: parseAbi(['function mature(uint256,uint256[24])']),
+    data: recovery.insertMature(0).data });
+  assert.deepEqual(insert.args, [0n, sparkTree([leaf], 'mature').path(0)]);
+  assert.throws(() => recovery.insertMature(1), /candidate/);
+  await assert.rejects(recovery.prepare(0, { type: 'exit', recipient: config.token }), /eligible/);
+  ctrl.abort();
+  assert.throws(() => wallet.deposit(1n), /abort/i);
+});

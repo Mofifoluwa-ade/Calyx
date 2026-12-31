@@ -22,6 +22,7 @@ import { useCalyx } from './CalyxProvider';
 import { EmptyState, StatCard } from './CalyxBits';
 import { PassesPanel } from './PassesPanel';
 import { ShieldPanel } from './ShieldPanel';
+import { LocalShieldWallet } from './LocalShieldWallet';
 import { STATUS_LABEL, STATUS_TONE, expiryLabel, faucetLabel, shortAddress, shortId } from './utils';
 
 function stateFor(session: OnChainSession) {
@@ -333,6 +334,8 @@ export function WalletView() {
 
       <div style={{ marginTop: 18 }}>
         <ShieldPanel />
+        {process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD &&
+          chainId !== 97 && <LocalShieldWallet key={`${chainId}:${address}`} />}
         <PassesPanel key={`${chainId}:${address}`} />
       </div>
     </main>
