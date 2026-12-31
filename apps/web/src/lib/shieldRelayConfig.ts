@@ -1,5 +1,5 @@
 import { hexToBytes, type Hex } from 'viem';
-import { decodeKeyConfigList } from '@usecalyx/shield-sdk';
+import { decodeKeyConfigList } from '@usecalyx/shield-sdk/ohttp';
 
 export type ShieldRelayConfig = {
   /** Relay origin, e.g. https://relay.example (without /ohttp). */
