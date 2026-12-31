@@ -27,10 +27,10 @@ The `openLocalShieldWallet` module in `apps/web/src/lib/shieldSpend.ts`
 replays confirmed pool events, derives a recipient and prepares encrypted
 deposits and Spend calldata for one input at a time. Its snapshot depth is
 chain-aware (`shieldFinalityConfirmations`: one confirmation on 31337, twelve
-as the default elsewhere) and callers can set `minApproved` as a privacy floor
-while the wallet displays the approved count. Its dedicated browser worker
-reads same-origin `/shield/artifacts.json`, verifies the profile name and
-SHA-256 pins for the zkey and vkey, and checks the pinned snarkjs and WASM
+as the default elsewhere). The UI and wallet require at least two approved
+leaves for ordinary spends. This is a demo minimum, not a count of people.
+The dedicated worker checks embedded SHA-256 pins for the zkey and vkey,
+and checks the pinned snarkjs and WASM
 digests and all public signals. It takes no remote proving endpoint. Abort
 the wallet on lock, account change or chain change; rescan after each
 confirmed spend. Serialize submissions to avoid conflicting selections. The
@@ -40,10 +40,10 @@ may go to a relayer. Never send a witness, signature used for key derivation
 or viewing key to one.
 
 The worker expects same-origin `/shield/snarkjs.min.js`, `/shield/spend.wasm`,
-`/shield/spend.zkey`, `/shield/vkey.json` and `/shield/artifacts.json`. The
-manifest is written by the local runner; a production build must pin it from
-an independently reviewed release, not fetch it from an untrusted host at
-proof time. The local browser test serves synthetic inputs on loopback. Never
+`/shield/spend.zkey` and `/shield/vkey.json`. The runner generates
+`/shield/worker.js` with the local key digests. An attacker controlling the
+origin can still replace the page or worker. Public releases require
+independently authenticated code and pins. The browser test uses loopback. Never
 copy those inputs to a public site.
 
 ## Run the disposable wallet
@@ -57,7 +57,7 @@ npm run test:v4:groth16 --workspace=@calyx/shield-circuits -- --custody --wallet
 
 This interactive command starts a private loopback Anvil instance, mints
 disposable units, and stages only the public prover files plus
-`artifacts.json` under `apps/web/public/shield/`. Use the printed command in
+`worker.js` under `apps/web/public/shield/`. Use the printed command in
 a second terminal to start Next on loopback. Never build or publish the site
 with those files present. Open `/app/wallet`, connect a disposable
 deterministic wallet on a Shield network and unlock Shield. The local panel
@@ -68,9 +68,10 @@ two. This reveals the gas payer and does not exercise hosted OHTTP or
 independent reviewer operations.
 
 1. Select recovery without reviewer and rescan the empty pool. Approve
-   an exact amount, rescan, then deposit. Use integer base units.
+   an exact amount, rescan, then deposit. Use integer base units. Repeat for
+   a second deposit before testing ordinary spending.
 2. Enter `refresh` in the operator terminal, check the ordered leaves and
-   enter an explicit bitmap, e.g. `10` approves only the first of two.
+   enter an explicit bitmap, e.g. `11` approves both reviewed leaves.
    The console submits the same `approveRoot(aspRoot, poolRoot, approvedCount)`
    tuple from both unlocked accounts; the pool activates it only after both
    votes. Uncheck recovery and rescan with that bitmap. Review again after new
@@ -98,8 +99,9 @@ independent reviewer operations.
   `approveRoot(aspRoot, poolRoot, approvedCount)` tuple; the pool activates
   it only when the configured number of distinct reviewers agree. Append
   `false` for subsequent unreviewed leaves. A wallet checks both tree roots
-  against a trusted RPC checkpoint and should enforce a minimum approved
-  count (`minApproved`). Renew before expiry; after expiry the same snapshot
+  against a trusted RPC checkpoint, verifies the reviewed prefix and count,
+  and enforces `minApproved`. Each reviewer has one replaceable vote that
+  expires after one hour. After approval expiry the same snapshot
   needs fresh reviewer votes. A new approval root invalidates older regular
   Spend proofs. Reviewers can deny service or publish misleading decisions.
   Source criteria, operator identities, an appeals channel and per-chain
@@ -147,9 +149,8 @@ working tree:
 * **SDK and browser:** proof envelopes reject expiries beyond one hour; vault
   passphrases require NFC-normalized non-blank input of at least eight
   characters and scrypt work bounds; public task hashes use a random salt and
-  length-safe encoding; the worker loads digest-pinned artifacts from a
-  same-origin manifest rather than page-supplied pins; Spark modules are
-  exported and included in the published SDK.
+  length-safe encoding; the local worker now embeds build-time key digests.
+  Spark modules are in the workspace package, pending a new npm release.
 * **Transport:** OHTTP messages use power-of-two size buckets (no batching),
   fetched key configs and upstream responses are size-capped, cached gateway
   keys expire, gateway rotation accepts multiple key ids, RPC log filters are
@@ -159,14 +160,31 @@ working tree:
 * **Regression evidence:** the local `--custody` Anvil scenario passed all
   nine real-proof cases after the fixes (verifier 4,080 bytes, 935,397 deploy
   gas, 319,771–319,772 verification gas; pool 15,989 bytes, 7,951,984 deploy
-  gas). Current suites: 146 Foundry tests (0 failed, 1 skipped), 52 Shield SDK
+  gas). At `d717ac3`: 146 Foundry tests (0 failed, 1 skipped), 52 Shield SDK
   tests, 12 relay/gateway tests and 6 web library/storage/config tests. A fresh
   `--browser --custody` rerun after the fixes also passed all nine real-proof
   cases; Chrome's accepted payment proof took 25.608 seconds (3,718,731 gas
   including verification), exercising the same-origin artifact manifest and
   pinned worker.
 
-Residual deploy gates that this local fix does **not** close:
+## Re-audit of d717ac3
+
+* N1–N3: the pool bounds counts by the recorded size of each historical root.
+  Wallets check the bitmap, sparse root and count at one block. A quorum can
+  still attest to false data on-chain. Reviewer rotation remains unresolved.
+* N4–N5: the generated worker embeds the key digests. The relay reserves
+  replay and quota slots before simulation, releasing them on failure.
+  Quotas remain process-local and worker identities can be rotated.
+* N6–N7: legacy SDK vaults can use the original password bytes and old KDF
+  parameters under the original resource caps. On `needsReencryption`, export
+  a fresh backup. The one-hour limit applies at creation and v4 submission;
+  parsing is clock-independent and binding checks use the caller's clock.
+* N8–N9: the largest default request bucket reserves 55 bytes for OHTTP.
+  The relay admits a 2 MiB RPC response plus framing. Single-block tags are
+  supported; mixed ranges require numeric heights. The ZKBoo demo is excluded
+  from the SDK package and the legacy build no longer emits Solidity.
+
+Residual deployment gates:
 
 * **Delivery and recipient binding:** the circuit does not prove ciphertext
   contents or recipient key binding. A sender can submit a valid spend with

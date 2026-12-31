@@ -56,7 +56,8 @@ export function LocalShieldWallet() {
         const bitmap = field('bitmap');
         if (!/^[01]*$/.test(bitmap)) throw Error();
         const wallet = await openLocalShieldWallet(client, { chainId: 31337, pool, token }, BigInt(block),
-          shieldKeys, form.has('exit') ? 'exit-only' : [...bitmap].map(bit => bit === '1'), signal);
+          shieldKeys, form.has('exit') ? 'exit-only' : [...bitmap].map(bit => bit === '1'), signal,
+          { minApproved: Number(field('minApproved')) });
         signal.throwIfAborted();
         setSession({ wallet, sender, token, pool, controller });
         setStatus('Confirmed snapshot loaded.');
@@ -110,6 +111,8 @@ export function LocalShieldWallet() {
       Funding and withdrawals are public. Released work cannot be refunded.</p>
     <form onSubmit={event => { event.preventDefault(); void run(new FormData(event.currentTarget), true); }}>
       <label>Reviewer bitmap <input name="bitmap" pattern="[01]*" placeholder="One bit per leaf" /></label>
+      <label>Minimum approved leaves for spending <input name="minApproved" type="number" min="2" defaultValue="2" required /></label>
+      <p>Approved leaves can belong to the same person. This count cannot guarantee anonymity.</p>
       <label><input type="checkbox" name="exit" /> Recovery without reviewer</label>
       <button className="cx-btn" disabled={busy}>Rescan</button>
     </form>

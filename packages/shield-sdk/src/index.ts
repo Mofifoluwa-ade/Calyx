@@ -16,4 +16,3 @@ export * from './sparkStatement.js';
 export * from './sparkWallet.js';
 export * from './sparkIndex.js';
 export * from './sparkScreening.js';
-export * from './zkboo.js';

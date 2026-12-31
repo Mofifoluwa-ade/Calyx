@@ -30,7 +30,7 @@ export const SHIELD_KEY_TYPED_DATA = {
 export interface ShieldKeys {
   /** BN254 field element that authorizes spending notes in circuits. */
   spendingKey: bigint;
-  /** secp256k1 key that decrypts incoming note ciphertexts. Shareable with auditors. */
+  /** Permanent private decryption key. Never share it as a scoped disclosure. */
   noteViewingKey: Hex;
   /** ERC-5564 stealth meta-address keys (secp256k1). */
   stealthSpendingKey: Hex;

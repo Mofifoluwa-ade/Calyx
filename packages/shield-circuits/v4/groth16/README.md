@@ -51,7 +51,7 @@ that invents the entire chain view is outside that guarantee. The test
 uses one confirmation and approves every inserted leaf; the web wallet
 exposes `shieldFinalityConfirmations` and a minimum approved-count floor. A
 public deployment needs chain-specific finality and a source of screening
-decisions. The indexer is published as `@usecalyx/shield-sdk/sparkIndex`;
+decisions. The workspace exports `@usecalyx/shield-sdk/sparkIndex` pending a new npm release;
 note secrets and derived keys stay local.
 
 The scenario uses these public events and locally derived keys to select
@@ -83,6 +83,12 @@ are excluded. Immediate insertion was cheaper overall for each payment
 with outputs. The experiment did not reach a sub-1M complete payment.
 
 ### Custody integration
+
+After the re-audit of `d717ac3`, all nine `--browser --custody` cases passed
+with expiring votes, historical root sizes and embedded worker key digests.
+Chrome produced the accepted payment proof in 52.191 seconds (3,741,257 gas
+including verification). Pool runtime: 16,140 bytes; verifier: 4,080 bytes.
+The following measurements describe earlier builds.
 
 An earlier 31 December 2026 `--browser --custody` run (before the audit
 quorum/deposit changes) passed all nine real-proof cases on Anvil, including
@@ -132,10 +138,10 @@ height, leaf and index. Omitted, pending or blocked entries are ineligible.
 No live reviewer is provisioned. The local `--custody` pool configures two
 Anvil accounts as reviewers with threshold two; each review snapshot needs
 both votes, expires after one day and can be renewed with fresh votes. The
-wallet enforces an optional approved-count privacy floor. `exit-only` replay
+wallet checks the reviewed prefix, bitmap and count and requires two or more approved leaves. `exit-only` replay
 needs no reviewer bitmap and returns zero available balance. The pool checks
-release at withdrawal. The worker reads `/shield/artifacts.json` from the
-same origin instead of accepting page-supplied pins. Approval of local
+release at withdrawal. The runner embeds key hashes in `/shield/worker.js`.
+A compromised origin can still replace the worker itself. Approval of local
 artifacts is for Anvil only; never publish or register them.
 
 ### Preparing an independent ceremony

@@ -2,10 +2,8 @@
 import { createInterface } from 'node:readline/promises';
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fieldToHex } from '../../../shield-sdk/dist/sparkField.js';
-import { readSparkSnapshot } from '../../../shield-sdk/dist/sparkIndex.js';
-import { sparkScope } from '../../../shield-sdk/dist/sparkSpend.js';
-import { buildScreeningSnapshot } from '../../../shield-sdk/dist/sparkScreening.js';
+import { buildWorker } from './browser.mjs';
+import { fieldToHex, readSparkSnapshot, sparkScope, buildScreeningSnapshot } from '@usecalyx/shield-sdk';
 
 export async function localWallet({ client, pool, config, token, from, relayer }, repo, dir, hash) {
   const block = await client.getBlockNumber({ cacheTime: 0 });
@@ -20,11 +18,7 @@ export async function localWallet({ client, pool, config, token, from, relayer }
     copyFileSync(vk, join(target, 'vkey.json'));
     copyFileSync(join(dir, 'spend_js/spend.wasm'), join(target, 'spend.wasm'));
     copyFileSync(join(repo, 'node_modules/snarkjs/build/snarkjs.min.js'), join(target, 'snarkjs.min.js'));
-    writeFileSync(join(target, 'artifacts.json'), JSON.stringify({
-      profile: 'calyx-groth16-dev@1',
-      zkey: hash(key),
-      vkey: hash(vk),
-    }) + '\n', { mode: 0o600 });
+    writeFileSync(join(target, 'worker.js'), buildWorker({ zkey: hash(key), vkey: hash(vk) }), { mode: 0o600 });
     const manifest = [pool.address, token.address, block].join(',');
     console.log(`From repository root:\nNEXT_PUBLIC_CALYX_ANVIL_SHIELD=${manifest} npm run dev --workspace=@calyx/web -- --hostname 127.0.0.1`);
     console.log('Start in recovery mode to approve and deposit. Enter quit to remove local files.');

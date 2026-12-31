@@ -27,8 +27,7 @@
     "dist/sparkStatement.js", "dist/sparkStatement.d.ts",
     "dist/sparkWallet.js", "dist/sparkWallet.d.ts",
     "dist/sparkIndex.js", "dist/sparkIndex.d.ts",
-    "dist/sparkScreening.js", "dist/sparkScreening.d.ts",
-    "dist/zkboo.js", "dist/zkboo.d.ts"
+    "dist/sparkScreening.js", "dist/sparkScreening.d.ts"
   ],
   "description": "Calyx Shield client SDK: signature-derived keys, ERC-5564 stealth addresses, per-session worker keys, relayed escrow authorizations and note helpers",
   "type": "module",
@@ -110,10 +109,6 @@
     "./sparkScreening": {
       "types": "./dist/sparkScreening.d.ts",
       "import": "./dist/sparkScreening.js"
-    },
-    "./zkboo": {
-      "types": "./dist/zkboo.d.ts",
-      "import": "./dist/zkboo.js"
     }
   },
   "scripts": {

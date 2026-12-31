@@ -1,10 +1,14 @@
 // Synthetic payment benchmark only. Never serve wallet inputs here.
 import { spawn } from 'node:child_process';
-import { createReadStream, mkdtempSync, rmSync } from 'node:fs';
+import { createReadStream, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+export function buildWorker({ zkey, vkey }) {
+  if (![zkey, vkey].every(pin => /^[a-f0-9]{64}$/.test(pin))) throw Error('Invalid worker pins');
+  return readFileSync(new URL('./worker.template.js', import.meta.url), 'utf8')
+    .replace('__ZKEY__', zkey).replace('__VKEY__', vkey);
+}
 export async function measureBrowser(runDir, nodeModules, pins, expected) {
   const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   let resolveResult;
@@ -20,9 +24,9 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
       });
       return;
     }
-    if (path === '/shield/artifacts.json') {
-      res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ profile: 'calyx-groth16-dev@1', zkey: pins.zkey, vkey: pins.vkey }));
+    if (path === '/shield/worker.js') {
+      res.setHeader('content-type', 'application/javascript');
+      res.end(buildWorker(pins));
       return;
     }
     if (path === '/') {
@@ -33,7 +37,7 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
     const input = await (await fetch('/input.json')).json();
     const t0 = performance.now();
     const { proof, publicSignals } = await new Promise((resolve, reject) => {
-      const worker = new Worker('/shield-spend-worker.js');
+      const worker = new Worker('/shield/worker.js');
       worker.onerror = () => reject(Error('Worker failed'));
       worker.onmessage = ({ data }) => data.error ? reject(Error(data.error)) : resolve(data);
       worker.postMessage({ input, expected: ${JSON.stringify(expected)} });
@@ -56,7 +60,6 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
       return;
     }
     const files = {
-      '/shield-spend-worker.js': [fileURLToPath(new URL('../../../../apps/web/public/shield-spend-worker.js', import.meta.url)), 'application/javascript'],
       '/shield/snarkjs.min.js': [join(nodeModules, 'snarkjs/build/snarkjs.min.js'), 'application/javascript'],
       '/input.json': [join(runDir, 'browser-input.json'), 'application/json'],
       '/shield/vkey.json': [join(runDir, 'spend_vkey.json'), 'application/json'],

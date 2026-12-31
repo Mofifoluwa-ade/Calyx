@@ -72,9 +72,10 @@ export interface KeyConfig {
   publicKey: Uint8Array;
 }
 
-/** Power-of-two buckets hide request/response sizes from the relay and gateway. */
+/** The final request bucket reserves the header, encapsulated key and AEAD tag
+ * within the 512 KiB wire limit. The gateway still sees the plaintext. */
 export const DEFAULT_PADDING_BUCKETS: readonly number[] = [
-  512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536, 131_072, 262_144, 524_288,
+  512, 1024, 2048, 4096, 8192, 16_384, 32_768, 65_536, 131_072, 262_144, 524_288 - 7 - NENC - 16,
 ];
 
 /** RFC 9292 permits zero padding after a known-length message. */

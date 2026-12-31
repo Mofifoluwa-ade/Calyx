@@ -197,7 +197,7 @@ export class Relayer {
     }
 
     const data = encodeAction(action);
-    const gas = await this.simulate(runtime, data);
+    // Reserve replay, pending and rate slots together before any RPC yields.
     this.minuteCount += 1;
     this.minuteClients.set(clientKey, (this.minuteClients.get(clientKey) ?? 0) + 1);
     this.seen.set(replayKey, Date.now());
@@ -212,6 +212,20 @@ export class Relayer {
       updatedAt: Date.now(),
     };
     this.jobs.set(job.id, job);
+    let gas: bigint;
+    try {
+      gas = await this.simulate(runtime, data);
+    } catch (error) {
+      this.jobs.delete(job.id);
+      this.seen.delete(replayKey);
+      if (this.minuteWindow === minute) {
+        this.minuteCount--;
+        const left = (this.minuteClients.get(clientKey) ?? 1) - 1;
+        if (left) this.minuteClients.set(clientKey, left);
+        else this.minuteClients.delete(clientKey);
+      }
+      throw error;
+    }
     const delay = randomInt(this.options.minDelayMs, this.options.maxDelayMs + 1);
     setTimeout(() => {
       runtime.queue = runtime.queue.then(() => this.send(runtime, job, data, gas)).catch(() => undefined);

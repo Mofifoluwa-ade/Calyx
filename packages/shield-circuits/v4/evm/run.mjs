@@ -62,6 +62,15 @@ export async function scenario({ config, client, from, relayer, outsider, token,
         await pool.send('approveRoot', args, relayer);
       } else {
         await pool.send('approveRoot', args, from);
+        if (!renewalTested) {
+          const fork = await client.request({ method: 'evm_snapshot' });
+          await client.request({ method: 'evm_increaseTime', params: [3601] });
+          await pool.send('approveRoot', args, relayer);
+          assert.equal(await pool.read('validUntil'), 0n);
+          await pool.send('approveRoot', args, from);
+          assert.equal(BigInt(await pool.read('approvedRoot')), review.aspRoot);
+          assert.equal(await client.request({ method: 'evm_revert', params: [fork] }), true);
+        }
         assert.notEqual(BigInt(await pool.read('approvedRoot')), review.aspRoot);
         await pool.refuse('approveRoot', args, from);
         await pool.send('approveRoot', args, relayer);
@@ -74,7 +83,10 @@ export async function scenario({ config, client, from, relayer, outsider, token,
         await client.request({ method: 'evm_increaseTime', params: [86401] });
         await client.request({ method: 'evm_mine' });
         await pool.send('approveRoot', args, from);
+        const expired = await pool.read('validUntil');
+        assert.ok(expired <= (await client.getBlock()).timestamp);
         await pool.send('approveRoot', args, relayer);
+        assert.ok(await pool.read('validUntil') > expired);
         assert.equal(await pool.read('approvedCount'), BigInt(leaves.length));
         assert.equal(await client.request({ method: 'evm_revert', params: [beforeRenewal] }), true);
         renewalTested = true;

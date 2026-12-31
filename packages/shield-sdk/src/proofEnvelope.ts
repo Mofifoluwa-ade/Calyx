@@ -123,15 +123,18 @@ export function proofContextHash(input: {
 }
 
 export function createProofEnvelope(input: ProofEnvelopeInput): ProofEnvelope {
+  if (input.context.expiry > Math.floor(Date.now() / 1000) + MAX_PROOF_EXPIRY_SECONDS) {
+    throw new Error(`Proof envelope expiry may be at most ${MAX_PROOF_EXPIRY_SECONDS} seconds from now.`);
+  }
+  return normalizeEnvelope(input);
+}
+
+function normalizeEnvelope(input: ProofEnvelopeInput): ProofEnvelope {
   if (!Number.isSafeInteger(input.noteVersion) || input.noteVersion < 1) throw new Error('noteVersion must be a positive integer.');
   if (!input.proofSystem?.id || !input.proofSystem?.version) throw new Error('proofSystem id and version are required.');
   if (!input.circuit?.id || !input.circuit?.version) throw new Error('circuit id and version are required.');
   if (!isAddress(input.pool)) throw new Error('pool must be an address.');
   if (!Array.isArray(input.publicInputs) || input.publicInputs.length === 0) throw new Error('publicInputs must be a non-empty array.');
-  const now = Math.floor(Date.now() / 1000);
-  if (input.context.expiry > now + MAX_PROOF_EXPIRY_SECONDS) {
-    throw new Error(`Proof envelope expiry may be at most ${MAX_PROOF_EXPIRY_SECONDS} seconds from now.`);
-  }
   const normalizedInputs = input.publicInputs.map((value, index) => requireBytes32(value, `publicInputs[${index}]`));
   const proof = requireHex(input.proof, 'proof');
   const contextHash = proofContextHash({
@@ -193,7 +196,7 @@ export function parseProofEnvelope(serialized: string | unknown): ProofEnvelope 
   }
   if (!value.context || typeof value.context !== 'object') throw new Error('Proof envelope context is missing.');
   if (!value.proofSystem || !value.circuit) throw new Error('Proof envelope is missing proof system or circuit metadata.');
-  const envelope = createProofEnvelope({
+  const envelope = normalizeEnvelope({
     proofSystem: { id: String(value.proofSystem.id ?? ''), version: String(value.proofSystem.version ?? '') },
     circuit: { id: String(value.circuit.id ?? ''), version: String(value.circuit.version ?? '') },
     chainId: Number(value.chainId),
@@ -224,7 +227,7 @@ export interface ExpectedProofBinding {
  * chain, pool, circuit and reader. `now` is injectable for tests.
  */
 export function assertProofEnvelopeBinding(envelope: ProofEnvelope, expected: ExpectedProofBinding, now = Math.floor(Date.now() / 1000)): void {
-  const recomputed = createProofEnvelope({
+  const recomputed = normalizeEnvelope({
     proofSystem: envelope.proofSystem,
     circuit: envelope.circuit,
     chainId: envelope.chainId,

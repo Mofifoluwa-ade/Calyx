@@ -89,8 +89,14 @@ test('context binding rejects different chain, pool, reader, purpose, circuit an
 
 test('envelope creation caps caller-chosen expiry', () => {
   assert.throws(() => fixture({
-    context: { reader, expiry: NOW + 3601, purpose: 'audit:settled-work' },
+    context: { reader, expiry: NOW + 7200, purpose: 'audit:settled-work' },
   }), /at most 3600/);
+  const old = fixture();
+  old.context.expiry = NOW + 7200;
+  old.contextHash = proofContextHash({ ...old, ...old.context });
+  const parsed = parseProofEnvelope(serializeProofEnvelope(old));
+  assertProofEnvelopeBinding(parsed, { ...old, ...old.context }, NOW + 7199);
+  assert.throws(() => assertProofEnvelopeBinding(parsed, { ...old, ...old.context }, NOW + 7201), /expired/);
 });
 
 test('malformed envelopes are rejected', () => {

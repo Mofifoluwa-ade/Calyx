@@ -23,9 +23,13 @@ test('worker claims, settles and withdraws through OHTTP and the relayer', { ski
       const res = await ofetch(`${origin}${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)) } : {});
       return { status: res.status, body: await res.json() };
     };
-    const run = async (action) => {
-      const queued = await api('/relayer/actions', action);
+    const run = async (action, concurrent = false) => {
+      const attempts = await Promise.all(Array.from({ length: concurrent ? 2 : 1 },
+        () => api('/relayer/actions', action)));
+      if (concurrent) assert.deepEqual(attempts.map(r => r.status).sort(), [202, 409]);
+      const queued = attempts.find(r => r.status === 202) ?? attempts[0];
       assert.equal(queued.status, 202, JSON.stringify(queued.body));
+      assert.ok(!('client' in queued.body));
       for (let i = 0; i < 200; i += 1) {
         const { body } = await api(`/relayer/actions/${queued.body.id}`);
         if (body.state === 'confirmed') return body;
@@ -45,7 +49,7 @@ test('worker claims, settles and withdraws through OHTTP and the relayer', { ski
 
     // Claim.
     const claim = await signClaim({ ...base, sessionId, generation: 0 });
-    await run(claim);
+    await run(claim, true);
     const session = await privateRpc.readContract({ address: escrow, abi: escrowArtifact.abi, functionName: 'sessions', args: [sessionId] });
     assert.equal(session[2].toLowerCase(), worker.address.toLowerCase());
 

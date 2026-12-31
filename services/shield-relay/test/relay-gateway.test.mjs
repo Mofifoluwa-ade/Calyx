@@ -138,7 +138,11 @@ test('eth_getLogs needs a bounded block range', () => {
   assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0xzz', toBlock: '0x20' }] }), /numeric/);
   assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0x20', toBlock: '0x10' }] }), /exceed/);
   assert.equal(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: '0x10', toBlock: '0x20' }] }), null);
-  assert.equal(checkRpcCall({ method: 'eth_getLogs', params: [{ blockHash: '0xabc' }] }), null);
+  assert.match(checkRpcCall({ method: 'eth_getLogs', params: [{ blockHash: '0xabc' }] }), /blockHash/);
+  assert.equal(checkRpcCall({ method: 'eth_getLogs', params: [{ blockHash: '0x' + 'ab'.repeat(32) }] }), null);
+  for (const tag of ['latest', 'pending']) {
+    assert.equal(checkRpcCall({ method: 'eth_getLogs', params: [{ fromBlock: tag, toBlock: tag }] }), null);
+  }
 });
 
 test('gateway accepts rotated key ids and list key configs', async () => {
@@ -178,6 +182,15 @@ test('gateway rejects malformed log filters without reaching the upstream', asyn
 });
 
 test('gateway and relay cap oversized upstream bodies', async () => {
+  const large = await stack({ rpcHandler: () => ({ result: 'x'.repeat(700_000) }) });
+  try {
+    const request = createOhttpFetch({ relayUrl: `${large.relay.url}/ohttp`, keyConfig: large.keys,
+      gatewayOrigin: 'https://gateway.calyx.invalid' });
+    const response = await request('https://gateway.calyx.invalid/rpc/46630', {
+      method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: ['x'.repeat(520_000)] }),
+    });
+    assert.equal((await response.json()).result.length, 700_000);
+  } finally { large.close(); }
   const s = await stack({
     rpcHandler: () => ({ jsonrpc: '2.0', id: 1, result: 'x'.repeat(5000) }),
     gatewayOptions: { maxUpstreamBytes: 1024 },

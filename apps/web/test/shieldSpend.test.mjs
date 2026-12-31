@@ -16,7 +16,8 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
     getChainId: async () => 31337,
     getBlockNumber: async () => 1n,
     getBlock: async () => ({ hash: fieldToHex(1n) }),
-    readContract: async () => [0n, root, fieldToHex(root), 0n, 0n, sparkScope(config), zeroHash],
+    readContract: async ({ functionName }) => functionName === 'approvedPoolRoot' ? fieldToHex(root) :
+      functionName === 'checkpoint' ? [0n, root, fieldToHex(root), 0n, 0n, sparkScope(config), zeroHash] : 0n,
     getLogs: async () => [],
   };
   const ctrl = new AbortController();
@@ -54,13 +55,16 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
   await assert.rejects(recovery.prepare(0, { type: 'exit', recipient: config.token }), /eligible/);
   const approvedClient = {
     ...client,
-    readContract: async () => [1n, sparkTree([leaf]).root, fieldToHex(sparkTree([leaf], 'asp').root),
-      0n, 0n, sparkScope(config), history],
+    readContract: async ({ functionName }) => functionName === 'approvedPoolRoot' ? fieldToHex(sparkTree([leaf]).root) :
+      functionName === 'checkpoint' ? [1n, sparkTree([leaf]).root, fieldToHex(sparkTree([leaf], 'asp').root),
+      0n, 0n, sparkScope(config), history] : 1n,
     getLogs: async () => [{ address: config.pool, blockNumber: 1n, eventName: 'Delivery',
       args: { index: 0n, leaf, ciphertext: args[2] } }],
   };
-  const floored = await openLocalShieldWallet(approvedClient, config, 1n, keys, [true], ctrl.signal,
-    { minApproved: 2 });
+  await assert.rejects(openLocalShieldWallet({ ...approvedClient,
+    readContract: args => args.functionName === 'approvedCount' ? 2n : approvedClient.readContract(args) },
+    config, 1n, keys, [true], ctrl.signal), /snapshot mismatch/);
+  const floored = await openLocalShieldWallet(approvedClient, config, 1n, keys, [true], ctrl.signal);
   assert.equal(floored.approvedCount, 1);
   await assert.rejects(floored.prepare(0, { type: 'withdraw', amount: 1n, recipient: config.token }), /floor/);
   ctrl.abort();

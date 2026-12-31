@@ -239,8 +239,9 @@ public inputs are canonical field elements. Released Work Payments stay
 reserved for the worker after expiry; unredeemed Gifts and unreleased work can
 refund publicly; a delayed sparse maturity insertion lets unlocked notes and
 released payouts exit without a reviewer. The wallet enforces chain-aware
-snapshot confirmations, exposes an optional minimum approved-count floor,
-reads same-origin digest-pinned artifacts and takes no remote proving endpoint.
+snapshot confirmations, checks bitmap and count, and requires at least two
+approved leaves for ordinary spends. The generated worker embeds artifact
+digests. A compromised origin could still replace the worker or page.
 
 **Limits and deploy gates.** This prototype has only a disposable development
 setup and no external audit; it is not deployed. The circuit does not prove
@@ -344,7 +345,7 @@ exists yet.
 Evidence, test counts and reproduction commands are in
 [WHITEPAPER.md](WHITEPAPER.md#7-evidence) and
 [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md#5-reproduction): the latest local
-run had 146 forge tests, 52 Shield SDK tests, 6 web library/storage/config tests
+run had 146 forge tests, 53 Shield SDK tests, 6 web library/storage/config tests
 and 12 relay/gateway/relayer tests passing, including the chain-gated undeployed
 v3 contract and vault tests. The 31 December source audit follow-up fixed
 reviewer quorum/deposit-floor/expiry-renewal and verify-before-mutate checks,

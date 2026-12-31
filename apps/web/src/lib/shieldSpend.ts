@@ -5,9 +5,12 @@ import { checkSparkWitness, sparkScope, type SparkFunding, type SparkPool, type 
 import { poseidon8 } from '@usecalyx/shield-sdk/sparkPoseidon';
 import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
 import { readSparkSnapshot } from '@usecalyx/shield-sdk/sparkIndex';
-import { prepareSparkOutput, scanSparkWallet, sparkRecipient, type SparkWalletKeys } from '@usecalyx/shield-sdk/sparkWallet';
+import { prepareSparkOutput, scanSparkWallet, sparkRecipient, sparkTree, type SparkWalletKeys } from '@usecalyx/shield-sdk/sparkWallet';
 
 const abi = parseAbi([
+  'function approvedCount() view returns (uint256)',
+  'function approvedPoolRoot() view returns (bytes32)',
+  'function rootSize(uint256) view returns (uint256)',
   'function depositWithDelivery(uint128 amount,uint256 commitment,bytes ciphertext)',
   'function spend((uint32,bytes32,bytes32,bytes32,bytes32,uint256,address,address,uint64,string,bytes32,uint32,bytes32[],bytes),bytes[],(address,uint256,uint128,uint256,uint64,address))',
   'function gifts() view returns (address)',
@@ -48,13 +51,29 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
   keys: SparkWalletKeys, approved: readonly boolean[] | 'exit-only', signal: AbortSignal,
   options: { confirmations?: bigint; minApproved?: number } = {}) {
   if (config.chainId !== 31337) throw Error('No public verifier is configured.');
-  const minApproved = options.minApproved ?? 1;
-  if (!Number.isSafeInteger(minApproved) || minApproved < 1) throw Error('Invalid approval floor.');
+  const minApproved = options.minApproved ?? 2;
+  if (!Number.isSafeInteger(minApproved) || minApproved < 2) throw Error('Invalid approval floor.');
+  const depth = shieldFinalityConfirmations(config.chainId);
+  if ((options.confirmations ?? depth) < depth) throw Error('Insufficient confirmations.');
   const snapshot = await readSparkSnapshot(
     client, config, deployment, options.confirmations ?? shieldFinalityConfirmations(config.chainId), approved);
+  const approvedCount = snapshot.approved.filter(Boolean).length;
+  if (approved !== 'exit-only') {
+    const at = { address: config.pool, abi, blockNumber: snapshot.blockNumber };
+    const [count, reviewed] = await Promise.all([
+      client.readContract({ ...at, functionName: 'approvedCount' }),
+      client.readContract({ ...at, functionName: 'approvedPoolRoot' }),
+    ]);
+    const size = await client.readContract({ ...at, functionName: 'rootSize', args: [BigInt(reviewed)] });
+    if (count !== BigInt(approvedCount) || size > BigInt(snapshot.deliveries.length) ||
+        snapshot.approved.slice(Number(size)).some(Boolean) ||
+        sparkTree(snapshot.deliveries.slice(0, Number(size)).map(d => d.leaf)).root !== BigInt(reviewed) ||
+        (await client.getBlock({ blockNumber: snapshot.blockNumber })).hash !== snapshot.hash) {
+      throw Error('Screening snapshot mismatch.');
+    }
+  }
   const scan = scanSparkWallet(config, keys, snapshot);
   const self = sparkRecipient(config, keys);
-  const approvedCount = snapshot.approved.filter(Boolean).length;
   signal.throwIfAborted();
   return {
     recipient: self,
@@ -156,7 +175,7 @@ export async function proveLocalSpend(config: SparkPool, context: ProofContextIn
     aspSiblings: witness.aspSiblings ?? Array(24).fill(0n), amounts: notes.map(n => n?.amount ?? 0n),
     blindings: notes.map(n => n?.blinding ?? 0n), kinds: notes.map(n => n?.kind ?? 0n),
     owners: witness.outputs.map(n => n?.ownerKey ?? 0n) };
-  const worker = new Worker('/shield-spend-worker.js');
+  const worker = new Worker('/shield/worker.js');
   const timeout = AbortSignal.timeout(240_000);
   const cancel = AbortSignal.any([signal, timeout]);
   try {

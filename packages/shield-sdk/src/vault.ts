@@ -59,6 +59,8 @@ export interface VaultNoteRecord {
 }
 
 export interface DecryptedNoteVault {
+  /** A legacy password or KDF was used. Export a new backup immediately. */
+  needsReencryption?: true;
   version: typeof NOTE_VAULT_VERSION;
   notes: VaultNoteRecord[];
 }
@@ -112,12 +114,12 @@ function optionalBytes32(value: unknown, name: string): Hex | undefined {
   return requireBytes32(value, name);
 }
 
-function validateScryptParams(params: NoteVaultScryptParams): NoteVaultScryptParams {
+function validateScryptParams(params: NoteVaultScryptParams, recovering = false): NoteVaultScryptParams {
   const { N, r, p, dkLen } = params;
-  if (!Number.isInteger(N) || N < MIN_NOTE_VAULT_SCRYPT_N || N > 2 ** 18 || (N & (N - 1)) !== 0) {
+  if (!Number.isInteger(N) || N < (recovering ? 2 : MIN_NOTE_VAULT_SCRYPT_N) || N > 2 ** 18 || (N & (N - 1)) !== 0) {
     throw new Error('Vault scrypt N must be a power of two between 2^14 and 2^18.');
   }
-  if (!Number.isInteger(r) || r < 1 || r > 32) throw new Error('Vault scrypt r must be between 1 and 32.');
+  if (!Number.isInteger(r) || r < (recovering ? 1 : 8) || r > 32) throw new Error('Invalid vault scrypt r.');
   if (!Number.isInteger(p) || p < 1 || p > 16) throw new Error('Vault scrypt p must be between 1 and 16.');
   if (dkLen !== 32) throw new Error('Vault scrypt dkLen must be 32.');
   if (N * r > 2 ** 21) throw new Error('Vault scrypt memory parameters exceed the vault limit.');
@@ -252,7 +254,7 @@ function parseVault(input: string | EncryptedNoteVault): EncryptedNoteVault {
     r: value.kdf.r,
     p: value.kdf.p,
     dkLen: value.kdf.dkLen,
-  });
+  }, true);
   return {
     format: NOTE_VAULT_FORMAT,
     version: NOTE_VAULT_VERSION,
@@ -308,28 +310,29 @@ export async function decryptNoteVault(
   input: string | EncryptedNoteVault,
   passphrase: string,
 ): Promise<DecryptedNoteVault> {
-  const password = requirePassphrase(passphrase);
+  if (typeof passphrase !== 'string' || !passphrase.length) throw Error('A vault passphrase is required.');
   const vault = parseVault(input);
   const salt = hexToBytes(vault.kdf.salt);
   const nonce = hexToBytes(vault.cipher.nonce);
-  const key = await scryptAsync(new TextEncoder().encode(password), salt, {
-    N: vault.kdf.N,
-    r: vault.kdf.r,
-    p: vault.kdf.p,
-    dkLen: vault.kdf.dkLen,
-    maxmem: 2 ** 31,
-  });
-  let plaintext: Uint8Array;
-  try {
-    plaintext = chacha20poly1305(key, nonce, canonicalHeader({
-      format: vault.format,
-      version: vault.version,
-      kdf: vault.kdf,
-      cipher: vault.cipher,
-    })).decrypt(hexToBytes(vault.ciphertext));
-  } catch {
-    throw new Error('Could not decrypt note vault: wrong passphrase or corrupted data.');
+  const normalized = passphrase.normalize('NFC');
+  const { N, r, p, dkLen } = vault.kdf;
+  let legacy = N < MIN_NOTE_VAULT_SCRYPT_N || r < 8 || !normalized.trim() ||
+    [...normalized].length < MIN_VAULT_PASSPHRASE_LENGTH;
+  let plaintext: Uint8Array | undefined;
+  // V1 used the exact UTF-8 input before normalization was introduced.
+  for (const password of new Set([normalized, passphrase])) {
+    const key = await scryptAsync(new TextEncoder().encode(password), salt, { N, r, p, dkLen, maxmem: 2 ** 31 });
+    try {
+      plaintext = chacha20poly1305(key, nonce, canonicalHeader(vault)).decrypt(hexToBytes(vault.ciphertext));
+      legacy ||= password !== normalized;
+      break;
+    } catch {
+      // Only an authenticated payload may be returned.
+    } finally {
+      key.fill(0);
+    }
   }
+  if (!plaintext) throw new Error('Could not decrypt note vault: wrong passphrase or corrupted data.');
   let payload: unknown;
   try {
     payload = JSON.parse(new TextDecoder().decode(plaintext));
@@ -343,5 +346,5 @@ export async function decryptNoteVault(
   if (value.version !== NOTE_VAULT_VERSION) {
     throw new Error(`Unsupported decrypted note vault version: ${String(value.version)}.`);
   }
-  return { version: NOTE_VAULT_VERSION, notes: validatePayload(value.notes) };
+  return { version: NOTE_VAULT_VERSION, notes: validatePayload(value.notes), ...(legacy ? { needsReencryption: true as const } : {}) };
 }

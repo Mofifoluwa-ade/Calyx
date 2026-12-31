@@ -24,6 +24,7 @@ async function digest(path, algorithm = 'sha256') {
 }
 
 async function main([command, r1cs, tau, directory, previous, expected, contributor]) {
+  assert.equal(toolVersion('snarkjs'), '0.7.5', 'Unexpected snarkjs version');
   assert.ok(['init', 'contribute', 'verify'].includes(command));
   assert.equal(await digest(r1cs), circuitDigest, 'Wrong compiled Spend relation');
   assert.equal(await digest(tau, 'blake2b512'), tauDigest, 'Wrong public Powers of Tau');
@@ -42,8 +43,13 @@ async function main([command, r1cs, tau, directory, previous, expected, contribu
   if (command === 'init') {
     await zKey.newZKey(r1cs, tau, out);
   } else if (command === 'contribute') {
-    const receipt = await zKey.contribute(previous, out, contributor, randomBytes(64).toString('hex'));
-    contribution = Buffer.from(receipt).toString('hex');
+    const entropy = randomBytes(64);
+    try {
+      const receipt = await zKey.contribute(previous, out, contributor, entropy.toString('hex'));
+      contribution = Buffer.from(receipt).toString('hex');
+    } finally {
+      entropy.fill(0); // JS strings and library copies cannot be reliably erased.
+    }
   }
   if (command !== 'verify') await verify(out);
   const result = {

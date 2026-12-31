@@ -169,9 +169,14 @@ export function checkRpcCall(call: unknown): string | null {
   if (method === 'eth_getLogs') {
     const filter = Array.isArray(params) ? (params[0] as Record<string, unknown> | undefined) : undefined;
     if (!filter || typeof filter !== 'object') return 'eth_getLogs needs a filter';
-    if (filter.blockHash) return null;
+    if ('blockHash' in filter) {
+      return typeof filter.blockHash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(filter.blockHash) &&
+        !('fromBlock' in filter || 'toBlock' in filter) ? null : 'Invalid blockHash filter';
+    }
     const from = filter.fromBlock;
     const to = filter.toBlock;
+    // A matching tag denotes a single block. Mixed ranges need explicit heights.
+    if (from === to && (from === 'latest' || from === 'pending' || from === 'safe' || from === 'finalized')) return null;
     if (typeof from !== 'string' || typeof to !== 'string' ||
         !/^0x[0-9a-fA-F]+$/.test(from) || !/^0x[0-9a-fA-F]+$/.test(to)) {
       return 'eth_getLogs needs numeric fromBlock and toBlock';

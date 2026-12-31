@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { scryptAsync } from '@noble/hashes/scrypt';
+import { chacha20poly1305 } from '@noble/ciphers/chacha';
+import { bytesToHex, hexToBytes } from 'viem';
 import {
   DEFAULT_NOTE_VAULT_SCRYPT_PARAMS,
   NOTE_VAULT_FORMAT,
@@ -105,7 +108,7 @@ test('vault rejects wrong passphrase, tampering and unsupported versions', async
 
   const kdfTampered = JSON.parse(encrypted);
   kdfTampered.kdf.N = 2048;
-  await assert.rejects(() => decryptNoteVault(JSON.stringify(kdfTampered), passphrase), /scrypt N/);
+  await assert.rejects(() => decryptNoteVault(JSON.stringify(kdfTampered), passphrase), /corrupted/);
 
   await assert.rejects(() => decryptNoteVault('not json', passphrase), /valid JSON/);
   await assert.rejects(() => decryptNoteVault('{}', passphrase), /Unsupported note vault format/);
@@ -179,4 +182,18 @@ test('vault passphrases are NFC-normalized', async () => {
   const decomposed = 'cafe\u0301-strong-passphrase';
   const encrypted = await encryptNoteVault({ passphrase: composed, notes: NOTES, scrypt: FAST_SCRYPT });
   assert.deepEqual((await decryptNoteVault(encrypted, decomposed)).notes, NOTES);
+});
+
+test('legacy v1 recovery authenticates original Unicode bytes and flags weak backups', async () => {
+  const { ciphertext: _, ...header } = JSON.parse(await encryptNoteVault({
+    notes: [], passphrase: 'a long passphrase', scrypt: FAST_SCRYPT,
+  }));
+  header.kdf.N = 1024;
+  const password = 'e\u0301x';
+  const key = await scryptAsync(password, hexToBytes(header.kdf.salt), { ...FAST_SCRYPT, N: 1024, dkLen: 32 });
+  const cipher = chacha20poly1305(key, hexToBytes(header.cipher.nonce), Buffer.from(JSON.stringify(header)));
+  const ciphertext = bytesToHex(cipher.encrypt(Buffer.from(JSON.stringify({ version: 1, notes: NOTES }))));
+  const recovered = await decryptNoteVault({ ...header, ciphertext }, password);
+  assert.equal(recovered.needsReencryption, true);
+  assert.equal(recovered.notes.length, NOTES.length);
 });

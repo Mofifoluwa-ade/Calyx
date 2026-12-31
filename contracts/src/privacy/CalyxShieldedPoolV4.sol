@@ -93,6 +93,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
     mapping(uint256 => CalyxPassesV4) public wrapperAt;
     mapping(bytes32 => bool) public spent;
     mapping(uint256 => bool) public roots;
+    mapping(uint256 => uint256) public rootSize;
     mapping(uint256 => uint256) public eligibleAt;
     mapping(uint256 => uint256) public leaves;
     mapping(uint256 => bool) public matureRoots;
@@ -102,8 +103,12 @@ contract CalyxShieldedPoolV4 is SparkTree {
     uint256 public approvedCount;
     uint256 public validUntil;
     uint256 public approvalRound;
-    mapping(bytes32 => uint256) private approvals;
-    mapping(bytes32 => mapping(address => bool)) private approvedBy;
+    struct Vote {
+        bytes32 proposal;
+        uint256 expires;
+    }
+    address[] private committee;
+    mapping(address => Vote) private votesByReviewer;
     uint256 private spendCount;
     uint256 private lockChanges;
     bytes32 private history;
@@ -140,6 +145,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
         for (uint256 i; i < reviewers.length; ++i) {
             require(reviewers[i] != address(0) && !isReviewer[reviewers[i]]);
             isReviewer[reviewers[i]] = true;
+            committee.push(reviewers[i]);
         }
         token = asset;
         verifier = v;
@@ -169,15 +175,21 @@ contract CalyxShieldedPoolV4 is SparkTree {
     function approveRoot(bytes32 value, uint256 reviewedRoot, uint256 approvedCount_) external {
         require(isReviewer[msg.sender] && value != 0 && uint256(value) < FIELD);
         require(roots[reviewedRoot], "unknown review snapshot");
-        require(approvedCount_ > 0 && approvedCount_ <= nextIndex, "invalid approved count");
+        require(approvedCount_ > 0 && approvedCount_ <= rootSize[reviewedRoot], "invalid approved count");
         if (
             approvedRoot == value && approvedPoolRoot == bytes32(reviewedRoot) && approvedCount == approvedCount_
                 && block.timestamp < validUntil
         ) return;
         bytes32 proposal = keccak256(abi.encode(value, reviewedRoot, approvedCount_, approvalRound));
-        require(!approvedBy[proposal][msg.sender], "already reviewed");
-        approvedBy[proposal][msg.sender] = true;
-        uint256 votes = ++approvals[proposal];
+        // One outstanding vote per reviewer, replaceable and time bounded.
+        Vote storage prior = votesByReviewer[msg.sender];
+        require(prior.proposal != proposal || prior.expires <= block.timestamp, "already reviewed");
+        votesByReviewer[msg.sender] = Vote(proposal, block.timestamp + 1 hours);
+        uint256 votes;
+        for (uint256 i; i < committee.length; ++i) {
+            Vote storage vote = votesByReviewer[committee[i]];
+            if (vote.proposal == proposal && vote.expires > block.timestamp) ++votes;
+        }
         emit ReviewerApproved(proposal, msg.sender, votes);
         if (votes == threshold) {
             approvedRoot = value;
@@ -206,6 +218,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
         uint256 leaf = _depositLeaf(params, scope, amount, commitment, address(0), 0);
         deliver(_append(params, leaf), leaf, ciphertext);
         roots[root] = true;
+        rootSize[root] = nextIndex;
     }
 
     // Permissionless sparse insertion at the original position. Prove the
@@ -283,6 +296,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
         guarded
     {
         ProofEnvelopeLib.validateEnvelope(e, address(this));
+        require(e.expiry <= block.timestamp + 1 hours);
         bytes32[] calldata w = e.publicInputs;
         require(e.reader == address(this) && e.noteVersion == 4 && w.length == 12 && !spent[w[1]]);
         string memory action = "shield:spend";
@@ -353,6 +367,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
             require(messages.length == 0);
         }
         roots[root] = true;
+        rootSize[root] = nextIndex;
         if (w[5] != 0) pay(address(uint160(uint256(w[6]))), uint256(w[5]));
         if (w[7] != 0) pay(address(uint160(uint256(w[8]))), uint256(w[7]));
     }

@@ -32,7 +32,9 @@ export const RELAY_TOKEN_HEADER = 'x-calyx-relay-token';
 export function createRelayHandler(options: RelayOptions) {
   const maxBody = options.maxBodyBytes ?? 512 * 1024;
   // Padded OHTTP responses add a nonce and AEAD tag on top of a size bucket.
-  const maxUpstream = options.maxUpstreamBytes ?? maxBody + 4096;
+  // Gateway permits 2 MiB of RPC data, plus BHTTP framing, one padding
+  // block, the response nonce and authentication tag.
+  const maxUpstream = options.maxUpstreamBytes ?? 2 * 1024 * 1024 + 4096 + 32;
   const maxKeyConfig = 16 * 1024;
   const limiter = new WindowLimiter(options.perClientPerMinute ?? 120, 60_000);
   const doFetch = options.fetchImpl ?? fetch;
