@@ -83,7 +83,7 @@ export function LandingHeader() {
             <li><a href="#jobs" onClick={close}>Jobs</a></li>
             <li><Link href="/docs" onClick={close}>Docs</Link></li>
           </ul>
-          <ThemeToggle showLabel />
+          <ThemeToggle />
           <Link className="btn btn-primary" href="/app">Launch app</Link>
           <button
             ref={buttonRef}
