@@ -246,10 +246,12 @@ digests. A compromised origin could still replace the worker or page.
 **Limits and deploy gates.** This prototype has only a disposable development
 setup and no external audit; it is not deployed. The circuit does not prove
 ciphertext delivery or recipient key binding (a sender can submit a valid spend
-with unusable ciphertext, and Work Payment release is irreversible without the
-recipient confirming the locked note). The fixed EIP-712 signature domain is
-not bound to chain or pool origin, and the derived viewing key is permanent and
-unscoped. The circuit does not range-check output-one kind for unlocked
+with unusable ciphertext). Local Work Payment release requires a signed
+receipt and proof of locked-note ownership. The nullifier is visible at
+acknowledgement and links settlement. The worker must check the agreed
+terms and the sender must authenticate the signer separately. Local v4
+uses a deployment-specific random secret and separate role keys; legacy
+EIP-712 derivation remains unscoped. The circuit does not range-check output-one kind for unlocked
 outputs. Public deployment also needs independent phase 2 contributions,
 reviewed profile pins, designated reviewers and an operations policy.
 
@@ -345,7 +347,7 @@ exists yet.
 Evidence, test counts and reproduction commands are in
 [WHITEPAPER.md](WHITEPAPER.md#7-evidence) and
 [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md#5-reproduction): the latest local
-run had 146 forge tests, 53 Shield SDK tests, 6 web library/storage/config tests
+run had 146 forge tests, 55 Shield SDK tests, 6 web library/storage/config tests
 and 12 relay/gateway/relayer tests passing, including the chain-gated undeployed
 v3 contract and vault tests. The 31 December source audit follow-up fixed
 reviewer quorum/deposit-floor/expiry-renewal and verify-before-mutate checks,

@@ -57,6 +57,8 @@ jobs:
         run: npm install
       - name: Build and test Shield SDK
         run: npm test --workspace=@usecalyx/shield-sdk
+      - name: Check offline release policy and receipt validation
+        run: node --test packages/shield-circuits/v4/groth16/release.test.mjs
       - name: Test Shield web libraries and wallet storage
         run: npm test --workspace=@calyx/web
       - name: Build and test Shield relay

@@ -228,7 +228,7 @@ const evidenceRows = [
   ],
   [
     'Shield SDK and wallet storage',
-    '53 SDK tests, 6 web library/storage/config tests and 12 relay tests passed',
+    '55 SDK tests, 6 web library/storage/config tests and 12 relay tests passed',
     'Tested locally; bounds, padding, finality/floor wallet checks, v2 Pass records and relay quotas/caps',
   ],
   [
@@ -239,7 +239,7 @@ const evidenceRows = [
   [
     'Audit follow-up (31 Dec source review)',
     'Local reviewer quorum and vote expiry, verification before state changes, legacy vault recovery, worker key digests, OHTTP limits and relay quotas',
-    'Residual deploy gates: delivery/recipient binding, EIP-712 domain/viewing-key scope, output kind bounds, ceremony independence, hosted OHTTP and external audit',
+    'Open: ordinary delivery correctness, legacy key isolation, output kind bounds, ceremony independence, hosted OHTTP and external audit',
   ],
   ['Browser /app build', 'tsc --noEmit and next build passed locally', 'No hosted browser E2E'],
   [
@@ -780,7 +780,10 @@ export default function WhitepaperPage() {
                 Approvals expire after one day and can be renewed with fresh votes. The pool verifies the
                 proof before mutating wrapper, nullifier, delivery or payout state, enforces a minimum deposit
                 and canonical public inputs. The wallet checks the screening bitmap and requires at least
-                two approved leaves. They may belong to one person. Released Work Payments stay reserved for the worker
+                two approved leaves. They may belong to one person. Local v4 uses a separate recovery secret
+                for each deployment. Before release, the worker signs a receipt and proves control of the
+                locked note. This exposes its nullifier and links the receipt to settlement.
+                Released Work Payments stay reserved for the worker
                 after expiry. Unredeemed Gifts and unreleased work can refund at expiry. A delayed public
                 exit for unlocked notes and released payouts can reveal the leaf index. V4 cannot redeem
                 legacy notes.

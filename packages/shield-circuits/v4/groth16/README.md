@@ -84,6 +84,13 @@ with outputs. The experiment did not reach a sub-1M complete payment.
 
 ### Custody integration
 
+The current `--browser --custody` run passed ten real-proof cases, including
+the new `work:ack:v1` proof, rejection of invalid and repeated receipts,
+and a refund when no receipt arrived. Chrome generated the payment proof in
+18.412 s (3,742,399 gas including verification). The pool is 18,167 bytes
+and the verifier remains 4,080 bytes. The circuit and its public inputs are
+unchanged. See the [receipt protocol](../../../../docs/privacy/SHIELD_V4_HANDOFF.md#local-v4-receipt-and-recovery-protocol).
+
 After the re-audit of `d717ac3`, all nine `--browser --custody` cases passed
 with expiring votes, historical root sizes and embedded worker key digests.
 Chrome produced the accepted payment proof in 52.191 seconds (3,741,257 gas
@@ -125,7 +132,7 @@ local measurements, not a production benchmark. See the
 
 `--custody --browser` selects the chain-31337-only `CalyxShieldedPoolV4`
 and its separate Gift and Work Payment instances. The recipient redeems
-directly by proof. The requester must release Work Payment before redemption.
+directly by proof. Work requires worker acknowledgement, then requester release.
 An expired Gift or unreleased Work Payment refunds publicly to the requester.
 Released Work Payments remain reserved for the note holder after expiry.
 There is no arbitration. Approval expires after one day. Ordinary unlocked
@@ -145,6 +152,32 @@ A compromised origin can still replace the worker itself. Approval of local
 artifacts is for Anvil only; never publish or register them.
 
 ### Preparing an independent ceremony
+
+The offline checker is preparation only. No independent ceremony has run.
+The current circuit still needs review and output-kind bounds. Any changed
+relation needs new pins, profile, setup and full proof runs.
+
+Run `node release.mjs policy.json "$TRUSTED_POLICY_SHA256" "$BUNDLE"` offline
+with a separately authenticated policy digest. Policy JSON contains `profile`
+(`calyx-groth16-public@N`, positive integer N) and ordered `contributors` and
+`reviewers` arrays of Ed25519 public PEM strings. Each group needs at least
+two distinct keys, with no overlap. Check identity and independence separately.
+
+* Bundle `phase1.ptau`, `round-N/{receipt.json,receipt.sig,spend.zkey}` for
+  each contributor starting at 1, and the last key as `spend.zkey`.
+* `release.json` contains `profile`, `policySha256`, and `sha256` mapping each
+  filename in `release.mjs`'s `files` list to lowercase hex. `verifier.runtime`
+  is raw deployed bytecode. Install solc 0.8.24 before going offline.
+* Contributors sign exact receipt bytes and reviewers sign exact release
+  bytes with detached raw Ed25519 signatures (`review-N.sig`, starting at 1).
+  Example: `openssl pkeyutl -sign -rawin -inkey "$SIGNING_KEY_FILE" -in receipt.json -out receipt.sig`.
+  Keep signing keys outside the bundle. Review worker source, embedded pins
+  and build provenance before signing. The checker authenticates worker bytes;
+  it does not audit their behavior or establish trust in a live origin.
+* The checker verifies each contribution prefix, re-exports the verification
+  key and Solidity source and compares an offline Forge rebuild of the runtime.
+  It never registers a verifier. Policy and signature tests use synthetic
+  keys; a complete signed external bundle has yet to be exercised.
 
 Use the [public power-15 transcript](https://circom.info/powersOfTau28_hez_final_15.ptau).
 Compile `spend.circom` with the exact pinned compiler and settings above.

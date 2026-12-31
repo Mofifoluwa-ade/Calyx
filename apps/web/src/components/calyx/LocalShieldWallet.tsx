@@ -3,21 +3,21 @@
 import { useEffect, useState } from 'react';
 import { createPublicClient, createWalletClient, encodeFunctionData, http, isAddress, parseAbi, type Address, type Hex } from 'viem';
 import { openLocalShieldWallet } from '@/lib/shieldSpend';
-import { useCalyx } from './CalyxProvider';
+import { newSparkSecret, sparkKeys, type SignedRecipient } from '@usecalyx/shield-sdk/sparkKeys';
 
 const transport = http('http://127.0.0.1:8545', { retryCount: 0, fetchOptions: { redirect: 'error', credentials: 'omit' } });
 const client = createPublicClient({ transport });
 const anvil = createWalletClient({ transport });
 const operations = ['Approve token', 'Deposit', 'Payment', 'Gift', 'Work Payment', 'Payout', 'Redeem',
-  'Withdraw', 'Release', 'Refund', 'Insert mature note', 'Exit'] as const;
+  'Withdraw', 'Acknowledge', 'Release', 'Refund', 'Insert mature note', 'Exit'] as const;
 type Operation = typeof operations[number];
 type Wallet = Awaited<ReturnType<typeof openLocalShieldWallet>>;
 const stringify = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v);
 
-// Local Anvil signs public transactions. The connected wallet supplies only
-// Shield keys. Never ask the connected wallet to change chain or sign a tx.
+// Local Anvil signs public transactions. V4 never consumes a v1 wallet signature.
 export function LocalShieldWallet() {
-  const { shieldKeys } = useCalyx();
+  const [generated, setGenerated] = useState<Hex>();
+  const [card, setCard] = useState<SignedRecipient>();
   const [session, setSession] = useState<{
     wallet: Wallet; sender: Address; token: Address; pool: Address; controller: AbortController;
   }>();
@@ -32,15 +32,16 @@ export function LocalShieldWallet() {
     setBusy(false);
     setStatus('');
     return () => next.abort();
-  }, [shieldKeys]);
-  if (!shieldKeys || !controller || controller.signal.aborted || typeof window === 'undefined' ||
+  }, []);
+  if (!controller || controller.signal.aborted || typeof window === 'undefined' ||
       !['127.0.0.1', 'localhost'].includes(window.location.hostname)) return null;
   const current = session?.controller === controller ? session : undefined;
   const transfer = ['Payment', 'Gift', 'Work Payment', 'Payout'].includes(operation);
   const funding = transfer && operation !== 'Payment';
+  const ack = operation === 'Acknowledge';
   const addressField = operation === 'Withdraw' || operation === 'Exit';
   async function run(form: FormData, scan: boolean) {
-    if (!controller || !shieldKeys || busy) return;
+    if (!controller || busy) return;
     const { signal } = controller;
     const field = (key: string) => String(form.get(key) ?? '').trim();
     setBusy(true);
@@ -51,14 +52,19 @@ export function LocalShieldWallet() {
       if (!sender) throw Error();
       if (scan) {
         setSession(undefined);
+        setCard(undefined);
         const [pool, token, block] = (process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD ?? '').split(',');
         if (!isAddress(pool) || !isAddress(token) || !/^\d+$/.test(block)) throw Error();
         const bitmap = field('bitmap');
         if (!/^[01]*$/.test(bitmap)) throw Error();
-        const wallet = await openLocalShieldWallet(client, { chainId: 31337, pool, token }, BigInt(block),
-          shieldKeys, form.has('exit') ? 'exit-only' : [...bitmap].map(bit => bit === '1'), signal,
+        const config = { chainId: 31337, pool, token };
+        const secret = field('recovery') as Hex;
+        if (generated && generated !== secret) throw Error();
+        const wallet = await openLocalShieldWallet(client, config, BigInt(block),
+          sparkKeys(config, secret), form.has('exit') ? 'exit-only' : [...bitmap].map(bit => bit === '1'), signal,
           { minApproved: Number(field('minApproved')) });
         signal.throwIfAborted();
+        setGenerated(undefined);
         setSession({ wallet, sender, token, pool, controller });
         setStatus('Confirmed snapshot loaded.');
         return;
@@ -75,6 +81,12 @@ export function LocalShieldWallet() {
       else if (operation === 'Release' || operation === 'Refund') {
         tx = wallet.manage(index, operation === 'Release' ? 'release' : 'refund');
       } else if (operation === 'Insert mature note') tx = wallet.insertMature(index);
+      else if (operation === 'Acknowledge') {
+        const requester = field('requester');
+        if (!isAddress(requester)) throw Error();
+        tx = await wallet.prepare(index, { type: 'acknowledge', requester, amount, kind: BigInt(field('kind')),
+          deadline: BigInt(field('deadline')), id: BigInt(field('id')) });
+      }
       else if (operation === 'Redeem') tx = await wallet.prepare(index, { type: 'redeem' });
       else if (operation === 'Withdraw' || operation === 'Exit') {
         const recipient = field('recipient');
@@ -83,9 +95,12 @@ export function LocalShieldWallet() {
           { type: 'withdraw', amount, recipient });
       } else {
         const raw = JSON.parse(field('recipient'));
-        const recipient = { scope: BigInt(raw.scope), ownerKey: BigInt(raw.ownerKey), viewingKey: raw.viewingKey };
-        tx = await wallet.prepare(index, operation === 'Payment' ? { type: 'payment', amount, recipient } :
-          { type: operation, amount, recipient, id: BigInt(field('id')), deadline: BigInt(field('deadline')), refund: sender });
+        const signer = field('signer');
+        if (!isAddress(signer)) throw Error();
+        const recipient = { scope: BigInt(raw.scope), ownerKey: BigInt(raw.ownerKey), viewingKey: raw.viewingKey,
+          id: BigInt(raw.id), signature: raw.signature, signer: raw.signer };
+        tx = await wallet.prepare(index, operation === 'Payment' ? { type: 'payment', amount, recipient, signer } :
+          { type: operation, amount, recipient, signer, id: BigInt(field('id')), deadline: BigInt(field('deadline')), refund: sender });
       }
       signal.throwIfAborted();
       if (!window.confirm(`${operation} on local chain 31337 from ${sender} to ${tx.to}?`)) {
@@ -109,7 +124,17 @@ export function LocalShieldWallet() {
     <h3>Local Shield · Anvil 31337</h3>
     <p>Disposable tokens only. Amounts use base units. The first unlocked Anvil account pays gas and receives refunds.
       Funding and withdrawals are public. Released work cannot be refunded.</p>
-    <form onSubmit={event => { event.preventDefault(); void run(new FormData(event.currentTarget), true); }}>
+    <p>Use a fresh random v4 secret for this deployment. Save it privately before depositing.
+      Unlocking the legacy wallet cannot recover these notes.</p>
+    <button className="cx-btn" disabled={busy || !!generated || !!current} onClick={() => setGenerated(newSparkSecret())}>Generate local recovery secret</button>
+    {generated && <textarea aria-label="Save privately" readOnly value={generated} />}
+    <form autoComplete="off" onSubmit={event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      (event.currentTarget.elements.namedItem('recovery') as HTMLInputElement).value = '';
+      void run(form, true);
+    }}>
+      <label>V4 recovery secret <input type="password" name="recovery" autoComplete="off" required pattern="0x[0-9a-fA-F]{64}" /></label>
       <label>Reviewer bitmap <input name="bitmap" pattern="[01]*" placeholder="One bit per leaf" /></label>
       <label>Minimum approved leaves for spending <input name="minApproved" type="number" min="2" defaultValue="2" required /></label>
       <p>Approved leaves can belong to the same person. This count cannot guarantee anonymity.</p>
@@ -119,7 +144,17 @@ export function LocalShieldWallet() {
     <p role="status" style={{ overflowWrap: 'anywhere' }}>{status}</p>
     {current && <>
       <p>Approved set {current.wallet.approvedCount} · Available {String(current.wallet.available)} · Locked {String(current.wallet.locked)} · Awaiting review {String(current.wallet.awaitingApproval)}</p>
-      <label>Public Shield recipient <textarea readOnly value={stringify(current.wallet.recipient)} /></label>
+      <button className="cx-btn" disabled={busy} onClick={() => { setSession(undefined); setCard(undefined); }}>Lock local wallet</button>
+      <form onSubmit={event => {
+        event.preventDefault();
+        const id = BigInt(String(new FormData(event.currentTarget).get('id')));
+        void current.wallet.signedRecipient(id).then(setCard).catch(() => setStatus('Use a positive ID below 2^92.'));
+      }}>
+        <label>Fresh recipient ID <input required name="id" pattern="[1-9][0-9]*" /></label>
+        <button className="cx-btn">Sign recipient details</button>
+      </form>
+      {card && <><label>Signed recipient JSON <textarea readOnly value={stringify(card)} /></label>
+        <p>Confirm this signer separately with the sender: {card.signer}</p></>}
       {current.wallet.notes.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.locked ? ['Gift', 'Work Payment', 'Payout'][Number(n.kind)] : 'Available'}</p>)}
       {current.wallet.exitCandidates.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.inserted ? 'Inserted' : 'Needs insertion'}{n.locked && ' · Release required'}</p>)}
       <form onSubmit={event => { event.preventDefault(); void run(new FormData(event.currentTarget), false); }}>
@@ -128,9 +163,15 @@ export function LocalShieldWallet() {
             {operations.map(op => <option key={op}>{op}</option>)}
           </select>
           {!['Approve token', 'Deposit'].includes(operation) && <label>Note index <input required name="index" pattern="[0-9]+" /></label>}
-          {(transfer || ['Approve token', 'Deposit', 'Withdraw'].includes(operation)) && <label>Amount <input required name="amount" pattern="[1-9][0-9]*" /></label>}
+          {(transfer || ack || ['Approve token', 'Deposit', 'Withdraw'].includes(operation)) && <label>Amount <input required name="amount" pattern="[1-9][0-9]*" /></label>}
           {(transfer || addressField) && <label>{addressField ? 'Public address' : 'Shield recipient JSON'} <textarea key={operation} required name="recipient" /></label>}
-          {funding && <>
+          {transfer && <label>Signer confirmed separately with recipient <input required name="signer" /></label>}
+          {ack && <>
+            <p>Enter the agreed terms. Acknowledging confirms you recovered the locked note. Release is still required.</p>
+            <label>Requester <input required name="requester" /></label>
+            <select aria-label="Expected work kind" name="kind"><option value="1">Work Payment</option><option value="2">Payout</option></select>
+          </>}
+          {(funding || ack) && <>
             <label>Pass ID <input required name="id" pattern="[1-9][0-9]*" /></label>
             <label>Deadline (Unix seconds) <input required name="deadline" pattern="[1-9][0-9]*" /></label>
           </>}

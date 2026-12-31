@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, parseAbiParameters, zeroHash } from 'viem';
 import { openLocalShieldWallet } from '../src/lib/shieldSpend.ts';
-import { deriveShieldKeys } from '@usecalyx/shield-sdk/keys';
+import { sparkKeys } from '@usecalyx/shield-sdk/sparkKeys';
 import { tryDecryptNote } from '@usecalyx/shield-sdk/notes';
 import { sparkLeaf, sparkScope } from '@usecalyx/shield-sdk/sparkSpend';
 import { sparkTree } from '@usecalyx/shield-sdk/sparkWallet';
@@ -10,7 +10,7 @@ import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
 
 test('wallet prepares recoverable encrypted deposits locally and refuses public chains and cancelled operations', async () => {
   const config = { chainId: 31337, pool: '0x' + '11'.repeat(20), token: '0x' + '22'.repeat(20) };
-  const keys = deriveShieldKeys('0x' + '33'.repeat(65));
+  const keys = sparkKeys(config, '0x' + '33'.repeat(32));
   const root = sparkTree([]).root;
   const client = {
     getChainId: async () => 31337,

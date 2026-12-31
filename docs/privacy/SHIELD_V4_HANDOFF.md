@@ -60,8 +60,9 @@ disposable units, and stages only the public prover files plus
 `worker.js` under `apps/web/public/shield/`. Use the printed command in
 a second terminal to start Next on loopback. Never build or publish the site
 with those files present. Open `/app/wallet`, connect a disposable
-deterministic wallet on a Shield network and unlock Shield. The local panel
-uses the connected wallet for key derivation only. All transactions use the
+wallet on a Shield network. In the local panel generate and privately save
+a fresh random v4 secret for this deployment. Enter it again on each scan.
+The connected wallet signature cannot recover these notes. Transactions use the
 first unlocked Anvil account, including requester release; review snapshots
 are approved by both unlocked Anvil accounts to meet the local threshold of
 two. This reveals the gas payer and does not exercise hosted OHTTP or
@@ -75,10 +76,14 @@ independent reviewer operations.
    The console submits the same `approveRoot(aspRoot, poolRoot, approvedCount)`
    tuple from both unlocked accounts; the pool activates it only after both
    votes. Uncheck recovery and rescan with that bitmap. Review again after new
-   leaves appear. Use another unlocked wallet's public recipient JSON to
-   send a payment, Gift or Work Payment. Record the public position index
-   for release/refund. Rescan after every transaction.
-3. To exercise recovery, release work before expiry and enter `advance8d`.
+    leaves appear. Have the recipient sign a fresh positive ID below 2^92.
+    Exchange signed JSON and confirm the signer over a separate authenticated
+    channel. Use the same ID for funding. Record the public position index.
+    Rescan after every transaction.
+3. For work, review the newly funded leaf. The worker selects Acknowledge
+    with the agreed index, requester, kind, amount, ID and deadline. Confirm
+    the receipt before the requester selects Release. Both transactions
+    must land before expiry. To exercise recovery, then enter `advance8d`.
    Scan in recovery mode, insert the mature note, rescan, then exit to a
    public address. A candidate may still be too young or unreleased; the
    pool enforces both conditions. Concurrent insertions may require a retry.
@@ -110,7 +115,8 @@ independent reviewer operations.
 * **Gift:** redemption is a single proof-authorized spend. Anyone may
   trigger a refund to the original requester at or after the deadline if
   the Gift remains unredeemed.
-* **Work Payment/Payout:** only the requester may release before expiry.
+* **Work Payment/Payout:** only the requester may release before expiry,
+  after a receipt signature and proof of ownership of the locked input.
   Only unreleased work can refund after expiry. Released payouts remain
   reserved indefinitely for the note holder. The worker should decrypt and
   validate the locked note and terms before performing work. There is no
@@ -184,17 +190,41 @@ working tree:
   supported; mixed ranges require numeric heights. The ZKBoo demo is excluded
   from the SDK package and the legacy build no longer emits Solidity.
 
+## Local v4 receipt and recovery protocol
+
+`sparkKeys` uses a fresh 32-byte random secret per deployment and HKDF-SHA256
+with chain, pool and token scope. Spend, view and per-ID receipt keys use
+different labels. Never derive this secret from a legacy wallet signature.
+Keep the secret and deployment coordinates together in private storage.
+The wallet has no hosted recovery. Losing the secret can lose the balance.
+Existing v1 wallet keys and encrypted Pass backups retain their old recovery
+path. For old local v4 notes, use the original wallet and pool to exit or
+transfer before switching keys. There is no automatic conversion or v2 spend.
+For a single opening use `discloseSparkNote` with a reviewer's fresh public
+key; `readSparkDisclosure` checks it against an independently confirmed leaf
+and lock terms. It reveals the opening, including owner and blinding, to the
+reviewer. It proves neither ownership nor current unspent status.
+
+The signed card binds scope, ID, owner, viewing public key and signer.
+The work lock ID packs the ID above the 160-bit signer. `work:ack:v1` uses
+the existing Spend relation with a separate purpose. The worker wallet
+decrypts and checks the note and agreed terms before signing the delivery
+and proof context. The pool checks the signature and ownership proof without
+consuming the note. Acknowledgement publishes the nullifier and links it to
+the position and later spend. It cannot disable the unreleased refund.
+The card's owner and viewing public key are stable within a deployment;
+do not assume separate IDs hide links from counterparties.
+
 Residual deployment gates:
 
 * **Delivery and recipient binding:** the circuit does not prove ciphertext
   contents or recipient key binding. A sender can submit a valid spend with
-  unusable ciphertext; Work Payment release is irreversible without the
-  worker confirming the locked note and terms first. Recovery of an
-  unspent note still depends on the holder's key and the exit path.
-* **Disclosure/key scope:** the fixed EIP-712 signature domain does not bind
-  chain or pool origin, and the derived viewing key is permanent and
-  unscoped. Do not reuse one signing identity across unrelated deployments or
-  present the viewing key as a scoped disclosure tool.
+  unusable ciphertext. Ordinary payments have no receipt gate. The pool
+  cannot establish a real-world identity or prove the signer decrypted
+  ciphertext. Verify the expected signer independently.
+* **Disclosure/key scope:** legacy EIP-712 derivation remains unscoped.
+  A compromised local page can capture the v4 recovery secret. Never share
+  a deployment viewing key. Production backup and migration remain open.
 * **Circuit kind bounds:** the circuit does not range-check output-one kind
   for unlocked outputs. Production circuit review must add that bound before
   any public profile.

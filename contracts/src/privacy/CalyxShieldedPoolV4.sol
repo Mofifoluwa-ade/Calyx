@@ -91,6 +91,9 @@ contract CalyxShieldedPoolV4 is SparkTree {
     CalyxPassesV4 public immutable gifts;
     CalyxPassesV4 public immutable escrow;
     mapping(uint256 => CalyxPassesV4) public wrapperAt;
+    mapping(uint256 => bytes32) public workDelivery;
+    mapping(uint256 => bool) public acknowledged;
+    event Acknowledged(uint256 indexed index, bytes32 delivery);
     mapping(bytes32 => bool) public spent;
     mapping(uint256 => bool) public roots;
     mapping(uint256 => uint256) public rootSize;
@@ -241,8 +244,36 @@ contract CalyxShieldedPoolV4 is SparkTree {
         emit Matured(index, node);
     }
 
+    /// Verify ownership of the exact locked input without spending it. The
+    /// dedicated purpose is never accepted by spend(). The receipt signer
+    /// commits to the delivered ciphertext and all public funding terms.
+    function acknowledge(ProofEnvelopeLib.ProofEnvelope calldata e, bytes calldata signature) external guarded {
+        ProofEnvelopeLib.validateEnvelope(e, address(this));
+        bytes32[] calldata w = e.publicInputs;
+        require(e.reader == address(this) && e.noteVersion == 4 && w.length == 12 && !spent[w[1]]);
+        require(e.expiry <= block.timestamp + 1 hours && keccak256(bytes(e.purpose)) == keccak256("work:ack:v1"));
+        require(roots[uint256(w[0])] && w[2] == approvedRoot && block.timestamp < validUntil);
+        uint256 index = uint256(w[11]);
+        require(wrapperAt[index] == escrow && uint256(w[9]) == uint160(address(escrow)) && !acknowledged[index]);
+        (, uint64 deadline, bool released, uint256 id,) = escrow.positions(index);
+        require(!released && block.timestamp < deadline && id == uint256(w[10]));
+        bytes32 delivery = workDelivery[index];
+        bytes32 digest = keccak256(abi.encode(keccak256("CalyxWorkReceipt@1"), block.chainid, address(this), delivery, e.contextHash));
+        bytes32 signed = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", digest));
+        require(signature.length == 65);
+        bytes32 r = bytes32(signature[:32]);
+        bytes32 s = bytes32(signature[32:64]);
+        require(uint256(s) <= 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0);
+        address signer = ecrecover(signed, uint8(signature[64]), r, s);
+        require(signer != address(0) && signer == address(uint160(id)), "receipt signer");
+        Terms memory empty;
+        verify(e, empty, _parameters());
+        acknowledged[index] = true;
+        emit Acknowledged(index, delivery);
+    }
+
     function release(uint256 index) external guarded {
-        require(wrapperAt[index] == escrow);
+        require(wrapperAt[index] == escrow && acknowledged[index], "unacknowledged work");
         escrow.release(index, msg.sender);
     }
 
@@ -267,7 +298,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
         pay(recipient, amount);
     }
 
-    function verify(ProofEnvelopeLib.ProofEnvelope calldata e, Terms calldata t, bytes memory params) private {
+    function verify(ProofEnvelopeLib.ProofEnvelope calldata e, Terms memory t, bytes memory params) private {
         require(e.proofSystemId == keccak256("calyx-groth16-dev") && e.proofSystemVersion == keccak256("1"));
         require(e.circuitId == keccak256("spend") && e.circuitVersion == keccak256("4-groth16-dev-1"));
         require(e.proof.length == 256);
@@ -323,6 +354,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
             require(t.refund == msg.sender && t.kind <= 2);
             openedWrapper = t.kind == 0 ? gifts : escrow;
             require(t.wrapper == address(openedWrapper));
+            if (t.kind != 0) require(t.id >> 160 != 0 && t.id >> 252 == 0 && uint160(t.id) != 0);
             action = "lock:fund";
         } else {
             require(t.deadline == 0 && t.refund == address(0) && t.id == 0 && t.amount == 0 && t.kind == 0);
@@ -343,6 +375,11 @@ contract CalyxShieldedPoolV4 is SparkTree {
             close(consumedIndex);
         }
         if (t.wrapper != address(0)) {
+            if (t.kind != 0) {
+                workDelivery[nextIndex] = keccak256(abi.encode(
+                    nextIndex, w[3], keccak256(messages[0]), t.id, t.amount, t.kind, t.deadline, t.refund
+                ));
+            }
             openedWrapper.open(nextIndex, t.id, t.amount, t.deadline, t.refund);
             wrapperAt[nextIndex] = openedWrapper;
             history = keccak256(abi.encode(history, uint256(3), nextIndex, t.wrapper, t.id, t.amount, t.kind));

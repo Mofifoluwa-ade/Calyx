@@ -14,5 +14,6 @@ export * from './sparkPoseidon.js';
 export * from './sparkSpend.js';
 export * from './sparkStatement.js';
 export * from './sparkWallet.js';
+export * from './sparkKeys.js';
 export * from './sparkIndex.js';
 export * from './sparkScreening.js';

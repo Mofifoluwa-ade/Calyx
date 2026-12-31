@@ -26,6 +26,7 @@
     "dist/sparkSpend.js", "dist/sparkSpend.d.ts",
     "dist/sparkStatement.js", "dist/sparkStatement.d.ts",
     "dist/sparkWallet.js", "dist/sparkWallet.d.ts",
+    "dist/sparkKeys.js", "dist/sparkKeys.d.ts",
     "dist/sparkIndex.js", "dist/sparkIndex.d.ts",
     "dist/sparkScreening.js", "dist/sparkScreening.d.ts"
   ],
@@ -97,6 +98,10 @@
     "./sparkStatement": {
       "types": "./dist/sparkStatement.d.ts",
       "import": "./dist/sparkStatement.js"
+    },
+    "./sparkKeys": {
+      "types": "./dist/sparkKeys.d.ts",
+      "import": "./dist/sparkKeys.js"
     },
     "./sparkWallet": {
       "types": "./dist/sparkWallet.d.ts",

@@ -5,7 +5,8 @@ import { checkSparkWitness, sparkScope, type SparkFunding, type SparkPool, type 
 import { poseidon8 } from '@usecalyx/shield-sdk/sparkPoseidon';
 import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
 import { readSparkSnapshot } from '@usecalyx/shield-sdk/sparkIndex';
-import { prepareSparkOutput, scanSparkWallet, sparkRecipient, sparkTree, type SparkWalletKeys } from '@usecalyx/shield-sdk/sparkWallet';
+import { prepareSparkOutput, scanSparkWallet, sparkRecipient, sparkTree } from '@usecalyx/shield-sdk/sparkWallet';
+import { verifySparkRecipient, workDelivery, type SignedRecipient, type SparkKeys } from '@usecalyx/shield-sdk/sparkKeys';
 
 const abi = parseAbi([
   'function approvedCount() view returns (uint256)',
@@ -17,14 +18,18 @@ const abi = parseAbi([
   'function escrow() view returns (address)',
   'function mature(uint256 index,uint256[24] path)',
   'function release(uint256 index)',
+  'function acknowledge((uint32,bytes32,bytes32,bytes32,bytes32,uint256,address,address,uint64,string,bytes32,uint32,bytes32[],bytes),bytes)',
+  'function positions(uint256) view returns (address,uint64,bool,uint256,uint128)',
+  'function workDelivery(uint256) view returns (bytes32)',
+  'function acknowledged(uint256) view returns (bool)',
   'function refund(uint256 index)',
 ]);
 
-type Recipient = ReturnType<typeof sparkRecipient>;
 type Action =
-  | { type: 'payment'; recipient: Recipient; amount: bigint }
-  | { type: 'Gift' | 'Work Payment' | 'Payout'; recipient: Recipient; amount: bigint;
+  | { type: 'payment'; recipient: SignedRecipient; signer: Address; amount: bigint }
+  | { type: 'Gift' | 'Work Payment' | 'Payout'; recipient: SignedRecipient; signer: Address; amount: bigint;
       id: bigint; refund: Address; deadline: bigint }
+  | { type: 'acknowledge'; requester: Address; amount: bigint; deadline: bigint; id: bigint; kind: bigint }
   | { type: 'redeem' }
   | { type: 'exit'; recipient: Address }
   | { type: 'withdraw'; recipient: Address; amount: bigint };
@@ -48,9 +53,10 @@ export function shieldFinalityConfirmations(chainId: number): bigint {
 /** Development-only wallet. Keep the returned wallet in memory and discard
  * it on account/network changes. Only the prepared calldata leaves the tab. */
 export async function openLocalShieldWallet(client: PublicClient, config: SparkPool, deployment: bigint,
-  keys: SparkWalletKeys, approved: readonly boolean[] | 'exit-only', signal: AbortSignal,
+  keys: SparkKeys, approved: readonly boolean[] | 'exit-only', signal: AbortSignal,
   options: { confirmations?: bigint; minApproved?: number } = {}) {
   if (config.chainId !== 31337) throw Error('No public verifier is configured.');
+  if (keys.scope !== sparkScope(config)) throw Error('Wrong key deployment.');
   const minApproved = options.minApproved ?? 2;
   if (!Number.isSafeInteger(minApproved) || minApproved < 2) throw Error('Invalid approval floor.');
   const depth = shieldFinalityConfirmations(config.chainId);
@@ -77,6 +83,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
   signal.throwIfAborted();
   return {
     recipient: self,
+    signedRecipient: keys.recipient,
     approvedCount,
     available: scan.available, awaitingApproval: scan.awaitingApproval, locked: scan.locked,
     exitCandidates: snapshot.maturity ? scan.exitCandidates.map(({ input, index }) =>
@@ -106,26 +113,46 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
     async prepare(index: number, action: Action) {
       signal.throwIfAborted();
       const exit = action.type === 'exit';
+      const ack = action.type === 'acknowledge';
       const withdraw = action.type === 'withdraw' || exit;
       const candidate = exit && scan.exitCandidates.find(n => n.index === index);
       const source = exit ? candidate && snapshot.maturity && snapshot.matured.has(index) &&
         { ...candidate, siblings: snapshot.maturity.path(index), aspSiblings: undefined } :
-        (action.type === 'redeem' ? scan.lockedNotes : scan.notes).find(n => n.index === index);
+        (action.type === 'redeem' || ack ? scan.lockedNotes : scan.notes).find(n => n.index === index);
       if (!source) throw Error('No eligible note at this position.');
       if (!exit && approvedCount < minApproved) throw Error('Approved set is smaller than the configured privacy floor.');
       const amount = action.type === 'redeem' || exit ? source.input.amount : action.amount;
       if (amount <= 0n || amount > source.input.amount) throw Error('Amount exceeds this note.');
       const change = source.input.amount - amount;
       const now = (await client.getBlock()).timestamp;
+      let receipt: Hex | undefined;
+      if (ack) {
+        const args = [BigInt(index)] as const;
+        const at = { abi, args, blockNumber: snapshot.blockNumber };
+        const wrapper = await client.readContract({ address: config.pool, abi, functionName: 'escrow', blockNumber: snapshot.blockNumber });
+        const [requester, deadline, released, id, value] = await client.readContract({ ...at, address: wrapper, functionName: 'positions' });
+        const kind = source.input.kind;
+        if (source.input.lock?.toLowerCase() !== wrapper.toLowerCase() || !kind || action.kind !== kind ||
+            source.input.lockId !== id || action.id !== id >> 160n || value !== amount || change !== 0n ||
+            released || deadline <= now || action.deadline !== deadline || action.requester.toLowerCase() !== requester.toLowerCase() ||
+            await client.readContract({ ...at, address: config.pool, functionName: 'acknowledged' })) throw Error('Wrong work terms.');
+        const d = snapshot.deliveries[index];
+        receipt = workDelivery(BigInt(index), d.leaf, d.ciphertext, id, amount, kind, deadline, requester);
+        if (receipt !== await client.readContract({ ...at, address: config.pool, functionName: 'workDelivery' })) {
+          throw Error('Wrong delivered work note.');
+        }
+      }
       let funding: SparkFunding | undefined;
-      if ('deadline' in action) {
+      const recipientId = 'signer' in action ? await verifySparkRecipient(config, action.recipient, action.signer) : 0n;
+      if ('refund' in action) {
         if (action.deadline <= now || action.refund === zeroAddress) throw Error('Invalid refund terms.');
+        if (action.recipient.id !== action.id) throw Error('Wrong recipient ID.');
         const lock = await client.readContract({ address: config.pool, abi,
           functionName: action.type === 'Gift' ? 'gifts' : 'escrow' });
-        funding = { lock, lockId: action.id, amount, kind: action.type === 'Gift' ? 0n : action.type === 'Work Payment' ? 1n : 2n };
+        funding = { lock, lockId: recipientId, amount, kind: action.type === 'Gift' ? 0n : action.type === 'Work Payment' ? 1n : 2n };
       }
       const first = withdraw ? null :
-        prepareSparkOutput(config, action.type === 'redeem' ? self : action.recipient, amount, funding);
+        prepareSparkOutput(config, action.type === 'redeem' || ack ? self : action.recipient, amount, funding);
       const second = change ? prepareSparkOutput(config, self, change) : null;
       const messages = [first, second].flatMap(o => o ? [o.delivery.ciphertext] : []);
       const refund = 'refund' in action ? action.refund : zeroAddress;
@@ -134,17 +161,20 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
         [messages, deadline, BigInt(refund)]));
       const mode = exit ? 'shield:mature' : funding ? 'lock:fund' : !source.input.lock ? 'shield:spend' :
         source.input.kind === 0n ? 'gift:redeem' : 'escrow:settle';
-      const context = { reader: config.pool, expiry: Number(now + 900n), purpose: `${mode}:${digest}` };
+      const context = { reader: config.pool, expiry: Number(now + 900n), purpose: ack ? 'work:ack:v1' : `${mode}:${digest}` };
       const words = [exit ? snapshot.maturity!.root : snapshot.root, BigInt(source.nullifier), exit ? 0n : snapshot.aspRoot,
         first?.delivery.leaf ?? 0n, second?.delivery.leaf ?? 0n, withdraw ? amount : 0n,
         withdraw ? BigInt(action.recipient) : 0n, 0n, 0n, BigInt(source.input.lock ?? 0n),
         source.input.lockId ?? 0n, source.input.lock ? BigInt(index) : 0n].map(fieldToHex);
       const e = await proveLocalSpend(config, context, words, { ...source, spendingKey: keys.spendingKey,
         outputs: [first?.note ?? null, second?.note ?? null] }, funding, signal);
-      const data = encodeFunctionData({ abi, functionName: 'spend', args: [[e.envelopeVersion,
+      const envelope = [e.envelopeVersion,
         proofLabelHash(e.proofSystem.id), proofLabelHash(e.proofSystem.version), proofLabelHash(e.circuit.id),
         proofLabelHash(e.circuit.version), BigInt(config.chainId), config.pool, context.reader, BigInt(context.expiry),
-        context.purpose, e.contextHash, e.noteVersion, words, e.proof], messages, [funding?.lock ?? zeroAddress,
+        context.purpose, e.contextHash, e.noteVersion, words, e.proof] as const;
+      const data = receipt ? encodeFunctionData({ abi, functionName: 'acknowledge',
+        args: [envelope, await keys.acknowledge(source.input.lockId!, receipt, e.contextHash)] }) :
+        encodeFunctionData({ abi, functionName: 'spend', args: [envelope, messages, [funding?.lock ?? zeroAddress,
         funding?.lockId ?? 0n, funding?.amount ?? 0n, funding?.kind ?? 0n, deadline, refund]] });
       signal.throwIfAborted();
       return { to: config.pool, data };
