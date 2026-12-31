@@ -2041,8 +2041,7 @@ html[data-theme="dark"] .lp .fa-footer .fa-btn-primary{background:#b7efc8;border
 .lp .fa-logo-dark{display:none!important}
 html[data-theme="dark"] .lp .fa-logo-light{display:none!important}
 html[data-theme="dark"] .lp .fa-logo-dark{display:block!important}
-.lp .fa-tagline{max-width:320px;margin:16px 0 20px;font-size:16px;line-height:26px;color:var(--fa-muted);text-wrap:pretty}
-.lp .fa-footer .status-pill.fa-status{height:auto;min-height:32px;padding:7px 12px;white-space:normal;max-width:100%}
+.lp .fa-tagline{max-width:320px;margin:16px 0 0;font-size:16px;line-height:26px;color:var(--fa-muted);text-wrap:pretty}
 .lp .fa-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;min-width:0}
 .lp .fa-col h3, .lp .fa-networks h3{margin:0 0 12px;font-family:var(--mono);font-size:11px;line-height:16px;letter-spacing:.14em;text-transform:uppercase;font-weight:500;color:var(--fa-muted)}
 .lp .fa-col ul, .lp .fa-net-list{list-style:none;margin:0;padding:0}
@@ -2112,7 +2111,6 @@ html[data-theme="dark"] .lp .fa-logo-dark{display:block!important}
  .lp .fa-brand-col{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:16px}
  .lp .fa-brand img{width:112px}
  .lp .fa-tagline{margin:0;font-size:13px;line-height:18px}
- .lp .fa-footer .status-pill.fa-status{display:none}
  .lp .fa-nav{gap:16px;padding-top:12px;border-top:1px dashed var(--fa-line-strong)}
  .lp .fa-col h3{margin-bottom:2px}
  .lp .fa-footer .fa-col a{min-height:44px;font-size:14px}
@@ -2268,19 +2266,6 @@ html[data-theme="dark"] .lp .theme-toggle .theme-icon-moon{display:none}
 .lp .jobs-empty .btn,.lp .jobs-error .btn{margin-top:20px}
 .lp .stat-value.is-pending{opacity:.45}
 .lp .board-note.live{color:var(--accent)}
-
-/* Known prototype bug: the testnet pill vanished on the dark footer. */
-html[data-theme="dark"] .lp .fa-footer .status-pill.fa-status,
-html[data-theme="dark"] .lp .fa-footer .status-pill.fa-status.settled{
-  color:#b7efc8;
-  box-shadow:inset 0 0 0 1px rgba(183,239,200,.55);
-}
-html[data-theme="dark"] .lp .fa-footer .status-pill.fa-status .status-dot{
-  background:#b7efc8;
-}
-html[data-theme="dark"] .lp .fa-footer .status-pill.fa-status .status-label{
-  color:#b7efc8;
-}
 
 .lp .brand img{display:block;width:122px;height:auto}
 .lp .brand .logo-dark{display:none}

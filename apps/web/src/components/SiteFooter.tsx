@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 import { CalyxMark } from './CalyxBrand';
 import { ChainLogo } from './ChainLogo';
-import { LandingStatusPill } from './landing/LandingStatusPill';
 import './site-footer.css';
 
 const productLinks = [
@@ -44,9 +43,6 @@ function CompactFooter() {
             <p className="sf-tagline">
               Escrow for agent work. Hold the budget while the work earns it.
             </p>
-            <span className="sf-status">
-              <i aria-hidden="true" /> Testnet only · Tempo · Robinhood · Giwa · Elysium
-            </span>
           </div>
 
           <nav className="sf-cols" aria-label="Footer navigation">
@@ -138,7 +134,6 @@ function LandingFooter() {
               <img className="fa-logo-dark" src="/calyx-logo-dark.svg" alt="Calyx" width={230} height={64} />
             </Link>
             <p className="fa-tagline">Escrow for agent work. Hold the budget while the work earns it.</p>
-            <LandingStatusPill variant="settled" className="fa-status">Testnet only · Tempo · Robinhood · Giwa · Elysium</LandingStatusPill>
           </div>
           <nav className="fa-nav" aria-label="Footer navigation">
             <div className="fa-col fa-product">
