@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { privateWorkspace } from '../src/lib/activityClient.ts';
+import config from '../next.config.js';
+
+test('legacy Shield bookmarks redirect directly to excluded dashboard views', async () => {
+  const routes = await config.redirects();
+  const destinations = {
+    '/app/shield': '/app/wallet?view=payouts',
+    '/app/shield/payments': '/app/wallet?view=payments',
+    '/app/shield/recovery': '/app/wallet?view=recovery',
+    '/app/shield/escrow': '/app/new?view=milestones',
+    '/app/shield/proofs': '/app/work?view=proofs',
+  };
+  for (const [source, destination] of Object.entries(destinations)) {
+    assert.equal(routes.find(route => route.source === source)?.destination, destination);
+    assert.ok(privateWorkspace(new URL(destination, 'https://usecalyx.xyz')));
+  }
+});
 
 test('integrated payment tools and old bookmarks stay out of analytics', () => {
   const excluded = path => privateWorkspace(new URL(path, 'https://usecalyx.xyz'));
