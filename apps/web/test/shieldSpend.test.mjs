@@ -64,6 +64,9 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
   }, config, 1n, restored, 'exit-only', ctrl.signal);
   assert.equal(recovery.available, 0n);
   assert.equal(recovery.review, undefined);
+  assert.equal(recovery.meetsFloor, false);
+  assert.equal(recovery.available, 0n);
+  await assert.rejects(recovery.checkReview(), /floor/);
   assert.deepEqual(recovery.exitCandidates, [{ index: 0, amount: 23n, locked: false, inserted: false }]);
   const insert = decodeFunctionData({ abi: parseAbi(['function mature(uint256,uint256[24])']),
     data: recovery.insertMature(0).data });
@@ -83,6 +86,9 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
     config, 1n, keys, [true], ctrl.signal), /snapshot mismatch/);
   const floored = await openLocalShieldWallet(approvedClient, config, 1n, keys, [true], ctrl.signal);
   assert.equal(floored.approvedCount, 1);
+  assert.equal(floored.available, 0n);
+  assert.equal(floored.belowFloor, 23n);
+  assert.equal(floored.meetsFloor, false);
   assert.deepEqual(floored.review, { size: 1, minimum: 2, until: 1n });
   await assert.rejects(floored.prepare(0, { type: 'withdraw', amount: 1n, recipient: config.token }), /floor/);
   const next = decodeFunctionData({ abi: parseAbi(['function depositWithDelivery(uint128,uint256,bytes)']),
@@ -94,22 +100,35 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
   const approved = fieldToHex(sparkTree(leaves, 'asp').root);
   let timestamp = 100n;
   let active = approved;
+  let until = 200n;
+  let blockHash = fieldToHex(1n);
   const reviewedWallet = await openLocalShieldWallet({
     ...client,
-    getBlock: async () => ({ timestamp, hash: fieldToHex(1n) }),
+    getBlock: async () => ({ timestamp, number: 1n, hash: blockHash }),
     readContract: async ({ functionName }) => ({
       checkpoint: [2n, reviewed, approved, 0n, 0n, sparkScope(config), digest],
-      approvedPoolRoot: fieldToHex(reviewed), approvedCount: 2n, rootSize: 2n, validUntil: 200n, approvedRoot: active,
+      approvedPoolRoot: fieldToHex(reviewed), approvedCount: 2n, rootSize: 2n, validUntil: until, approvedRoot: active,
     })[functionName],
     getLogs: async () => [...await approvedClient.getLogs(), { address: config.pool, blockNumber: 1n,
       eventName: 'Delivery', args: { index: 1n, leaf: leaves[1], ciphertext: next[2] } }],
   }, config, 1n, restored, [true, true], ctrl.signal);
   const prepare = () => reviewedWallet.prepare(0, { type: 'withdraw', amount: 1n, recipient: config.token });
+  assert.equal(reviewedWallet.meetsFloor, true);
+  assert.equal(reviewedWallet.available, 34n);
+  assert.equal(reviewedWallet.belowFloor, 0n);
+  assert.equal(await reviewedWallet.checkReview(), 100n);
+  until = 300n;
+  await assert.rejects(reviewedWallet.checkReview(), /Review changed/);
+  until = 200n;
+  blockHash = fieldToHex(2n);
+  await assert.rejects(prepare(), /Review changed/);
+  blockHash = fieldToHex(1n);
   active = zeroHash;
   await assert.rejects(prepare(), /Review changed/);
   active = approved;
   timestamp = 200n;
   await assert.rejects(prepare(), /expired/);
   ctrl.abort();
+  await assert.rejects(reviewedWallet.checkReview(), /abort/i);
   assert.throws(() => wallet.deposit(1n), /abort/i);
 });

@@ -108,6 +108,25 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
   }
   const scan = scanSparkWallet(config, keys, snapshot);
   const self = sparkRecipient(config, keys);
+  async function checkReview() {
+    signal.throwIfAborted();
+    if (!review || approvedCount < minApproved) throw Error('Approved set is smaller than the configured privacy floor.');
+    const head = await client.getBlock();
+    const at = { abi, address: config.pool, blockNumber: head.number };
+    const [root, until, confirmed] = await Promise.all([
+      client.readContract({ ...at, functionName: 'approvedRoot' }),
+      client.readContract({ ...at, functionName: 'validUntil' }),
+      client.getBlock({ blockNumber: snapshot.blockNumber }),
+    ]);
+    signal.throwIfAborted();
+    if (confirmed.hash !== snapshot.hash || head.timestamp >= review.until || until !== review.until ||
+        root !== fieldToHex(snapshot.aspRoot)) {
+      throw Error('Review changed or expired. Rescan before proving.');
+    }
+    return head.timestamp;
+  }
+  const meetsFloor = !!review && approvedCount >= minApproved;
+  if (meetsFloor) await checkReview();
   signal.throwIfAborted();
   return {
     recipient: self,
@@ -227,8 +246,9 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
       signal.throwIfAborted();
       return file;
     },
-    approvedCount, review,
-    available: scan.available, awaitingApproval: scan.awaitingApproval, locked: scan.locked,
+    approvedCount, review, checkReview, meetsFloor,
+    available: meetsFloor ? scan.available : 0n, belowFloor: meetsFloor ? 0n : scan.available,
+    awaitingApproval: scan.awaitingApproval, locked: scan.locked, pending: scan.pending,
     exitCandidates: snapshot.maturity ? scan.exitCandidates.map(({ input, index }) =>
       ({ index, amount: input.amount, locked: !!input.lock, inserted: snapshot.matured.has(index) })) : [],
     insertMature(index: number) {
@@ -263,15 +283,10 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
         { ...candidate, siblings: snapshot.maturity.path(index), aspSiblings: undefined } :
         (action.type === 'redeem' || ack ? scan.lockedNotes : scan.notes).find(n => n.index === index);
       if (!source) throw Error('No eligible note at this position.');
-      if (!exit && approvedCount < minApproved) throw Error('Approved set is smaller than the configured privacy floor.');
       const amount = action.type === 'redeem' || exit ? source.input.amount : action.amount;
       if (amount <= 0n || amount > source.input.amount) throw Error('Amount exceeds this note.');
       const change = source.input.amount - amount;
-      const now = (await client.getBlock()).timestamp;
-      if (!exit && (!review || now >= review.until ||
-          await client.readContract({ abi, address: config.pool, functionName: 'approvedRoot' }) !== fieldToHex(snapshot.aspRoot))) {
-        throw Error('Review changed or expired. Rescan before proving.');
-      }
+      const now = exit ? (await client.getBlock()).timestamp : await checkReview();
       let receipt: Hex | undefined;
       if (ack) {
         const args = [BigInt(index)] as const;
@@ -319,6 +334,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
         source.input.lockId ?? 0n, source.input.lock ? BigInt(index) : 0n].map(fieldToHex);
       const e = await proveLocalSpend(config, context, words, { ...source, spendingKey: keys.spendingKey,
         outputs: [first?.note ?? null, second?.note ?? null] }, funding, signal);
+      if (!exit) await checkReview();
       const envelope = [e.envelopeVersion,
         proofLabelHash(e.proofSystem.id), proofLabelHash(e.proofSystem.version), proofLabelHash(e.circuit.id),
         proofLabelHash(e.circuit.version), BigInt(config.chainId), config.pool, context.reader, BigInt(context.expiry),

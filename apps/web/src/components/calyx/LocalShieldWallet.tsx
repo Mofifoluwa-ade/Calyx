@@ -52,6 +52,13 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
   const schedule = operation === 'Sign schedule' || operation === 'Register schedule';
   const sponsorable = ['Payment', 'Redeem', 'Withdraw', 'Exit'].includes(operation);
   const addressField = operation === 'Withdraw' || operation === 'Exit';
+  const needsReview = transfer || ack || operation === 'Redeem' || operation === 'Withdraw';
+  const choices = current && needsReview
+    ? current.wallet.notes.filter(note => ack ? note.locked && note.kind !== 0n :
+      operation === 'Redeem' ? note.locked : !note.locked)
+    : current && (operation === 'Exit' || operation === 'Insert mature note')
+      ? current.wallet.exitCandidates.filter(note => note.inserted === (operation === 'Exit'))
+      : undefined;
   async function run(form: FormData, scan: boolean) {
     if (!controller || busy) return;
     const { signal } = controller;
@@ -199,6 +206,7 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
         return;
       }
       if (await client.getChainId() !== 31337) throw Error();
+      if (needsReview) await wallet.checkReview();
       signal.throwIfAborted();
       setSession(undefined);
       const hash = sponsored
@@ -260,7 +268,10 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
         {current.wallet.approvedCount < current.wallet.review.minimum &&
           <p role="alert">Too few approved leaves for ordinary spending.</p>}
       </div> : <p>Recovery scan · ordinary spending is disabled. No reviewer decisions were loaded.</p>}
-      <p>Available {String(current.wallet.available)} · Locked {String(current.wallet.locked)} · Awaiting review {String(current.wallet.awaitingApproval)}</p>
+      <h3>Confirmed balances · base units at scan</h3>
+      <p>Eligible for payments {String(current.wallet.available)} · Approved and locked {String(current.wallet.locked)} ·
+        {' '}{current.wallet.review ? 'Awaiting approval' : 'Approval unknown'} {String(current.wallet.awaitingApproval)} · Pending {String(current.wallet.pending)}</p>
+      {current.wallet.belowFloor > 0n && <p>Approved but below the privacy minimum: {String(current.wallet.belowFloor)}</p>}
       <button className="cx-btn" disabled={busy} onClick={() => { setSession(undefined); setCard(undefined); setStatus(''); }}>Lock local wallet</button>
       {section === 'recovery' && <form autoComplete="off" onSubmit={async event => {
         event.preventDefault();
@@ -304,8 +315,7 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
       {card && <><label>Signed recipient JSON <textarea readOnly value={stringify(card)} /></label>
         <p>Share privately with one sender. A payment request reveals the amount and note opening.
           Confirm this signer separately: {card.signer}</p></>}
-      {current.wallet.notes.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.locked ? ['Gift', 'Work Payment', 'Payout'][Number(n.kind)] : 'Available'}</p>)}
-      {current.wallet.exitCandidates.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.inserted ? 'Inserted' : 'Needs insertion'}{n.locked && ' · Release required'}</p>)}
+      {section === 'recovery' && current.wallet.exitCandidates.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.inserted ? 'Inserted' : 'Needs insertion'}{n.locked && ' · Release required'}</p>)}
       {section === 'escrow' && <details>
         <summary>Encrypt or check a milestone file</summary>
         <p>Keep the key separately from the file. Share both privately. Only the encrypted file hash belongs on-chain.
@@ -351,7 +361,17 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
           <select aria-label="Local action" value={operation} onChange={event => select(event.target.value as Operation)}>
             {actions[section].map(op => <option key={op}>{op}</option>)}
           </select>
-          {!schedule && !['Approve token', 'Deposit', 'Work Proof'].includes(operation) && <label>{operation === 'Migrate v2' ? 'Legacy deposit' : 'Note'} index <input required name="index" pattern="[0-9]+" /></label>}
+          {choices ? <label>Source note · base units
+            <select key={operation} required name="index" defaultValue="">
+              <option value="" disabled>{choices.length ? 'Choose one note' : 'No matching notes in this scan'}</option>
+              {choices.map(note => <option key={note.index} value={note.index}>
+                #{note.index} · {String(note.amount)} · {note.locked ? 'kind' in note ?
+                  ['Gift', 'Work Payment', 'Payout'][Number(note.kind)] : 'Work · release required' : 'Unlocked'}
+              </option>)}
+            </select>
+            <small>{transfer || operation === 'Withdraw' ? 'One note must cover the amount.' :
+              'Release, deadline and maturity rules still apply.'}</small>
+          </label> : !schedule && !['Approve token', 'Deposit', 'Work Proof'].includes(operation) && <label>{operation === 'Migrate v2' ? 'Legacy deposit' : 'Note'} index <input required name="index" pattern="[0-9]+" /></label>}
           {operation === 'Migrate v2' && <>
             <p>Refund, approve and redeposit in separate public transactions. Rescan after each step. Accepted Passes and approved labels cannot migrate.</p>
             <label>Legacy Pass ID (blank for direct deposits) <input name="pass" pattern="[0-9]+" /></label>
@@ -400,7 +420,7 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
           </>}
           {sponsorable && <label><input type="checkbox" name="sponsor" disabled={!localSponsorConfigured()} />
             Sponsor gas through OHTTP {localSponsorConfigured() ? '(no direct fallback)' : '(local relay unavailable)'}</label>}
-          <button className="cx-btn cx-btn-primary">Prepare {operation}</button>
+          <button className="cx-btn cx-btn-primary" disabled={choices?.length === 0 || (needsReview && !current.wallet.meetsFloor)}>Prepare {operation}</button>
         </fieldset>
       </form>
     </>}

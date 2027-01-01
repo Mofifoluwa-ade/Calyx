@@ -248,7 +248,8 @@ trusted deployment to `verifySettlementReceipt`, then retire the nonce.
 Requesting one index can reveal interest to the RPC provider. The signature
 is transferable. This links a public payment to the signer; it does not hide
 its amount, establish real-world deliverable quality or prove current funds.
-Aggregate Work Proofs and designated-verifier mode remain open.
+The separate Work Proof supports one payout or a pair. Both proofs can be
+forwarded. Designated-verifier mode remains open.
 
 ### Private Work Proof
 
@@ -270,6 +271,16 @@ Public builds let readers draft challenges, plan budgets and inspect backup
 headers locally. Only configured loopback development builds load the v4
 wallet. Switching tools clears the local wallet; save a verified backup
 first. Tool views suppress first-party activity and analytics events.
+
+Local balances describe the confirmed scan, in token base units. The
+payment total excludes locked, pending and unapproved notes and is zero
+below the configured minimum approved set. Each payment still needs one
+unlocked note large enough to cover it. The source selector filters by
+operation; release, expiry and maturity rules still apply. For ordinary
+spending the wallet checks the confirmed block hash, active reviewer root
+and expiry at scan, before and after proving, and after user confirmation.
+If the snapshot changes, rescan. Recovery scans load no approval decisions;
+delayed exits use the maturity tree independently of the reviewer quorum.
 
 The local proof page supports one payout or the sum of two distinct payouts
 from the same spending key. The second statement has its own verifier,
