@@ -3,6 +3,8 @@ export type SessionNote = {
   chainId: number;
   title: string;
   description: string;
+  /** Random 32-byte salt committed with the public on-chain taskHash. */
+  taskSalt?: string;
 };
 
 const KEY = 'calyx.sessionNotes';

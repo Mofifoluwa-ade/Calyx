@@ -6,10 +6,16 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
-contracts/cache/DeployCalyx.s.sol/
+.DS_Store
+brand-png/
+demo/
+contracts/out/
+contracts/cache/
+contracts/broadcast/DeployShield.s.sol/
 contracts/broadcast/DeployCalyx.s.sol/42431/
 contracts/broadcast/DeployCalyx.s.sol/46630/
 contracts/broadcast/DeployCalyx.s.sol/91342/
 contracts/broadcast/DeployCalyx.s.sol/99801/
 contracts/broadcast/DeployCalyx.s.sol/97/
 .data/
+apps/web/public/shield/

@@ -277,6 +277,7 @@ const ACTIVITY_LABELS: Record<ActivityEventType, string> = {
   session_claimed: 'Claimed session',
   session_settled: 'Settled session',
   session_refunded: 'Refunded session',
+  voucher_signed: 'Signed settlement voucher',
   faucet_requested: 'Requested test tokens',
 };
 

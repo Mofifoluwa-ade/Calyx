@@ -3,14 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "build:sdks": "npm --prefix ../.. run build --workspace=@usecalyx/sdk --workspace=@usecalyx/shield-sdk",
+    "predev": "npm run build:sdks",
     "dev": "next dev",
+    "prebuild": "npm run build:sdks",
     "build": "next build",
+    "pretest": "npm run build:sdks",
+    "test": "node --test test/*.test.mjs && tsx --test src/lib/activityStore.test.ts",
     "start": "next start",
-    "lint": "next lint",
-    "test": "tsx --test src/lib/activityStore.test.ts"
+    "lint": "next lint"
   },
   "dependencies": {
-    "@calyx/sdk": "*",
+    "@usecalyx/sdk": "0.1.0",
+    "@usecalyx/shield-sdk": "0.1.0-alpha.1",
     "@vercel/analytics": "^2.0.1",
     "clsx": "^2.1.0",
     "lucide-react": "^0.359.0",

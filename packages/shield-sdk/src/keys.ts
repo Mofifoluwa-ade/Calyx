@@ -30,7 +30,7 @@ export const SHIELD_KEY_TYPED_DATA = {
 export interface ShieldKeys {
   /** BN254 field element that authorizes spending notes in circuits. */
   spendingKey: bigint;
-  /** secp256k1 key that decrypts incoming note ciphertexts. Shareable with auditors. */
+  /** Permanent private decryption key. Never share it as a scoped disclosure. */
   noteViewingKey: Hex;
   /** ERC-5564 stealth meta-address keys (secp256k1). */
   stealthSpendingKey: Hex;
@@ -56,7 +56,7 @@ function toSecp256k1Key(bytes: Uint8Array): Hex {
 
 /**
  * Derive every Shield key from the wallet's signature over
- * SHIELD_KEY_TYPED_DATA (Railgun-style). The wallet address and the derived
+ * SHIELD_KEY_TYPED_DATA. The wallet address and the derived
  * keys are never linked onchain.
  *
  * The signature must be deterministic (RFC 6979). Most EOAs are; some smart

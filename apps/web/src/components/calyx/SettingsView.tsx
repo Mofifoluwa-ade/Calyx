@@ -28,6 +28,7 @@ import {
 import { ChainLogo } from '@/components/ChainLogo';
 import { useCalyx } from './CalyxProvider';
 import { NetworkSwitcher } from './NetworkSwitcher';
+import { ShieldPanel } from './ShieldPanel';
 import { faucetLabel, shortAddress, shortId } from './utils';
 
 const TEST_TOKEN_LINKS: Array<{
@@ -230,6 +231,7 @@ export function SettingsView() {
           </section>
         )}
 
+        {chainId === 97 ? <div className="cx-note">BSC Testnet uses Nym Private Agent Mode for agents. Browser escrow is public.</div> : <ShieldPanel compact />}
         <section className="cx-card cx-setting">
           <div className="cx-setting-copy">
             <span className="cx-setting-icon"><Network size={17} /></span>

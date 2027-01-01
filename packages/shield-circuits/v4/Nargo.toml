@@ -1,0 +1,4 @@
+[package]
+name = "calyx_spend_v4"
+type = "bin"
+compiler_version = ">=1.0.0"

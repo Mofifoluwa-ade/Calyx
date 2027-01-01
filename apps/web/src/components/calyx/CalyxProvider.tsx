@@ -10,11 +10,17 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createWalletClient, custom, type Address } from 'viem';
+import {
+  SHIELD_KEY_TYPED_DATA,
+  deriveShieldKeys,
+  type ShieldKeys,
+} from '@usecalyx/shield-sdk/keys';
 import { DEFAULT_CHAIN, SUPPORTED_CHAINS, getChain } from '@/lib/chains';
 import { getContracts } from '@/lib/contracts';
 import { ensureWalletChain } from '@/lib/chainSwitch';
 import { trackActivity } from '@/lib/activityClient';
-import type { MarketFeed } from '@/lib/market';
+import { listMarketSessions, type MarketFeed } from '@/lib/market';
 import {
   connectInstalledWallet,
   disconnectWallet,
@@ -45,6 +51,12 @@ type CalyxContextValue = {
   actionError: string | null;
   notice: string | null;
   notes: Record<string, SessionNote>;
+  shieldKeys: ShieldKeys | null;
+  directClaims: boolean;
+  setDirectClaims: (value: boolean) => void;
+  shieldUnlocking: boolean;
+  unlockShield: () => Promise<ShieldKeys | null>;
+  lockShield: () => void;
   setChainId: (chainId: number) => void;
   setActionError: (message: string | null) => void;
   setNotice: (message: string | null) => void;
@@ -87,11 +99,19 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [walletStamp, setWalletStamp] = useState(0);
   const [notes, setNotes] = useState<Record<string, SessionNote>>({});
+  const [shield, setShield] = useState<{ address: string; chainId: number; walletStamp: number; keys: ShieldKeys } | null>(null);
+  const [shieldUnlocking, setShieldUnlocking] = useState(false);
+  const [directClaims, setDirectClaims] = useState(false);
+  const unlockRequest = useRef(0);
   const dashboardRequest = useRef(0);
   const feedRequest = useRef(0);
 
   const chain = getChain(chainId);
   const contracts = getContracts(chainId);
+  const shieldKeys =
+    shield && walletAddress && shield.address === walletAddress.toLowerCase() &&
+    shield.chainId === chainId && shield.walletStamp === walletStamp ? shield.keys : null;
+  const shieldSessionSeed = shieldKeys?.sessionSeed;
 
   const reloadNotes = useCallback(() => {
     const map: Record<string, SessionNote> = {};
@@ -106,6 +126,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
       const next = await loadDashboardData({
         chainId,
         address: addressOverride ? (addressOverride as `0x${string}`) : undefined,
+        shieldSessionSeed,
       });
       if (request === dashboardRequest.current) setData(next);
     } catch (error) {
@@ -119,14 +140,13 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     } finally {
       if (request === dashboardRequest.current) setLoading(false);
     }
-  }, [chainId]);
+  }, [chainId, shieldSessionSeed]);
 
   const loadFeed = useCallback(async () => {
     const request = ++feedRequest.current;
     setFeedLoading(true);
     try {
-      const response = await fetch(`/api/sessions?chainId=${chainId}`);
-      const next = (await response.json()) as MarketFeed;
+      const next = await listMarketSessions(chainId);
       if (request === feedRequest.current) setFeed(next);
     } catch {
       if (request === feedRequest.current) setFeed(null);
@@ -149,6 +169,13 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     reloadNotes();
   }, [reloadNotes]);
+
+  useEffect(() => {
+    ++unlockRequest.current;
+    setShieldUnlocking(false);
+    setShield(null);
+    setDirectClaims(false);
+  }, [walletAddress, walletStamp, chainId]);
 
   useEffect(() => {
     let active = true;
@@ -339,6 +366,59 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     }
   }, [chainId, contracts?.tokenSymbol, refreshAll]);
 
+  const unlockShield = useCallback(async (): Promise<ShieldKeys | null> => {
+    if (chainId === 97) return null;
+    if (!walletAddress) {
+      setActionError('Connect a wallet before unlocking Shield keys.');
+      return null;
+    }
+    if (shieldKeys) return shieldKeys;
+    const provider = getWalletProvider();
+    if (!provider) {
+      setActionError('No wallet detected. Connect a wallet first.');
+      return null;
+    }
+    setActionError(null);
+    setNotice(null);
+    const request = ++unlockRequest.current;
+    setShieldUnlocking(true);
+    try {
+      const walletClient = createWalletClient({ transport: custom(provider) });
+      const sign = () => walletClient.signTypedData({
+        account: walletAddress as Address,
+        domain: { ...SHIELD_KEY_TYPED_DATA.domain },
+        types: { ...SHIELD_KEY_TYPED_DATA.types },
+        primaryType: SHIELD_KEY_TYPED_DATA.primaryType,
+        message: { ...SHIELD_KEY_TYPED_DATA.message },
+      });
+      // A nondeterministic signer would silently create a new encryption
+      // key on every unlock. Never persist even a trial signature.
+      const keys = deriveShieldKeys(await sign());
+      if (request !== unlockRequest.current) return null;
+      const repeated = deriveShieldKeys(await sign());
+      if (request !== unlockRequest.current) return null;
+      if (keys.spendingKey !== repeated.spendingKey) {
+        setActionError('The wallet produced different Shield keys for the same message. Use a deterministic signer.');
+        return null;
+      }
+      setShield({ address: walletAddress.toLowerCase(), chainId, walletStamp, keys });
+      setNotice('Calyx Shield keys unlocked for this tab.');
+      return keys;
+    } catch (error) {
+      if (request === unlockRequest.current) setActionError(walletErrorMessage(error));
+      return null;
+    } finally {
+      if (request === unlockRequest.current) setShieldUnlocking(false);
+    }
+  }, [walletAddress, chainId, walletStamp, shieldKeys]);
+
+  const lockShield = useCallback(() => {
+    ++unlockRequest.current;
+    setShieldUnlocking(false);
+    setShield(null);
+    setNotice('Shield keys locked. They were only held in this tab.');
+  }, []);
+
   const address = walletAddress;
   const needsNetworkSwitch = Boolean(walletAddress && walletChainId && walletChainId !== chainId);
 
@@ -348,7 +428,9 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     contracts,
     walletChainId,
     needsNetworkSwitch,
-    data: data?.chainId === chainId ? data : null,
+    data: data?.chainId === chainId && data.address?.toLowerCase() === address?.toLowerCase()
+      ? shieldKeys ? data : { ...data, sessions: data.sessions.filter(s => !s.shieldWorker) }
+      : null,
     address,
     feed,
     loading,
@@ -359,6 +441,12 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     actionError,
     notice,
     notes,
+    directClaims,
+    setDirectClaims,
+    shieldKeys,
+    shieldUnlocking,
+    unlockShield,
+    lockShield,
     setChainId,
     setActionError,
     setNotice,
@@ -373,6 +461,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   }), [
     chainId, chain, contracts, walletChainId, needsNetworkSwitch, data, address, feed,
     loading, feedLoading, connecting, switching, faucetLoading, actionError, notice, notes,
+    directClaims, shieldKeys, shieldUnlocking, unlockShield, lockShield,
     setChainId, refresh, refreshAll, connect, disconnect, selectNetwork, switchNetwork, requestFaucet, reloadNotes,
   ]);
 

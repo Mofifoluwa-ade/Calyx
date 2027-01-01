@@ -29,6 +29,7 @@ const links = [
   { href: '/app', label: 'Overview', icon: LayoutDashboard, exact: true },
   { href: '/app/work', label: 'Work', icon: Briefcase, exact: false },
   { href: '/app/wallet', label: 'Wallet', icon: Wallet, exact: false },
+  { href: '/app/wallet?view=payouts', label: 'Shield', icon: ShieldCheck, exact: true },
   { href: '/app/settings', label: 'Settings', icon: Settings, exact: false },
 ];
 
@@ -57,7 +58,7 @@ function WalletControl({ compact = false }: { compact?: boolean }) {
 
   if (!address) {
     return (
-      <button type="button" className="cx-wallet-btn" onClick={() => void connect()} disabled={connecting}>
+      <button type="button" className="cx-wallet-btn" title="Connect wallet" onClick={() => void connect()} disabled={connecting}>
         <span className="cx-wallet-avatar" aria-hidden="true">
           {connecting ? <Loader2 size={13} className="cx-spin" /> : <Wallet size={14} />}
         </span>
@@ -90,6 +91,9 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const {
     chain,
+    chainId,
+    shieldKeys,
+    lockShield,
     address,
     actionError,
     notice,
@@ -112,6 +116,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [actionError, setActionError]);
 
+  const navigation = links.filter(link => chainId !== 97 || link.label !== 'Shield');
   const isActive = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
@@ -131,7 +136,7 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
         <div>
           <p className="cx-rail-label">Workspace</p>
           <nav className="cx-rail-nav" aria-label="App navigation">
-            {links.map((link) => {
+            {navigation.map((link) => {
               const Icon = link.icon;
               return (
                 <Link
@@ -208,6 +213,9 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
             <div className="cx-topbar-actions">
+              {chainId !== 97 && (shieldKeys ?
+                <button className="cx-btn cx-btn-ghost cx-btn-sm" onClick={lockShield}><ShieldCheck size={14} /> Lock worker keys</button> :
+                <Link className="cx-btn cx-btn-ghost cx-btn-sm" href="/app/wallet?view=payouts"><ShieldCheck size={14} /> Worker keys locked</Link>)}
               <span className="cx-testnet-pill"><span className="cx-live-dot" /> Testnet</span>
               <ThemeToggle />
               <button
@@ -228,8 +236,8 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <nav className="cx-mobilenav" aria-label="App navigation">
-        {links.map((link) => {
+      <nav className="cx-mobilenav" aria-label="App navigation" style={{ gridTemplateColumns: `repeat(${navigation.length},1fr)` }}>
+        {navigation.map((link) => {
           const Icon = link.icon;
           return (
             <Link

@@ -26,12 +26,12 @@ Usage:
   worker            Discover open BSC testnet sessions and claim one over the selected transport
   e2e               Run approve -> open -> claim -> settle on a testnet
   routing-report    Generate the Nym Routing Report (Markdown + JSON)
-  shield-claim      Giwa / Robinhood: claim a session with a fresh, gasless session address over OHTTP
+  shield-claim      Tempo / Robinhood / Giwa / Elysium: claim a session with a fresh, gasless session address over OHTTP
   shield-settle     Cash a requester voucher through the relayer (credits the session address)
   shield-withdraw   Move a session address's credited earnings to --to through the relayer
 
-Shield options (CALYX_SHIELD_CHAIN_ID 46630|91342, CALYX_SHIELD_RELAY_URL,
-CALYX_SHIELD_GATEWAY_KEY_CONFIG, CALYX_ROBINHOOD_ESCROW|CALYX_GIWA_ESCROW,
+Shield options (CALYX_SHIELD_CHAIN_ID 42431|46630|91342|99801, CALYX_SHIELD_RELAY_URL,
+CALYX_SHIELD_GATEWAY_KEY_CONFIG, CALYX_TEMPO_ESCROW|CALYX_ROBINHOOD_ESCROW|CALYX_GIWA_ESCROW|CALYX_ELYSIUM_ESCROW,
 CALYX_WORKER_PRIVATE_KEY, which only signs locally):
   --session <bytes32>     Session to claim / settle / withdraw
   --amount <units>        shield-settle: voucher cumulative amount (token base units)

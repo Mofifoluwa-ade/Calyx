@@ -9,8 +9,8 @@ import {
   type BinaryRequest,
   type BinaryResponse,
   type GatewayKeyPair,
-} from '@calyx/shield-sdk';
-import { HttpError, readBody, send } from './http.js';
+} from '@usecalyx/shield-sdk';
+import { HttpError, readBody, readResponseBytes, send } from './http.js';
 import { RELAY_TOKEN_HEADER, checkRelayToken } from './relay.js';
 import { RelayRejected, type Relayer } from './relayer.js';
 
@@ -21,13 +21,16 @@ import { RelayRejected, type Relayer } from './relayer.js';
  * Inner requests never carry cookies or identifying headers onward.
  */
 export interface GatewayOptions {
-  keys: GatewayKeyPair;
+  /** Active key and optional previous keys kept for rotation overlap. */
+  keys: GatewayKeyPair | GatewayKeyPair[];
   /** chainId -> upstream RPC URL. Reached as /rpc/<chainId>. */
   rpc: Record<number, string>;
   relayer?: Relayer;
   /** Accept encapsulated requests only from a relay presenting this token. */
   relayToken?: string;
   maxBodyBytes?: number;
+  /** Cap on a JSON-RPC response read from an upstream node. */
+  maxUpstreamBytes?: number;
   upstreamTimeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
@@ -57,8 +60,15 @@ const MAX_BATCH = 20;
 const MAX_LOG_RANGE = 10_000n;
 
 export function createGatewayHandler(options: GatewayOptions) {
-  const maxBody = options.maxBodyBytes ?? 128 * 1024;
-  const keyConfig = encodeKeyConfigList([options.keys]);
+  // Proof envelopes are large (hundreds of KB for transparent proofs), so the
+  // default is deliberately higher than Phase 1's 128 KB. Relays can raise
+  // their own limit with CALYX_MAX_BODY_BYTES.
+  const maxBody = options.maxBodyBytes ?? 512 * 1024;
+  const maxUpstream = options.maxUpstreamBytes ?? 2 * 1024 * 1024;
+  const keyList = Array.isArray(options.keys) ? options.keys : [options.keys];
+  if (keyList.length === 0 || keyList.length > 8) throw new Error('Configure between one and eight gateway keys.');
+  if (new Set(keyList.map((key) => key.keyId)).size !== keyList.length) throw new Error('Gateway key ids must be unique.');
+  const keyConfig = encodeKeyConfigList(keyList);
   const doFetch = options.fetchImpl ?? fetch;
   const timeout = options.upstreamTimeoutMs ?? 30_000;
 
@@ -115,7 +125,7 @@ export function createGatewayHandler(options: GatewayOptions) {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(timeout),
     });
-    const out = new Uint8Array(await upstreamResponse.arrayBuffer());
+    const out = await readResponseBytes(upstreamResponse, maxUpstream);
     return { status: upstreamResponse.status, headers: [['content-type', 'application/json']], body: out };
   };
 
@@ -132,7 +142,9 @@ export function createGatewayHandler(options: GatewayOptions) {
       if (!checkRelayToken(options.relayToken, req.headers[RELAY_TOKEN_HEADER])) throw new HttpError(403, 'Requests must come through the relay.');
       if (req.headers['content-type'] !== OHTTP_REQUEST_TYPE) throw new HttpError(415, `Expected ${OHTTP_REQUEST_TYPE}.`);
       const body = await readBody(req, maxBody);
-      const { request, seal } = await decapsulateRequest(options.keys, body).catch((error) => {
+      const key = keyList.find((candidate) => candidate.keyId === body[0]);
+      if (!key) throw new HttpError(422, 'Unknown key id.');
+      const { request, seal } = await decapsulateRequest(key, body).catch((error) => {
         if (error instanceof OhttpError) throw new HttpError(error.status, error.message);
         throw error;
       });
@@ -157,13 +169,26 @@ export function checkRpcCall(call: unknown): string | null {
   if (method === 'eth_getLogs') {
     const filter = Array.isArray(params) ? (params[0] as Record<string, unknown> | undefined) : undefined;
     if (!filter || typeof filter !== 'object') return 'eth_getLogs needs a filter';
-    if (filter.blockHash) return null;
+    if ('blockHash' in filter) {
+      return typeof filter.blockHash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(filter.blockHash) &&
+        !('fromBlock' in filter || 'toBlock' in filter) ? null : 'Invalid blockHash filter';
+    }
     const from = filter.fromBlock;
     const to = filter.toBlock;
-    if (typeof from !== 'string' || typeof to !== 'string' || !from.startsWith('0x') || !to.startsWith('0x')) {
+    // A matching tag denotes a single block. Mixed ranges need explicit heights.
+    if (from === to && (from === 'latest' || from === 'pending' || from === 'safe' || from === 'finalized')) return null;
+    if (typeof from !== 'string' || typeof to !== 'string' ||
+        !/^0x[0-9a-fA-F]+$/.test(from) || !/^0x[0-9a-fA-F]+$/.test(to)) {
       return 'eth_getLogs needs numeric fromBlock and toBlock';
     }
-    if (BigInt(to) - BigInt(from) > MAX_LOG_RANGE) return 'eth_getLogs range too large';
+    let span: bigint;
+    try {
+      span = BigInt(to) - BigInt(from);
+    } catch {
+      return 'eth_getLogs needs numeric fromBlock and toBlock';
+    }
+    if (span < 0n) return 'eth_getLogs fromBlock must not exceed toBlock';
+    if (span > MAX_LOG_RANGE) return 'eth_getLogs range too large';
   }
   return null;
 }

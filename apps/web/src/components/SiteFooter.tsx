@@ -16,6 +16,7 @@ const productLinks = [
 
 const resourceLinks = [
   { href: '/docs', label: 'Documentation' },
+  { href: '/whitepaper', label: 'Whitepaper' },
   { href: '/brand', label: 'Brand guidelines' },
   { href: '/#proof', label: 'How it pays' },
   { href: '/#desk', label: 'The desk' },

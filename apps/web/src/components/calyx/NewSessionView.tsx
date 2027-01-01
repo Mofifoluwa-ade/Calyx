@@ -19,6 +19,7 @@ import { ChainLogo } from '@/components/ChainLogo';
 import { openSessionOnChain } from '@/lib/session';
 import { saveSessionNote } from '@/lib/sessionNotes';
 import { useCalyx } from './CalyxProvider';
+import { PaymentTools } from './PaymentTools';
 import { CopyButton } from './CalyxBits';
 import { shortId, walletErrorMessage } from './utils';
 
@@ -114,6 +115,7 @@ export function NewSessionView() {
         chainId,
         title: title.trim(),
         description: description.trim(),
+        taskSalt: outcome.taskSalt,
       });
       reloadNotes();
       await refreshAll();
@@ -175,9 +177,9 @@ export function NewSessionView() {
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
           <p className="cx-eyebrow">New session · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
-          <h1 className="cx-title">Reserve a budget. <em>Keep the terms clear.</em></h1>
+          <h1 className="cx-title">Plan a <em>work payment.</em></h1>
           <p className="cx-lead">
-            Opening a session locks the budget in escrow. The written brief stays in this browser; the chain stores the task hash.
+            Your written brief stays in this browser. The requester, worker address, task hash, budget and deadline are public.
           </p>
         </div>
         <div className="cx-head-actions">
@@ -187,6 +189,7 @@ export function NewSessionView() {
         </div>
       </header>
 
+      <PaymentTools label="Public escrow" sections={['milestones']} busy={submitting}>
       <div className="cx-split">
         <section className="cx-card cx-wizard">
           <div className="cx-wizard-steps" aria-label="New session steps">
@@ -281,7 +284,7 @@ export function NewSessionView() {
                       onChange={(event) => setWorker(event.target.value)}
                       placeholder="0x… or leave blank"
                     />
-                    <small>Blank leaves the session open for any wallet to claim.</small>
+                    <small>Any address you enter is public. Leave blank to let anyone claim{chainId !== 97 && ', including a worker using Shield'}.</small>
                   </label>
                 </div>
 
@@ -313,7 +316,7 @@ export function NewSessionView() {
           {step === 3 && (
             <>
               <h2 className="cx-step-title">Review before you lock it.</h2>
-              <p className="cx-step-sub">The wallet will ask you to approve the token if needed, then open the session.</p>
+              <p className="cx-step-sub">Your wallet will approve the token if needed, then open a public escrow. Shield worker keys do not hide this payment.</p>
               <div className="cx-review">
                 <div className="cx-review-row"><span>Title</span><strong>{title.trim()}</strong></div>
                 <div className="cx-review-row"><span>Brief</span><strong>{description.trim()}</strong></div>
@@ -347,7 +350,7 @@ export function NewSessionView() {
                 </button>
               ) : (
                 <button type="button" className="cx-btn cx-btn-primary" onClick={() => void submit()} disabled={submitting || !canDeposit}>
-                  {submitting ? 'Opening escrow…' : <><Lock size={14} /> Open escrow</>}
+                  {submitting ? 'Opening escrow…' : <><Lock size={14} /> Open public escrow</>}
                 </button>
               )}
             </div>
@@ -398,6 +401,7 @@ export function NewSessionView() {
           </div>
         </aside>
       </div>
+      </PaymentTools>
     </main>
   );
 }

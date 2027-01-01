@@ -1,10 +1,23 @@
 {
-  "name": "@calyx/sdk",
+  "name": "@usecalyx/sdk",
   "version": "0.1.0",
-  "description": "TypeScript SDK for Calyx MPP Session Intents on Tempo L1",
+  "description": "Compute, sign and verify EIP-712 cumulative payment vouchers for Calyx testnet sessions.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mofifoluwa-ade/Calyx.git",
+    "directory": "packages/sdk"
+  },
+  "publishConfig": { "access": "public", "tag": "latest" },
+  "files": [
+    "dist/index.js", "dist/index.d.ts",
+    "dist/SessionEngine.js", "dist/SessionEngine.d.ts",
+    "dist/types.js", "dist/types.d.ts"
+  ],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
+    "prepack": "npm run build",
     "build": "tsc",
     "test": "node --test test/SessionEngine.test.js"
   },

@@ -47,6 +47,8 @@ const toc = [
 ];
 
 const API_BASE = 'https://usecalyx.xyz';
+const THREAT_MODEL_URL =
+  'https://github.com/Mofifoluwa-ade/Calyx/blob/main/docs/privacy/THREAT_MODEL.md';
 
 export default function DocsPage() {
   return (
@@ -64,6 +66,7 @@ export default function DocsPage() {
           <a href="#wallets">Wallets</a>
           <a href="#api">API</a>
           <a href="#faq">FAQ</a>
+          <Link href="/whitepaper">Whitepaper</Link>
         </nav>
         <div className="dc-nav-right">
           <ThemeToggle />
@@ -88,6 +91,9 @@ export default function DocsPage() {
             </Link>
             <Link href="/app/new" className="dc-btn dc-btn-ghost">
               New session
+            </Link>
+            <Link href="/whitepaper" className="dc-btn dc-btn-ghost">
+              Whitepaper
             </Link>
             <Link href="/brand" className="dc-btn dc-btn-ghost">
               Brand guidelines
@@ -196,7 +202,7 @@ export default function DocsPage() {
               </div>
               <CodeBlock
                 title="Task hash"
-                code={`taskHash = keccak256(abi.encodePacked(title, description))`}
+                code={`taskHash = keccak256(abi.encode(title, description, randomSalt))\n// salt stays in the local session note; public escrow fields remain visible on-chain`}
               />
               <div className="dc-prose">
                 <p>
@@ -310,7 +316,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x559fF006D3A8A3459e932e35918B86531FD99C76" /></dd>
+                      <dd><CopyInline value="0x29d93C432F1F7464D6113c9b20e00E3398796a55" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -318,7 +324,15 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x65E21b5EDc6AfB1546c73464AEa85E9cf5135D78" /></dd>
+                      <dd><CopyInline value="0x1C78aD7A2cEdC152734a17C33ddf8aA0369dD882" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-5564 announcer</dt>
+                      <dd><CopyInline value="0x55649E01B5Df198D18D95b5cc5051630cfD45564" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-6538 registry</dt>
+                      <dd><CopyInline value="0x5845Cac877701B52382fDCD4844F088195FC93f9" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -329,7 +343,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://explore.testnet.tempo.xyz" target="_blank" rel="noreferrer">explore.testnet.tempo.xyz</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Uses the official OUSD test stablecoin. The in-app faucet calls Tempo&apos;s <code>tempo_fundAddress</code>, funding OUSD and test gas tokens.</p>
+                  <p className="dc-net-note">Uses the official OUSD test stablecoin. The in-app faucet calls Tempo&apos;s <code>tempo_fundAddress</code>, funding OUSD and test gas tokens. The escrow was upgraded to the Shield-enabled build on 2026-12-29; Tempo has the canonical ERC-5564 announcer and the reference ERC-6538 registry.</p>
                 </article>
 
                 <article className="dc-net">
@@ -343,7 +357,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x618671989e6175e49ce3389b189bB38e4C133426" /></dd>
+                      <dd><CopyInline value="0x31392c90F9F5C6b8B5A55d2A709EBED167c65Ffc" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -351,7 +365,7 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xb0b911a45974b0988Efe74E5015cBC28c48eA22c" /></dd>
+                      <dd><CopyInline value="0x559fF006D3A8A3459e932e35918B86531FD99C76" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -362,7 +376,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://explorer.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">explorer.testnet.chain.robinhood.com</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Sessions use canonical testnet USDG (6 decimals). The in-app faucet button opens the <a href="https://faucet.paxos.com/?network=robinhood" target="_blank" rel="noreferrer">Paxos USDG faucet</a>; get testnet ETH from the <a href="https://faucet.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">official Robinhood faucet</a>. Legacy mock tUSD sessions remain readable on earlier contracts.</p>
+                  <p className="dc-net-note">Sessions use canonical testnet USDG (6 decimals). The escrow was upgraded to the Shield-enabled build on 2026-12-28; legacy sessions remain readable on earlier contracts. Stealth addresses use the canonical ERC-5564 announcer and ERC-6538 registry deployed on this chain. The in-app faucet button opens the <a href="https://faucet.paxos.com/?network=robinhood" target="_blank" rel="noreferrer">Paxos USDG faucet</a>; get testnet ETH from the <a href="https://faucet.testnet.chain.robinhood.com" target="_blank" rel="noreferrer">official Robinhood faucet</a>.</p>
                 </article>
 
                 <article className="dc-net">
@@ -376,7 +390,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x1529378b39034737A63058e6823BCF07D73e766C" /></dd>
+                      <dd><CopyInline value="0x63F4f22c18B9035Cd6f5D4A3d10C27F8D32955eF" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -384,7 +398,15 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8" /></dd>
+                      <dd><CopyInline value="0xd4663208101EA9af49A79580Cd43E64E91CF2517" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-5564 announcer</dt>
+                      <dd><CopyInline value="0xb0b911a45974b0988Efe74E5015cBC28c48eA22c" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-6538 registry</dt>
+                      <dd><CopyInline value="0xA5a684C9ce6B881b447F6DeAA0cF1a398f7B5327" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -395,7 +417,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://sepolia-explorer.giwa.io" target="_blank" rel="noreferrer">sepolia-explorer.giwa.io</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Uses the test-only mock tUSD token minted by the in-app faucet. Get testnet ETH from a Giwa faucet to pay gas.</p>
+                  <p className="dc-net-note">Uses the test-only mock tUSD token minted by the in-app faucet. The escrow was upgraded to the Shield-enabled build on 2026-12-28; legacy sessions remain readable on earlier contracts. ERC-5564/6538 reference contracts are deployed here because the canonical deployments are absent on Giwa. Get testnet ETH from a Giwa faucet to pay gas.</p>
                 </article>
 
                 <article className="dc-net">
@@ -442,7 +464,7 @@ Live testnets. <em>One escrow model.</em>
                   <dl>
                     <div>
                       <dt>Escrow</dt>
-                      <dd><CopyInline value="0x44Fb79775AfE152bcf59Ba3507911Dafca573FDF" /></dd>
+                      <dd><CopyInline value="0xBFc376563ebB0bd60fA2A4a4b98Cd7ED12Aca3a8" /></dd>
                     </div>
                     <div>
                       <dt>Token</dt>
@@ -450,7 +472,15 @@ Live testnets. <em>One escrow model.</em>
                     </div>
                     <div>
                       <dt>Registry</dt>
-                      <dd><CopyInline value="0x74a8125F35eA852F4946D5156F91bC5a4026113D" /></dd>
+                      <dd><CopyInline value="0x2c812238A548231E311F7f252169Bc5CFB5B90D2" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-5564 announcer</dt>
+                      <dd><CopyInline value="0x55649E01B5Df198D18D95b5cc5051630cfD45564" /></dd>
+                    </div>
+                    <div>
+                      <dt>ERC-6538 registry</dt>
+                      <dd><CopyInline value="0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538" /></dd>
                     </div>
                     <div>
                       <dt>RPC</dt>
@@ -461,7 +491,7 @@ Live testnets. <em>One escrow model.</em>
                       <dd><a href="https://elysium.kinetiq.xyz/testnet-explorer" target="_blank" rel="noreferrer">elysium.kinetiq.xyz/testnet-explorer</a></dd>
                     </div>
                   </dl>
-                  <p className="dc-net-note">Sessions use canonical bridged testnet USDC (6 decimals, bridged from HyperEVM testnet). HYPE is the native gas token; bridge it from HyperEVM testnet. The faucet button opens Circle&apos;s testnet faucet for HyperEVM USDC; bridge it to Elysium. Legacy mock tUSD sessions remain readable on earlier contracts.</p>
+                  <p className="dc-net-note">Sessions use canonical bridged testnet USDC (6 decimals, bridged from HyperEVM testnet). HYPE is the native gas token; bridge it from HyperEVM testnet. The faucet button opens Circle&apos;s testnet faucet for HyperEVM USDC; bridge it to Elysium. The escrow was upgraded to the Shield-enabled build on 2026-12-29; legacy mock tUSD sessions remain readable on earlier contracts. Elysium uses the canonical ERC-5564 announcer and ERC-6538 registry.</p>
                 </article>
               </div>
 
@@ -635,6 +665,27 @@ Live testnets. <em>One escrow model.</em>
                   Run <code>node services/agent-worker/dist/cli.js routing-report --runs 3</code> to produce the sanitized Nym Routing Report. Full threat model and commands live in <code>docs/privacy/README.md</code> and <code>services/agent-worker/README.md</code>.
                 </p>
               </div>
+
+              <h3>Calyx Shield (Tempo, Robinhood, Giwa and Elysium)</h3>
+              <p>
+                In <Link href="/app/work" className="dc-link">Work</Link>, new claims default to Shield.
+                If the relay is unavailable, a direct claim requires choosing Public wallet.
+                The requester, assigned address, amounts and withdrawals remain visible on-chain.
+                Withdrawing to your main wallet links it to the worker address.
+                <Link href="/app/wallet?view=payouts" className="dc-link"> Wallet → Worker payouts</Link> lets you choose a different destination.
+                Overview shows cumulative releases, including funds already withdrawn.
+              </p>
+              <div className="dc-prose">
+                <p>
+                  Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia and Elysium Testnet use <strong>Calyx Shield</strong>, an in-house privacy layer that does not use Nym. A worker signs one fixed message locally to derive a fresh session address, which never needs gas: the claim, settlement, release and withdrawal are EIP-712 authorizations submitted by a relayer through <code>claimSessionBySig</code>, <code>settleSessionBySig</code>, <code>releaseClaimBySig</code> and <code>withdrawClaimableBySig</code>.
+                </p>
+                <p>
+                  Worker network requests use Oblivious HTTP: a relay sees the worker IP but only ciphertext, and a gateway sees the request but only the relay IP. An enforcing socket guard allows only the relay host. ERC-5564 and ERC-6538 are canonical on Robinhood and Elysium; Giwa and Tempo use reference deployments where canonical contracts are absent. The Shield-enabled escrow, shielded pool (<code>CalyxShieldedPool</code>) and <code>CalyxPasses</code> are deployed on all four chains. Relay/gateway hosting is still operator-supplied; when configured, `/app` routes chain reads and Shield worker actions through the OHTTP relay and fails closed on transport/key errors, while unconfigured builds use direct RPC. Requester settlement vouchers are signed off-chain and handed to the worker via URL fragment; the worker can settle through the Shield relayer. The pools have no Spend verifier registered yet and <code>CalyxPasses</code> has no redemption function, so acceptance is paused in `/app` and note spends are not live; anyone can still call <code>acceptPass</code> directly on-chain, which locks an accepted Pass permanently in the current contract (a new contract version plus verifier would be needed). Pass kinds are on-chain metadata only — Work Payment, Milestone Payout and Escrow Budget Passes are labelled &quot;escrow link pending&quot; and are not linked to <code>CalyxEscrow</code>. The deployed pool slice also lacks deposit-to-commitment value binding, context binding inside the verified statement, an ASP membership tree/timelock, and has immediate owner/ASP powers. The Phase 2 slice has versioned proof envelopes, the deployed pool/Pass contracts and a transparent hash-based ZKBoo demo spike (not a Spend proof). A local-only v4 Groth16 custody prototype uses a Poseidon-tree Spend relation, a disposable development setup, explicit reviewer-quorum approvals with one-day expiry and fresh-vote renewal, separate Gift and Work Payment registries, released-payout protection and sparse mature exits on chain 31337 only. Its separate WHIR research profile verifies on Anvil at about 17.25–17.40M gas per proof. Neither can spend v2/v3 notes, both are unaudited, and no live Spend verifier exists. Newer `CalyxShieldedPoolV3`, `CalyxPassesV3`, and `CalyxPrivateEscrow` are deprecated chain-31337-gated local prototypes: tested with `MockContextVerifier`, undeployed, unaudited, not wired into `/app`, and not a live private-session feature. Read the <a href={THREAT_MODEL_URL} target="_blank" rel="noreferrer" className="dc-link">threat model</a> and <code>docs/privacy/PRIVACY_BUILD_PLAN.md</code> for the trust matrix and exact gaps.
+                </p>
+                <p>
+                  BNB Smart Chain Testnet keeps Nym Private Agent Mode. The v4 path uses direct Groth16 over BN254 with a disposable local setup now and requires an independent circuit-specific ceremony, public profile and audit before any deployment; WHIR remains a separate research path. Legacy notes still need a verified migration. Read the <Link href="/whitepaper" className="dc-link">Calyx whitepaper</Link> and see <code>docs/privacy/PRIVACY_BUILD_PLAN.md</code>, <code>docs/privacy/SHIELD_ROADMAP.md</code>, <code>docs/privacy/SHIELD_POOL_DESIGN.md</code> and <code>docs/privacy/SHIELD_PHASE_0_1.md</code> for the design and status.
+                </p>
+              </div>
             </section>
 
             <section className="dc-section" id="security">
@@ -648,7 +699,8 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>Owner controls.</strong> The deployer owns the escrow and registry and can allowlist tokens (with a per-token TIP-20 memo flag), set the fee recipient and set the protocol fee (max 10%). Ownership transfer is two-step through <code>transferOwnership</code> / <code>acceptOwnership</code>.</li>
                 <li><strong>Local briefs.</strong> Titles and descriptions are stored in browser local storage, not on-chain and not synced between devices.</li>
                 <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Giwa and legacy Robinhood/Elysium sessions) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
-                <li><strong>Nym privacy scope.</strong> Private Agent Mode hides agent network metadata (IP and RPC/API destinations), not onchain addresses, amounts or sessions. Browser wallet traffic stays outside the worker boundary.</li>
+                <li><strong>Nym privacy scope.</strong> Private Agent Mode hides agent network metadata (IP and RPC/API destinations) on BSC testnet, not onchain addresses, amounts or sessions. Browser wallet traffic stays outside the worker boundary.</li>
+                <li><strong>Calyx Shield scope.</strong> On Tempo, Robinhood, Giwa and Elysium, Shield targets worker network metadata and wallet-to-session linkage through OHTTP, fresh per-session addresses and a gasless relayer. Public token transfers still reveal withdrawal destinations and amounts unless funds stay in-pool; `/app` routes chain reads and Shield worker actions through OHTTP when configured, but page loads, Next.js API routes, injected-wallet transaction submission and the owner admin console stay outside OHTTP. Pool deposits and Calyx Passes are public on-chain wrappers around off-chain notes; public exits would reveal recipient and amount, and are not live. The deployed pools have no Spend verifier registered yet and <code>CalyxPasses</code> has no redemption function, so acceptance is paused in `/app` and accepted Passes cannot be redeemed or cancelled; direct on-chain acceptance remains possible and locks the deposit in the current contract. Pass kinds are labels, not escrow links. The deployed pool slice accepts arbitrary off-chain commitments without binding the deposited amount, has immediate owner/ASP powers with no timelock or ASP membership tree, and has no live private escrow or Work Proofs (local-only deprecated chain-31337-gated v3/escrow prototypes are mock-tested only, and the local v4 Groth16 custody prototype uses a disposable setup). Development Groth16 setups must never be registered; the transparent ZKBoo spike is a demo circuit only. Full trust assumptions are in the <a href={THREAT_MODEL_URL} target="_blank" rel="noreferrer" className="dc-link">threat model</a>.</li>
                 <li><strong>Not audited.</strong> This is testnet software. Treat it as a prototype, not production custody.</li>
               </ul>
 
@@ -665,7 +717,7 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>No fingerprinting data.</strong> No user agent, page title, referrer, query string or cookie is collected. Your IP address is only held in memory for a one-minute rate limit and is never written to analytics storage.</li>
                 <li><strong>Short retention.</strong> Presence and recent actions expire after 24 hours; daily counts are kept for 31 days.</li>
                 <li><strong>Vercel Web Analytics</strong> follows the same rules: it is cookieless, skips opted-out browsers and admin pages, and receives URLs without query strings.</li>
-                <li><strong>What analytics cannot hide.</strong> Your wallet talks to public testnet RPC providers directly, and everything you do on-chain is public. Browser wallet traffic is outside the Nym Private Agent Mode boundary.</li>
+                <li><strong>What analytics cannot hide.</strong> Your wallet talks to public testnet RPC providers directly for transaction submission and network switching, and everything you do on-chain is public. Browser wallet traffic is outside the Nym Private Agent Mode and Calyx Shield worker boundaries; when OHTTP is configured, `/app` chain reads and Shield worker actions go through the relay/gateway instead of direct RPC.</li>
               </ul>
             </section>
 
@@ -710,6 +762,12 @@ Live testnets. <em>One escrow model.</em>
                   <summary>What happens after expiry?</summary>
                   <div className="dc-faq-body">
                     <p>Settlement remains open for 3 days after expiry so a worker can still settle an agreed voucher. After that grace window, <code>refundExpiredSession</code> returns the unclaimed remainder to the requester. Partial settlements already paid stay paid.</p>
+                  </div>
+                </details>
+                <details>
+                  <summary>Is privacy fully integrated?</summary>
+                  <div className="dc-faq-body">
+                    <p>Not end to end. On Tempo, Robinhood, Giwa and Elysium, the Shield-enabled escrow has fresh per-session worker addresses, gasless EIP-712 worker actions, off-chain voucher handoff and OHTTP read/action routing when a relay and gateway are configured (hosting is still pending, so unconfigured builds use direct RPC). The deployed shielded pool and Calyx Passes are public testnet slices: no Spend verifier is registered and CalyxPasses has no redemption function, so note spends and Pass redemption are not live; deposits do not bind the commitment to the amount; proof-envelope context is not bound inside the verifier; owner/ASP powers are immediate; Pass kinds are not linked to escrow; private sessions, Work Proofs, ASP membership tree/screening, timelock and note migration are not live. Local-only <code>CalyxShieldedPoolV3</code>, <code>CalyxPassesV3</code>, and <code>CalyxPrivateEscrow</code> are deprecated chain-31337-gated prototypes tested only with <code>MockContextVerifier</code>, undeployed, unaudited and not wired into <code>/app</code>. The separate local v4 Groth16 custody prototype also accepts chain 31337 only, uses a disposable setup, and is not deployable. The wallet build encrypts stored Pass records and supports passphrase-protected backup and restore. Unlock each wallet and network to migrate older plaintext records. BSC testnet keeps Nym Private Agent Mode. See the <a href={THREAT_MODEL_URL} target="_blank" rel="noreferrer" className="dc-link">threat model</a>, <code>docs/privacy/PRIVACY_BUILD_PLAN.md</code> and <Link href="/whitepaper" className="dc-link">whitepaper</Link>.</p>
                   </div>
                 </details>
                 <details>

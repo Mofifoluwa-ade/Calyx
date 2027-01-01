@@ -1722,6 +1722,8 @@ html[data-theme="dark"] .cx-toast button:hover {
 
 .cx-alert p,
 .cx-success p {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
 }
 
@@ -2981,7 +2983,7 @@ html[data-theme="dark"] .cx-toast button:hover {
     left: 12px;
     z-index: 50;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     max-width: 480px;
     margin: 0 auto;
     padding: 7px;
@@ -3014,6 +3016,19 @@ html[data-theme="dark"] .cx-toast button:hover {
 @media (max-width: 520px) {
   .cx-mobilebar .cx-select { display: none; }
   .cx-mobilebar { gap: 8px; }
+  .cx-mobilebar .cx-brand-word { display: none; }
+  .cx-mobilebar .cx-topbar-actions { flex: 1; min-width: 0; justify-content: flex-end; gap: 5px; }
+  .cx-mobilebar .cx-net-switch { min-width: 0; position: static; }
+  .cx-mobilebar .cx-net-switch.is-compact .cx-net-switch-btn { max-width: 100%; gap: 4px; padding: 6px; }
+  .cx-mobilebar .cx-net-menu.align-right { right: 12px; }
+  .cx-mobilebar .cx-wallet-btn { padding: 5px; flex: none; }
+  .cx-mobilebar .cx-wallet-meta {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 @media (max-width: 640px) {

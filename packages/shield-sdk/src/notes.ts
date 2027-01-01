@@ -40,7 +40,7 @@ function field(value: bigint, name: string): bigint {
 export function randomFieldElement(): bigint {
   const bytes = new Uint8Array(48);
   globalThis.crypto.getRandomValues(bytes);
-  return BigInt(bytesToHex(bytes)) % BN254_FIELD;
+  return 1n + BigInt(bytesToHex(bytes)) % (BN254_FIELD - 1n);
 }
 
 export async function ownerKeyOf(spendingKey: bigint): Promise<bigint> {

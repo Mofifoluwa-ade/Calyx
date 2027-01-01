@@ -9,7 +9,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { encodeKeyConfigList } from '@calyx/shield-sdk';
+import { encodeKeyConfigList } from '@usecalyx/shield-sdk';
 import { CHAIN_ID, foundryMissing, startShieldStack } from '../../shield-relay/test/anvil-fixture.mjs';
 
 const run = promisify(execFile);

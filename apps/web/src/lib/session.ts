@@ -1,22 +1,24 @@
 import {
-  createPublicClient,
   createWalletClient,
   custom,
-  http,
   parseUnits,
   keccak256,
-  encodePacked,
+  encodeAbiParameters,
   toHex,
   type Address,
   type Hex,
   type WalletClient,
   type PublicClient,
 } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { deriveSessionWorkerKey } from '@usecalyx/shield-sdk/sessionKeys';
 import { calyxEscrowAbi, erc20Abi, getContracts } from './contracts';
 import { getChain, DEFAULT_CHAIN } from './chains';
 import { getWalletProvider, setActiveProvider } from './wallets';
 import { ensureWalletChain } from './chainSwitch';
 import { trackActivity } from './activityClient';
+import { createShieldReadClient } from './shield';
+import type { SettlementVoucher } from './settlementVoucher';
 
 export { connectInstalledWallet, disconnectWallet, getWalletProvider, subscribeActiveWallet } from './wallets';
 
@@ -32,9 +34,12 @@ export type OpenSessionResult = {
   sessionId: Hex;
   txHash: Hex;
   chainId: number;
+  /** Random salt kept in the local session note for off-chain title/description matching. */
+  taskSalt: Hex;
 };
 
 export type OnChainSession = {
+  shieldWorker?: boolean;
   sessionId: Hex;
   requester: Address;
   worker: Address;
@@ -45,6 +50,7 @@ export type OnChainSession = {
   state: number; // 0 NONE, 1 OPEN, 2 SETTLED, 3 REFUNDED
   taskHash: Hex;
   feeBps: number;
+  generation: number;
   transactionHash?: Hex;
 };
 
@@ -85,8 +91,12 @@ export function formatToken(amount: bigint, decimals: number, symbol = ''): stri
   return symbol ? `${formatted} ${symbol}` : formatted;
 }
 
-function taskHashFromContent(title: string, description: string): Hex {
-  return keccak256(encodePacked(['string', 'string'], [title, description]));
+export function taskHashFromContent(title: string, description: string, salt: Hex): Hex {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(salt)) throw new Error('Task salt must be 32 bytes.');
+  return keccak256(encodeAbiParameters(
+    [{ type: 'string' }, { type: 'string' }, { type: 'bytes32' }],
+    [title, description, salt],
+  ));
 }
 
 function randomSessionId(): Hex {
@@ -129,6 +139,8 @@ export async function getConnectedAddress(provider = getWalletProvider()): Promi
 export async function loadDashboardData(opts?: {
   chainId?: number;
   address?: Address | null;
+  /** When Shield keys are unlocked, include sessions claimed by derived worker addresses. */
+  shieldSessionSeed?: Hex;
 }): Promise<DashboardData> {
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
   const chain = getChain(chainId);
@@ -165,10 +177,12 @@ export async function loadDashboardData(opts?: {
 
   const escrowAddress = contracts.escrow;
   const tokenAddress = contracts.token;
-  const publicClient = createPublicClient({
-    chain,
-    transport: http(),
-  }) as PublicClient;
+  let publicClient: PublicClient;
+  try {
+    publicClient = await createShieldReadClient(chainId);
+  } catch (e: any) {
+    return { ...base, error: e?.message || 'Could not load the Shield read transport.' };
+  }
 
   try {
       const bal = await publicClient.readContract({
@@ -220,11 +234,30 @@ export async function loadDashboardData(opts?: {
         })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number, Address, number, bigint];
         const requester = raw[1];
         const worker = raw[2];
-        if (requester.toLowerCase() !== address!.toLowerCase() && worker.toLowerCase() !== address!.toLowerCase()) {
+        const requesterMatches = requester.toLowerCase() === address!.toLowerCase();
+        const workerMatches = worker.toLowerCase() === address!.toLowerCase();
+        let shieldWorker = false;
+        if (!workerMatches && chainId !== 97 && opts?.shieldSessionSeed && !/^0x0{40}$/i.test(worker)) {
+          try {
+            const derived = privateKeyToAccount(
+              deriveSessionWorkerKey({
+                sessionSeed: opts.shieldSessionSeed,
+                chainId,
+                escrow: escrowAddress,
+                sessionId: raw[0],
+              }),
+            ).address;
+            shieldWorker = worker.toLowerCase() === derived.toLowerCase();
+          } catch {
+            shieldWorker = false;
+          }
+        }
+        if (!requesterMatches && !workerMatches && !shieldWorker) {
           return null;
         }
         return {
           sessionId: raw[0],
+          shieldWorker,
           requester,
           worker,
           token: raw[3],
@@ -234,6 +267,7 @@ export async function loadDashboardData(opts?: {
           state: Number(raw[7]),
           taskHash: raw[8],
           feeBps: Number(raw[9]),
+          generation: Number(raw[11]),
         } satisfies OnChainSession;
       }));
       for (const item of page) if (item) sessions.push(item);
@@ -267,7 +301,7 @@ export async function openSessionOnChain(
 
   await ensureWalletChain(chainId, ethereum);
 
-  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  const publicClient = await createShieldReadClient(chainId);
   const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
   const [account] = await walletClient.requestAddresses();
   if (!account) throw new Error('Wallet returned no account');
@@ -277,7 +311,8 @@ export async function openSessionOnChain(
   const sessionId = randomSessionId();
   const worker = (params.worker ?? '0x0000000000000000000000000000000000000000') as Address;
   const duration = BigInt(params.durationSeconds ?? 7 * 24 * 60 * 60);
-  const taskHash = taskHashFromContent(params.title, params.description);
+  const taskSalt = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const taskHash = taskHashFromContent(params.title, params.description, taskSalt);
 
   const allowance = await publicClient.readContract({
     address: contracts.token,
@@ -310,7 +345,7 @@ export async function openSessionOnChain(
   await publicClient.waitForTransactionReceipt({ hash: txHash });
   trackActivity('session_opened', { wallet: account, chainId, ref: sessionId });
 
-  return { sessionId, txHash, chainId };
+  return { sessionId, txHash, chainId, taskSalt };
 }
 
 export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
@@ -336,7 +371,7 @@ export async function claimSessionOnChain(sessionId: Hex, opts?: { chainId?: num
     account,
     chain,
   });
-  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  const publicClient = await createShieldReadClient(chainId);
   await publicClient.waitForTransactionReceipt({ hash });
   trackActivity('session_claimed', { wallet: account, chainId, ref: sessionId });
   return hash;
@@ -353,23 +388,44 @@ async function walletOnChain(chainId: number) {
   const walletClient = createWalletClient({ chain, transport: custom(ethereum) }) as WalletClient;
   const [account] = await walletClient.requestAddresses();
   if (!account) throw new Error('Wallet returned no account.');
-  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  const publicClient = await createShieldReadClient(chainId);
   return { chain, contracts, walletClient, account, publicClient };
 }
 
-/** Requester signs a voucher for the full locked budget and settles the session. */
-export async function releaseSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
-  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
-  const { chain, contracts, walletClient, account, publicClient } = await walletOnChain(chainId);
-  const raw = (await publicClient.readContract({
-    address: contracts.escrow!,
+type RawSession = readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number, Address, number, bigint];
+
+async function readRawSession(sessionId: Hex, chainId: number) {
+  const contracts = getContracts(chainId);
+  if (!contracts?.escrow) throw new Error('CalyxEscrow is not configured on this testnet.');
+  const publicClient = await createShieldReadClient(chainId);
+  return (await publicClient.readContract({
+    address: contracts.escrow,
     abi: calyxEscrowAbi,
     functionName: 'sessions',
     args: [sessionId],
-  })) as readonly [Hex, Address, Address, Address, bigint, bigint, bigint, number, Hex, number, Address, number, bigint];
-  const amount = raw[4];
-  const memo = toHex('CALYX_RELEASE');
-  // EIP-712 voucher bound to worker + generation, marked final (audit H2/H3/M5).
+  })) as RawSession;
+}
+
+/**
+ * Requester signs an EIP-712 voucher off-chain for the assigned worker. No
+ * transaction is sent; the returned voucher can be handed to the worker, who
+ * submits settleSessionBySig (usually through the Shield relayer).
+ */
+export async function signSettlementVoucher(
+  sessionId: Hex,
+  opts?: { chainId?: number; cumulativeAmount?: bigint; isFinal?: boolean; memo?: Hex },
+): Promise<SettlementVoucher> {
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const { contracts, walletClient, account } = await walletOnChain(chainId);
+  const raw = await readRawSession(sessionId, chainId);
+  if (raw[2].toLowerCase() === '0x0000000000000000000000000000000000000000') {
+    throw new Error('A worker must claim this session before a voucher can be signed.');
+  }
+  const amount = opts?.cumulativeAmount ?? raw[4];
+  const isFinal = opts?.isFinal ?? true;
+  const memo = opts?.memo ?? toHex('CALYX_RELEASE');
+  if (amount <= raw[5]) throw new Error('Voucher amount must exceed what was already settled.');
+  if (amount > raw[4]) throw new Error('Voucher amount exceeds the locked budget.');
   const signature = await walletClient.signTypedData({
     account,
     domain: { name: 'CalyxEscrow', version: '1', chainId, verifyingContract: contracts.escrow! },
@@ -389,21 +445,68 @@ export async function releaseSessionOnChain(sessionId: Hex, opts?: { chainId?: n
       generation: raw[11],
       worker: raw[2],
       cumulativeAmount: amount,
-      isFinal: true,
+      isFinal,
       memoHash: keccak256(memo),
     },
   });
+  trackActivity('voucher_signed', { wallet: account, chainId, ref: sessionId });
+  return {
+    version: 1,
+    chainId,
+    escrow: contracts.escrow!,
+    sessionId,
+    generation: raw[11],
+    worker: raw[2],
+    cumulativeAmount: amount.toString(),
+    isFinal,
+    memo,
+    signature,
+  };
+}
+
+/** Requester signs a full-budget final voucher for the assigned worker. */
+export async function signFullSettlementVoucher(
+  sessionId: Hex,
+  opts?: { chainId?: number },
+): Promise<SettlementVoucher> {
+  return signSettlementVoucher(sessionId, { ...opts, isFinal: true, memo: toHex('CALYX_RELEASE') });
+}
+
+/** Worker cashes a requester voucher directly from its own connected wallet. */
+export async function settleSessionWithVoucherOnChain(
+  voucher: SettlementVoucher,
+  opts?: { chainId?: number },
+): Promise<Hex> {
+  const chainId = opts?.chainId ?? voucher.chainId;
+  if (chainId !== voucher.chainId) throw new Error('Voucher is for a different chain.');
+  const { chain, contracts, walletClient, account, publicClient } = await walletOnChain(chainId);
+  if (!contracts.escrow || contracts.escrow.toLowerCase() !== voucher.escrow.toLowerCase()) {
+    throw new Error('Voucher is for a different escrow.');
+  }
   const hash = await walletClient.writeContract({
-    address: contracts.escrow!,
+    address: contracts.escrow,
     abi: calyxEscrowAbi,
     functionName: 'settleSession',
-    args: [sessionId, amount, true, signature, memo],
+    args: [
+      voucher.sessionId,
+      BigInt(voucher.cumulativeAmount),
+      voucher.isFinal,
+      voucher.signature,
+      voucher.memo,
+    ],
     account,
     chain,
   });
   await publicClient.waitForTransactionReceipt({ hash });
-  trackActivity('session_settled', { wallet: account, chainId, ref: sessionId });
+  trackActivity('session_settled', { wallet: account, chainId, ref: voucher.sessionId });
   return hash;
+}
+
+/** Requester signs a voucher for the full locked budget and settles the session directly. */
+export async function releaseSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
+  const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const voucher = await signFullSettlementVoucher(sessionId, { chainId });
+  return settleSessionWithVoucherOnChain(voucher, { chainId });
 }
 
 export async function refundSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
@@ -467,7 +570,7 @@ export async function readClaimable(
   if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
   const contracts = getContracts(chainId);
   if (!contracts?.escrow) throw new Error(`CalyxEscrow is not deployed on ${chain.name} yet.`);
-  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  const publicClient = await createShieldReadClient(chainId);
   return (await publicClient.readContract({
     address: contracts.escrow,
     abi: calyxEscrowAbi,
@@ -532,7 +635,7 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
       account,
       chain,
     });
-    const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+    const publicClient = await createShieldReadClient(chainId);
     await publicClient.waitForTransactionReceipt({ hash });
     trackActivity('faucet_requested', { wallet: account, chainId });
     return hash;
@@ -555,7 +658,7 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
     }
     const hashes = (result.txHashes ?? []) as Hex[];
     if (hashes.length > 0) {
-      const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+      const publicClient = await createShieldReadClient(chainId);
       await Promise.all(hashes.map((hash) => publicClient.waitForTransactionReceipt({ hash })));
     }
     trackActivity('faucet_requested', { wallet: account, chainId });
@@ -578,7 +681,7 @@ export async function requestTestTokensOnChain(opts?: { chainId?: number }): Pro
     account,
     chain,
   });
-  const publicClient = createPublicClient({ chain, transport: http() }) as PublicClient;
+  const publicClient = await createShieldReadClient(chainId);
   await publicClient.waitForTransactionReceipt({ hash });
   trackActivity('faucet_requested', { wallet: account, chainId });
   return hash;

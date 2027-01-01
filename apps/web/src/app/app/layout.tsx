@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './calyx-app.css';
+import './shield/shield.css';
 import { CalyxProvider } from '@/components/calyx/CalyxProvider';
 import { CalyxShell } from '@/components/calyx/CalyxShell';
 
