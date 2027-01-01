@@ -80,9 +80,12 @@ via_ir = true
 `);
   run('forge', ['build', '-q'], dir);
   const custody = process.argv.includes('--custody');
+  const conditional = process.argv.includes('--conditional');
+  assert.ok(!conditional || (!custody && !process.argv.includes('--queued')));
   const wallet = process.argv.includes('--wallet');
-  assert.ok(!wallet || (custody && process.stdin.isTTY), '--wallet requires --custody and an interactive terminal');
-  run('forge', ['build', 'test/GrothLedger.sol', 'src/privacy/CalyxLegacyMigration.sol', '-q'], join(repo, 'contracts'));
+  assert.ok(!wallet || ((custody || conditional) && process.stdin.isTTY), '--wallet requires --custody or --conditional and an interactive terminal');
+  run('forge', ['build', 'test/GrothLedger.sol', 'src/privacy/CalyxLegacyMigration.sol',
+    ...(conditional ? ['test/ConditionalEscrow.sol'] : []), '-q'], join(repo, 'contracts'));
   const generated = JSON.parse(readFileSync(file('out/Groth16Verifier.sol/Groth16Verifier.json')));
   const pin = keccak256(generated.deployedBytecode.object);
   if (hash(zkey) === initialSha256) {
@@ -129,6 +132,7 @@ via_ir = true
   for (const queued of modes) {
     console.log(queued ? 'Deferred insertion' : 'Immediate insertion');
     await onAnvil(async env => {
+      if (conditional && !wallet) return (await import('./conditional.mjs')).conditionalScenario(env, prove);
       if (!wallet) return scenario(env, prove, null, true, queued, custody);
       const { localWallet } = await import('./wallet.mjs');
       await localWallet(env, repo, dir, hash);
@@ -136,6 +140,8 @@ via_ir = true
       verifier = await deploy(generated);
       assert.equal(verifier.codehash, pin);
       console.log(`Verifier ${verifier.bytes} bytes, ${verifier.gasUsed} deploy gas`);
+      if (conditional) return deploy(artifact('ConditionalEscrow', 'ConditionalPool'),
+        [a, b, token, verifier.address, pin, [from, relayer]]);
       if (custody) {
         const pool = await deploy(artifact('CalyxShieldedPoolV4', 'CalyxShieldedPoolV4'),
           [a, b, token, verifier.address, pin, [from, relayer], 2n, 1n]);

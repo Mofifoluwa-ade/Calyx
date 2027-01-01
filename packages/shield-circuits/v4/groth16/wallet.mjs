@@ -40,7 +40,9 @@ export async function localWallet({ client, pool, config, token, from, relayer, 
       }
       writeFileSync(join(target, `${base}-worker.js`), buildWorker(pins, wasmHash));
     }
-    const manifest = [pool.address, token.address, block, legacy.address, passes.address, adapter.address].join(',');
+    const scope = [pool.address, token.address, block, legacy.address, passes.address, adapter.address];
+    if (process.argv.includes('--conditional')) scope.push(await pool.read('controller'));
+    const manifest = scope.join(',');
     console.log(`From repository root:\nNEXT_PUBLIC_CALYX_ANVIL_SHIELD=${manifest} npm run dev --workspace=@calyx/web -- --hostname 127.0.0.1`);
     console.log('Start in recovery mode to approve and deposit. Enter quit to remove local files.');
     while (true) {

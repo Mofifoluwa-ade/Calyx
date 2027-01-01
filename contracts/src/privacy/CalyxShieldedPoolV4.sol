@@ -129,9 +129,9 @@ contract CalyxShieldedPoolV4 is SparkTree {
     }
     address[] private committee;
     mapping(address => Vote) private votesByReviewer;
-    uint256 private spendCount;
+    uint256 internal spendCount;
     uint256 private lockChanges;
-    bytes32 private history;
+    bytes32 internal history;
     bool private busy;
     event Verification(uint256 gasUsed);
     event Delivery(uint256 indexed index, uint256 leaf, bytes ciphertext);
@@ -221,7 +221,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
         }
     }
 
-    function deliver(uint256 index, uint256 leaf, bytes calldata ciphertext) private {
+    function deliver(uint256 index, uint256 leaf, bytes calldata ciphertext) internal virtual {
         require(ciphertext.length == 221);
         require(!delivered[leaf], "duplicate delivery");
         delivered[leaf] = true;
@@ -378,7 +378,7 @@ contract CalyxShieldedPoolV4 is SparkTree {
         pay(recipient, amount);
     }
 
-    function verify(ProofEnvelopeLib.ProofEnvelope calldata e, Terms memory t, bytes memory params) private {
+    function verify(ProofEnvelopeLib.ProofEnvelope calldata e, Terms memory t, bytes memory params) internal {
         require(e.proofSystemId == keccak256("calyx-groth16-dev") && e.proofSystemVersion == keccak256("2"));
         require(e.circuitId == keccak256("spend") && e.circuitVersion == keccak256("4-groth16-dev-2"));
         require(e.proof.length == 256);

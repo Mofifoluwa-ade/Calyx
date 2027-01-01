@@ -11,17 +11,23 @@ import { newSparkSecret, restoreSparkSecret, sparkKeys, type SignedRecipient } f
 const transport = http('http://127.0.0.1:8545', { retryCount: 0, fetchOptions: { redirect: 'error', credentials: 'omit' } });
 const client = createPublicClient({ transport });
 const anvil = createWalletClient({ transport });
+const escrowController = (process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD ?? '').split(',')[6];
+const conditionalActions = ['Fund confidential job', 'Accept confidential job', 'Release confidential job', 'Refund confidential job'] as const;
 const operations = ['Approve token', 'Deposit', 'Payment', 'Gift', 'Work Payment', 'Payout', 'Redeem',
+  ...conditionalActions,
   'Withdraw', 'Acknowledge', 'Sign schedule', 'Register schedule', 'Submit milestone', 'Consent to arbitrator', 'Appoint arbitrator', 'Issue ruling',
   'Release', 'Refund', 'Insert mature note', 'Exit', 'Migrate v2', 'Work Proof'] as const;
 type Operation = typeof operations[number];
+function isConditional(operation: Operation): operation is typeof conditionalActions[number] {
+  return conditionalActions.some(name => name === operation);
+}
 type Wallet = Awaited<ReturnType<typeof openLocalShieldWallet>>;
 const stringify = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v);
 
 // Local Anvil signs public transactions. V4 never consumes a v1 wallet signature.
 const actions = {
   payments: ['Payment', 'Approve token', 'Deposit', 'Gift', 'Redeem', 'Withdraw', 'Refund'],
-  escrow: ['Work Payment', 'Payout', 'Acknowledge', 'Sign schedule', 'Register schedule', 'Consent to arbitrator', 'Appoint arbitrator', 'Submit milestone', 'Issue ruling', 'Release', 'Redeem', 'Refund'],
+  escrow: [...(escrowController ? conditionalActions : []), 'Work Payment', 'Payout', 'Acknowledge', 'Sign schedule', 'Register schedule', 'Consent to arbitrator', 'Appoint arbitrator', 'Submit milestone', 'Issue ruling', 'Release', 'Redeem', 'Refund'],
   proofs: ['Work Proof'],
   recovery: ['Migrate v2', 'Insert mature note', 'Exit'],
 } as const satisfies Record<string, readonly Operation[]>;
@@ -52,7 +58,9 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
   const schedule = operation === 'Sign schedule' || operation === 'Register schedule';
   const sponsorable = ['Payment', 'Redeem', 'Withdraw', 'Exit'].includes(operation);
   const addressField = operation === 'Withdraw' || operation === 'Exit';
-  const needsReview = transfer || ack || operation === 'Redeem' || operation === 'Withdraw';
+  const conditional = isConditional(operation);
+  const opening = operation === 'Fund confidential job';
+  const needsReview = opening || transfer || ack || operation === 'Redeem' || operation === 'Withdraw';
   const choices = current && needsReview
     ? current.wallet.notes.filter(note => ack ? note.locked && note.kind !== 0n :
       operation === 'Redeem' ? note.locked : !note.locked)
@@ -102,7 +110,33 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
       const index = Number(field('index'));
       let tx: { to: Address; data: Hex };
       let detail = '';
-      if (operation === 'Work Proof') {
+      let jobId = '';
+      if (conditional) {
+        const worker = accounts[2];
+        if (!worker || !isAddress(escrowController)) throw Error();
+        const terms = { worker, requester: sender, amount, deadline: BigInt(field('deadline')) };
+        if (opening) {
+          const raw = JSON.parse(field('recipient'));
+          const signer = field('signer');
+          if (!isAddress(signer)) throw Error();
+          setStatus('Proving payout and refund locally…');
+          const funded = await wallet.fundConditional(escrowController, index, {
+            scope: BigInt(raw.scope), ownerKey: BigInt(raw.ownerKey), id: BigInt(raw.id), signer: raw.signer,
+            signature: raw.signature, viewingKey: raw.viewingKey, amount: BigInt(raw.amount), blinding: BigInt(raw.blinding),
+            ciphertext: raw.ciphertext, authorization: raw.authorization,
+          }, signer, terms);
+          tx = { to: funded.to, data: funded.data };
+          jobId = funded.id;
+          detail = `Recipient signer: ${signer}. `;
+        } else {
+          const action = operation === 'Accept confidential job' ? 'accept' :
+            operation === 'Release confidential job' ? 'release' : 'refund';
+          if (action === 'accept') payer = worker;
+          jobId = field('job');
+          tx = await wallet.conditional(escrowController, jobId as Hex, action, terms);
+        }
+        detail += `Job ${jobId}. Public requester ${sender}, worker ${worker}, deadline ${terms.deadline}. `;
+      } else if (operation === 'Work Proof') {
         const second = field('second') ? Number(field('second')) : undefined;
         let request;
         try {
@@ -218,7 +252,7 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
       }
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== 'success') throw Error();
-      if (!signal.aborted) setStatus(`Confirmed ${hash}. Rescan before continuing.`);
+      if (!signal.aborted) setStatus(`Confirmed ${hash}.${jobId ? ` Job ID: ${jobId}.` : ''} Rescan before continuing.`);
     } catch (error) {
       if (!signal.aborted) setStatus(error instanceof Error && error.message === 'Review changed or expired. Rescan before proving.'
         ? 'Review changed or expired. Ask for the latest reviewer bitmap and rescan.'
@@ -229,8 +263,13 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
   }
   return <section className="sh-local">
     <h3>Local Shield · Anvil 31337</h3>
-    <p>Disposable tokens only. Amounts use base units. The first unlocked Anvil account pays gas and receives refunds.
+    <p>Disposable tokens only. Amounts use base units. The first unlocked Anvil account normally pays gas.
       Funding and withdrawals are public. Released work cannot be refunded.</p>
+    {escrowController && section === 'escrow' && <div className="sh-info">
+      <span><strong>Confidential amount · single job experiment</strong><br />
+        The payout and refund are encrypted notes. Addresses, deadline and outcome stay public.
+        Deposits and withdrawals can reveal the amount. Save the job ID and your recovery secret separately.</span>
+    </div>}
     <p>Use a fresh random v4 secret for this deployment. Save it privately before depositing.
       Unlocking the legacy wallet cannot recover these notes.</p>
     <button className="cx-btn" disabled={busy || !!generated || !!current} onClick={() => setGenerated(newSparkSecret())}>Generate local recovery secret</button>
@@ -361,6 +400,14 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
           <select aria-label="Local action" value={operation} onChange={event => select(event.target.value as Operation)}>
             {actions[section].map(op => <option key={op}>{op}</option>)}
           </select>
+          {conditional && <>
+            <p>Single job · Anvil only. The amount stays inside the notes. The first and third Anvil accounts act as requester and worker.
+              Addresses, deadline, timing and outcome are public. No milestones or arbitration.</p>
+            <p>Use separate recovery secrets. The worker signs an exact payment request above, then checks the funded note by accepting.
+              Release before expiry pays the worker. After expiry, only an unreleased job can be refunded.</p>
+            {!opening && <label>Job ID<input required name="job" pattern="0x[0-9a-fA-F]{64}" /></label>}
+            <label>Agreed deadline (Unix seconds)<input required name="deadline" pattern="[1-9][0-9]*" /></label>
+          </>}
           {choices ? <label>Source note · base units
             <select key={operation} required name="index" defaultValue="">
               <option value="" disabled>{choices.length ? 'Choose one note' : 'No matching notes in this scan'}</option>
@@ -369,9 +416,9 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
                   ['Gift', 'Work Payment', 'Payout'][Number(note.kind)] : 'Work · release required' : 'Unlocked'}
               </option>)}
             </select>
-            <small>{transfer || operation === 'Withdraw' ? 'One note must cover the amount.' :
+            <small>{opening || transfer || operation === 'Withdraw' ? 'One note must cover the amount.' :
               'Release, deadline and maturity rules still apply.'}</small>
-          </label> : !schedule && !['Approve token', 'Deposit', 'Work Proof'].includes(operation) && <label>{operation === 'Migrate v2' ? 'Legacy deposit' : 'Note'} index <input required name="index" pattern="[0-9]+" /></label>}
+          </label> : !conditional && !schedule && !['Approve token', 'Deposit', 'Work Proof'].includes(operation) && <label>{operation === 'Migrate v2' ? 'Legacy deposit' : 'Note'} index <input required name="index" pattern="[0-9]+" /></label>}
           {operation === 'Migrate v2' && <>
             <p>Refund, approve and redeposit in separate public transactions. Rescan after each step. Accepted Passes and approved labels cannot migrate.</p>
             <label>Legacy Pass ID (blank for direct deposits) <input name="pass" pattern="[0-9]+" /></label>
@@ -406,9 +453,9 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
             <label>Decision <select name="award" required defaultValue=""><option disabled value="">Choose outcome</option>
               <option value="worker">Release to worker</option><option value="refund">Refund requester at expiry</option></select></label>
           </>}
-          {(transfer || ack || ['Approve token', 'Deposit', 'Withdraw'].includes(operation)) && <label>Amount <input required name="amount" pattern="[1-9][0-9]*" /></label>}
-          {(transfer || addressField) && <label>{addressField ? 'Public address' : 'Shield recipient JSON'} <textarea key={operation} required name="recipient" /></label>}
-          {transfer && <label>Signer confirmed separately with recipient <input required name="signer" /></label>}
+          {(conditional || transfer || ack || ['Approve token', 'Deposit', 'Withdraw'].includes(operation)) && <label>Amount <input required name="amount" pattern="[1-9][0-9]*" /></label>}
+          {(opening || transfer || addressField) && <label>{addressField ? 'Public address' : opening ? 'Signed payment request JSON' : 'Shield recipient JSON'} <textarea key={operation} required name="recipient" /></label>}
+          {(opening || transfer) && <label>Signer confirmed separately with recipient <input required name="signer" /></label>}
           {ack && <>
             <p>Enter the agreed terms. Acknowledging confirms you recovered the locked note. Release is still required.</p>
             <label>Requester <input required name="requester" /></label>

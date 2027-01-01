@@ -402,6 +402,79 @@ Residual deployment gates:
   independence, hosted two-operator OHTTP, public profile pins, migration and
   recovery hardening remain open. Local v4 is not deployable.
 
+## Conditional escrow v1 (local experiment)
+
+`contracts/test/ConditionalEscrow.sol` is a separate, disposable chain-31337
+fixture. It keeps the amount out of the single-job funding, release and refund
+arguments and events. It uses the existing dev-2 circuit, pins and verifier.
+Only the transaction protocol changes. No public pool accepts this operation.
+
+The requester prepares two Spend proofs using one approved unlocked note.
+Both must have identical root, nullifier, screening root and change leaf.
+Withdrawals, fees, input locks and wrapper registration are zero. Under the
+Spend relation and the binding assumptions on the note and nullifier hashes,
+the input and change values are the same, so the two first outputs have equal
+value. The outputs are distinct, nonzero notes. Both envelopes name the
+immutable controller as reader. The purpose `escrow:choice:v1:` plus a hex
+digest binds the requester, worker, deadline, ordered outcome leaves and all
+three encrypted deliveries. Neither proof is an ordinary pool payment.
+
+Funding spends the input once, delivers change immediately, reserves both
+outcome leaves against duplicate insertion and keeps one tree slot free.
+The controller publishes the encrypted deliveries so participants can recover
+the selected ciphertext from logs. Before expiry the worker checks the payout
+and accepts, then the requester can release. At or after expiry anyone can
+insert the fixed refund if no release occurred. Finalization removes the job
+and inserts precisely one note atomically. The selected note needs individual
+screening before ordinary spending, or can use the usual delayed exit.
+
+Run `node packages/shield-circuits/v4/groth16/run.mjs --conditional` with
+the same dev-2 environment as the Spend tests. Add `--wallet` in an interactive
+terminal for the loopback browser. The printed manifest includes a seventh
+field, the controller. Use **New session → Milestones** for the local job
+actions. Start with separate worker and requester recovery secrets. The
+worker creates an exact signed payment request, shares it privately and
+authenticates the signer independently. The requester funds with a reviewed
+note and saves the job ID from confirmation. Enter the same ID, base units
+and Unix deadline to accept with the worker secret, then release or refund
+with the requester secret. Use the Anvil clock. Keep backups before switching
+tools. A recovery-only scan can resolve a job without an active reviewer root.
+
+Limits: the worker check is local decryption plus an on-chain address
+acknowledgement. It does not prove decryption or spending-key ownership
+on-chain. A malformed delivery can still make funds inaccessible. The
+requester, worker account, deadline, timing, existence of change and outcome
+are public. Deposits, exits, knowledge of possible inputs or small sets can
+reveal the amount by inference. The demo uses unlocked Anvil accounts and
+synthetic reviewers. It does not support milestone grouping, arbitration,
+Work Proof settlement records or sponsorship for conditional jobs.
+
+The local seven-proof run used two 100-unit deposits. It released 37
+units, refunded the remaining 63 on a second job, recovered the payout
+from the worker secret and spent both outcomes onward. The pool retained
+200 backing units. In the updated run, opening cost 4,307,662 gas with
+immediate change and 1,256,902 without change. Release and refund each
+cost about 3.05M gas. Pool and controller runtimes were 22,753 and
+5,031 bytes. These are synthetic Anvil measurements with the dev-2
+verifier. Local `--browser` runs checked the same scenario after a fresh
+Chrome proof (21.632–65.999 s depending on concurrent load). Replayed
+funding, wrong caller/worker/deadline/message, duplicate outcome,
+unauthorized settlement and post-resolution attempts revert without
+consuming the note or reservation.
+
+A local browser workflow also passed against fresh Anvil contracts: two
+separate recovery secrets, two deposits, matching reviewer approvals, a
+two-proof funding transaction, worker decryption and acceptance, requester
+recovery rescan and release, and the final tree, reservation and backing
+balance checks. The confirmation dialogs exposed the independent signer,
+never the amount in the transaction arguments, and the public accounts and
+deadline.
+
+Wallet helper tests cover the matching purpose vector, wrong chain or
+controller, missing/duplicate/removed events, changed confirmation block,
+wrong delivery hash, wrong recovery secret, amount, requester, worker or
+deadline, and ordering of accept, release and refund.
+
 ## Before any public deployment
 
 1. Follow the [ceremony procedure](../../packages/shield-circuits/v4/groth16/README.md).

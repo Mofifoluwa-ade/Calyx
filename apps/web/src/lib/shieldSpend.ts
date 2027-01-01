@@ -267,6 +267,43 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
     },
     notes: [...scan.notes, ...scan.lockedNotes].map(({ input, index }) =>
       ({ index, amount: input.amount, kind: input.kind, locked: !!input.lock })),
+    async conditional(controller: Address, id: Hex, action: 'accept' | 'release' | 'refund',
+      terms: { requester: Address; deadline: bigint; amount: bigint; worker: Address }) {
+      signal.throwIfAborted();
+      const { conditionalAction } = await import('./conditionalEscrow');
+      const tx = await conditionalAction(client, config, controller, deployment, keys, id, action, terms);
+      signal.throwIfAborted();
+      return tx;
+    },
+    async fundConditional(controller: Address, index: number, request: PaymentRequest, signer: Address,
+      terms: { requester: Address; deadline: bigint; amount: bigint; worker: Address }) {
+      const { conditionalAbi, localController, conditionalPurpose } = await import('./conditionalEscrow');
+      await localController(client, config, controller);
+      const { requester, worker, deadline, amount } = terms;
+      const source = scan.notes.find(n => n.index === index);
+      const now = await checkReview();
+      if (!source || amount <= 0n || amount > source.input.amount || deadline <= now) throw Error('Invalid job terms.');
+      const payout = await paymentFromRequest(config, request, signer, amount);
+      if (snapshot.deliveries.some(d => d.leaf === payout.delivery.leaf)) throw Error('Request already used.');
+      const refund = prepareSparkOutput(config, self, amount);
+      const change = amount < source.input.amount ? prepareSparkOutput(config, self, source.input.amount - amount) : null;
+      const messages = [payout.delivery.ciphertext, refund.delivery.ciphertext, change?.delivery.ciphertext ?? '0x'] as const;
+      const purpose = conditionalPurpose(requester, worker, deadline, payout.delivery.leaf, refund.delivery.leaf, messages);
+      const context = { reader: controller, expiry: Number(now + 900n), purpose };
+      const branch = async (out: typeof payout) => {
+        const words = [snapshot.root, BigInt(source.nullifier), snapshot.aspRoot, out.delivery.leaf,
+          change?.delivery.leaf ?? 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n].map(fieldToHex);
+        const e = await proveForReader(config, context, words, { ...source, spendingKey: keys.spendingKey,
+          outputs: [out.note, change?.note ?? null] }, undefined, signal);
+        if (await checkReview() >= deadline) throw Error('Deadline passed.');
+        return [e.envelopeVersion, proofLabelHash(e.proofSystem.id), proofLabelHash(e.proofSystem.version),
+          proofLabelHash(e.circuit.id), proofLabelHash(e.circuit.version), BigInt(config.chainId), config.pool,
+          controller, BigInt(context.expiry), purpose, e.contextHash, e.noteVersion, words, e.proof] as const;
+      };
+      const data = encodeFunctionData({ abi: conditionalAbi, functionName: 'open',
+        args: [await branch(payout), await branch(refund), worker, deadline, messages] });
+      return { to: controller, data, id: source.nullifier };
+    },
     deposit(amount: bigint) {
       signal.throwIfAborted();
       const out = prepareSparkOutput(config, self, amount);
@@ -353,6 +390,11 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
 export async function proveLocalSpend(config: SparkPool, context: ProofContextInput, publicInputs: Hex[],
   witness: SparkWitness, funding: SparkFunding | undefined, signal: AbortSignal) {
   if (config.chainId !== 31337 || context.reader.toLowerCase() !== config.pool.toLowerCase()) throw Error('Unsupported pool.');
+  return proveForReader(config, context, publicInputs, witness, funding, signal);
+}
+
+async function proveForReader(config: SparkPool, context: ProofContextInput, publicInputs: Hex[],
+  witness: SparkWitness, funding: SparkFunding | undefined, signal: AbortSignal) {
   signal.throwIfAborted();
   checkSparkWitness(config, publicInputs, witness, funding);
   const circuit = { id: 'spend', version: '4-groth16-dev-2' };

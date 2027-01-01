@@ -235,7 +235,7 @@ function Options({ label, sections, children, busy }: Props) {
       <span><strong>{LocalWallet ? 'Local development' : 'Planning only'}</strong> · Shielded funding and Pass acceptance are disabled on public networks.</span>
     </div>}
     <div className="sh-grid sh-detail">
-      {section === 'milestones' && <><Budget /><Disclosure hidden="The agreement and deliverables, when encrypted and shared privately." visible="The requester, amounts, deadlines, linked stages, file hashes and settlement times." /></>}
+      {section === 'milestones' && <><Budget /><Disclosure hidden="The agreement and deliverables, when encrypted and shared privately." visible="Milestone schedules show the requester, amounts, deadlines, linked stages, file hashes and settlement times." /></>}
       {section === 'payments' && <><PaymentChoice /><Disclosure hidden="The note opening and the amount of a shielded transfer between wallets." visible="Public deposits, exits, fees, transaction timing and Pass funding terms." /></>}
       {section === 'proofs' && <><ProofRequest /><Disclosure hidden="The selected note indices and exact amounts within the qualifying set." visible="The threshold, number of payouts, pool snapshot and challenge. Proofs can be forwarded. Small sets can identify payments." /></>}
       {section === 'recovery' && <><BackupCheck /><Disclosure hidden="Your encrypted spending and viewing keys, protected by your passphrase." visible="Backup version and deployment scope. Legacy refunds and redeposits are publicly linked." /></>}
