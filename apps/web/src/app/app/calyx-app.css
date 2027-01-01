@@ -1722,6 +1722,8 @@ html[data-theme="dark"] .cx-toast button:hover {
 
 .cx-alert p,
 .cx-success p {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
 }
 

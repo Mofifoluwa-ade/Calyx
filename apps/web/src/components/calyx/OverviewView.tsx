@@ -210,7 +210,7 @@ export function OverviewView() {
         />
         <StatCard
           label="Open work"
-          value={feedLoading ? '…' : openWork.length}
+          value={feedLoading ? '…' : !feed || feed.error ? '—' : openWork.length}
           sub={feed?.truncated ? 'Latest 40 sessions' : `Claimable on ${chain?.name ?? 'this testnet'}`}
           icon={<CircleDollarSign size={13} />}
         />
@@ -326,6 +326,8 @@ export function OverviewView() {
 
         {feedLoading && openWork.length === 0 ? (
           <div className="cx-skeleton" style={{ padding: '0 24px 24px' }} aria-label="Loading open work"><i /><i /></div>
+        ) : !feed || feed.error ? (
+          <EmptyState title="Work board unavailable" description="Check your network and refresh to read open sessions." />
         ) : openWork.length === 0 ? (
           <div style={{ padding: '0 24px 24px' }}>
             <EmptyState

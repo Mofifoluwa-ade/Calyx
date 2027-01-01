@@ -304,7 +304,7 @@ export function PassesPanel() {
       )}
       {board?.error && (
         <div className="cx-alert" role="alert" style={{ marginBottom: 12 }}>
-          <p>{board.error}</p>
+          <p>Couldn’t read Pass history. Check your network and refresh.</p>
         </div>
       )}
 

@@ -226,8 +226,7 @@ export async function listMarketSessions(chainId = DEFAULT_CHAIN.id): Promise<Ma
     const sessions = (await Promise.all(ids.map((id) => readSession(publicClient, contracts.escrow!, id, meta)))).filter((session): session is MarketSession => Boolean(session));
     return { ...emptyFeed(chainId), configured: true, truncated: count > BigInt(PAGE), sessions: sessions.map(toMarketJson) };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not read sessions from this testnet.';
-    return emptyFeed(chainId, { configured: true, error: message });
+    return emptyFeed(chainId, { configured: true, error: 'Could not read sessions from this testnet. Check your network and refresh.' });
   }
 }
 
@@ -259,7 +258,7 @@ export async function getMarketSession(chainId: number, sessionId: Hex): Promise
       session: session ? toMarketJson(session) : null,
     };
   } catch (error) {
-    return { ...feed, configured: true, session: null, error: error instanceof Error ? error.message : 'Could not read this session.' };
+    return { ...feed, configured: true, session: null, error: 'Could not read this session. Check your network and refresh.' };
   }
 }
 
