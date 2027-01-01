@@ -28,6 +28,8 @@ export function parseWorkRequest(text: string, block: Hex, pair: boolean) {
 const abi = parseAbi([
   'function approvedCount() view returns (uint256)',
   'function approvedPoolRoot() view returns (bytes32)',
+  'function validUntil() view returns (uint256)',
+  'function approvedRoot() view returns (bytes32)',
   'function rootSize(uint256) view returns (uint256)',
   'function depositWithDelivery(uint128 amount,uint256 commitment,bytes ciphertext)',
   'function spend((uint32,bytes32,bytes32,bytes32,bytes32,uint256,address,address,uint64,string,bytes32,uint32,bytes32[],bytes),bytes[],(address,uint256,uint128,uint256,uint64,address))',
@@ -87,11 +89,13 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
   const snapshot = await readSparkSnapshot(
     client, config, deployment, options.confirmations ?? shieldFinalityConfirmations(config.chainId), approved);
   const approvedCount = snapshot.approved.filter(Boolean).length;
+  let review: { until: bigint; size: number; minimum: number } | undefined;
   if (approved !== 'exit-only') {
     const at = { address: config.pool, abi, blockNumber: snapshot.blockNumber };
-    const [count, reviewed] = await Promise.all([
+    const [count, reviewed, until] = await Promise.all([
       client.readContract({ ...at, functionName: 'approvedCount' }),
       client.readContract({ ...at, functionName: 'approvedPoolRoot' }),
+      client.readContract({ ...at, functionName: 'validUntil' }),
     ]);
     const size = await client.readContract({ ...at, functionName: 'rootSize', args: [BigInt(reviewed)] });
     if (count !== BigInt(approvedCount) || size > BigInt(snapshot.deliveries.length) ||
@@ -100,6 +104,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
         (await client.getBlock({ blockNumber: snapshot.blockNumber })).hash !== snapshot.hash) {
       throw Error('Screening snapshot mismatch.');
     }
+    review = { until, size: Number(size), minimum: minApproved };
   }
   const scan = scanSparkWallet(config, keys, snapshot);
   const self = sparkRecipient(config, keys);
@@ -222,7 +227,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
       signal.throwIfAborted();
       return file;
     },
-    approvedCount,
+    approvedCount, review,
     available: scan.available, awaitingApproval: scan.awaitingApproval, locked: scan.locked,
     exitCandidates: snapshot.maturity ? scan.exitCandidates.map(({ input, index }) =>
       ({ index, amount: input.amount, locked: !!input.lock, inserted: snapshot.matured.has(index) })) : [],
@@ -263,6 +268,10 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
       if (amount <= 0n || amount > source.input.amount) throw Error('Amount exceeds this note.');
       const change = source.input.amount - amount;
       const now = (await client.getBlock()).timestamp;
+      if (!exit && (!review || now >= review.until ||
+          await client.readContract({ abi, address: config.pool, functionName: 'approvedRoot' }) !== fieldToHex(snapshot.aspRoot))) {
+        throw Error('Review changed or expired. Rescan before proving.');
+      }
       let receipt: Hex | undefined;
       if (ack) {
         const args = [BigInt(index)] as const;

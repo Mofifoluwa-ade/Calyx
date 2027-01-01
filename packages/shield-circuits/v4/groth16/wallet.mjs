@@ -48,7 +48,7 @@ export async function localWallet({ client, pool, config, token, from, relayer, 
       const { blockNumber, hash: blockHash } = snapshot;
       const leaves = snapshot.deliveries.map(d => d.leaf);
       console.log(`Block ${blockNumber} ${blockHash}`, leaves.map(String));
-      const bits = (await terminal.question('Review bitmap (1 approved, 0 excluded), refresh, advance8d or quit: ')).trim();
+      const bits = (await terminal.question('Reviewer 1 bitmap (1 approved, 0 excluded), refresh, advance8d or quit: ')).trim();
       if (bits === 'quit') break;
       if (bits === 'advance8d') {
         await client.request({ method: 'evm_increaseTime', params: [8 * 86400] });
@@ -67,9 +67,36 @@ export async function localWallet({ client, pool, config, token, from, relayer, 
       const approvedCount = [...bits].filter((bit) => bit === '1').length;
       if (approvedCount === 0) continue;
       const args = [fieldToHex(review.aspRoot), review.poolRoot, BigInt(approvedCount)];
-      await pool.send('approveRoot', args, from);
-      await pool.send('approveRoot', args, relayer);
-      console.log(`Published bitmap: ${bits} (${approvedCount} approved)`);
+      console.log(`Proposed ${approvedCount}/${leaves.length} leaves · ASP root ${args[0]}`);
+      const confirm = (await terminal.question('Reviewer 2: enter your reviewed bitmap to agree, or cancel: ')).trim();
+      if (confirm !== bits) {
+        console.log('No agreement. Neither vote was sent.');
+        continue;
+      }
+      if ((await client.getBlock({ blockNumber })).hash !== blockHash || await pool.read('root') !== snapshot.root) {
+        console.log('Snapshot changed during review. Neither vote was sent.');
+        continue;
+      }
+      const activeUntil = async () => {
+        const until = await pool.read('validUntil');
+        if (await pool.read('approvedRoot') !== args[0] || await pool.read('approvedPoolRoot') !== fieldToHex(review.poolRoot)
+            || await pool.read('approvedCount') !== args[2] || until <= (await client.getBlock()).timestamp) return 0n;
+        return until;
+      };
+      try {
+        for (const account of [from, relayer]) {
+          if (await activeUntil()) break;
+          if (await pool.read('root') !== snapshot.root) throw Error();
+          // A previous interrupted session may have recorded one of these votes.
+          try { await pool.send('approveRoot', args, account); }
+          catch { console.log(`Vote from ${account} was not confirmed. Checking quorum.`); }
+        }
+        const until = await activeUntil();
+        if (!until) throw Error();
+        console.log(`Active bitmap: ${bits} (${approvedCount} approved, valid until ${until} on Anvil)`);
+      } catch {
+        console.log('Could not confirm activation. A vote may be pending. Review again before spending.');
+      }
     }
   } finally {
     terminal.close();

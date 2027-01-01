@@ -189,6 +189,11 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
       signal.throwIfAborted();
       const sponsored = form.has('sponsor');
       if (sponsored && (!sponsorable || tx.to.toLowerCase() !== pool.toLowerCase() || !localSponsorConfigured())) throw Error();
+      if (amount) detail += `Amount: ${amount} base units. `;
+      if (transfer) detail += `Recipient signer: ${field('signer')}. `;
+      if (addressField) detail += `Public recipient: ${field('recipient')}. `;
+      if (funding) detail += `Public deadline: ${field('deadline')}. Refund address: ${sender}. `;
+      if (sponsored) detail += 'Zero token fee. The local gateway sees the transaction. ';
       if (!window.confirm(`${detail}${operation} on local chain 31337 ${sponsored ? 'through the OHTTP sponsor' : `from ${payer}`} to ${tx.to}?`)) {
         setStatus('Cancelled.');
         return;
@@ -206,8 +211,10 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== 'success') throw Error();
       if (!signal.aborted) setStatus(`Confirmed ${hash}. Rescan before continuing.`);
-    } catch {
-      if (!signal.aborted) setStatus('Could not complete the action. Check Anvil, reviewer bitmap, note eligibility and terms. Rescan before retrying.');
+    } catch (error) {
+      if (!signal.aborted) setStatus(error instanceof Error && error.message === 'Review changed or expired. Rescan before proving.'
+        ? 'Review changed or expired. Ask for the latest reviewer bitmap and rescan.'
+        : 'Could not complete the action. Check Anvil, reviewer bitmap, note eligibility and terms. Rescan before retrying.');
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -246,7 +253,14 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
         {current.wallet.mySettlements.length === 0 && <p>No settled payouts found for this recovery secret.</p>}
         {current.wallet.mySettlements.map(s => <p key={s.index}>Note #{s.index} · {String(s.amount)} base units</p>)}
       </div>}
-      <p>Approved set {current.wallet.approvedCount} · Available {String(current.wallet.available)} · Locked {String(current.wallet.locked)} · Awaiting review {String(current.wallet.awaitingApproval)}</p>
+      {current.wallet.review ? <div>
+        <h3>Reviewer snapshot</h3>
+        <p>{current.wallet.approvedCount} of {current.wallet.review.size} reviewed leaves approved · Minimum {current.wallet.review.minimum}</p>
+        <p>Valid until {String(current.wallet.review.until)} on the Anvil clock. Rescan if the review changes.</p>
+        {current.wallet.approvedCount < current.wallet.review.minimum &&
+          <p role="alert">Too few approved leaves for ordinary spending.</p>}
+      </div> : <p>Recovery scan · ordinary spending is disabled. No reviewer decisions were loaded.</p>}
+      <p>Available {String(current.wallet.available)} · Locked {String(current.wallet.locked)} · Awaiting review {String(current.wallet.awaitingApproval)}</p>
       <button className="cx-btn" disabled={busy} onClick={() => { setSession(undefined); setCard(undefined); setStatus(''); }}>Lock local wallet</button>
       {section === 'recovery' && <form autoComplete="off" onSubmit={async event => {
         event.preventDefault();

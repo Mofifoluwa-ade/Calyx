@@ -73,7 +73,9 @@ independent reviewer operations.
    a second deposit before testing ordinary spending.
 2. Enter `refresh` in the operator terminal, check the ordered leaves and
    enter an explicit bitmap, e.g. `11` approves both reviewed leaves.
-   The console submits the same `approveRoot(aspRoot, poolRoot, approvedCount)`
+   Confirm the bitmap at the second reviewer prompt. A mismatch or a changed
+   snapshot cancels the proposal before either vote. This simulates two
+   reviewers using one terminal. The console submits the same `approveRoot(aspRoot, poolRoot, approvedCount)`
    tuple from both unlocked accounts; the pool activates it only after both
    votes. Uncheck recovery and rescan with that bitmap. Review again after new
     leaves appear. Have the recipient sign a fresh positive ID below 2^92.
