@@ -2,14 +2,15 @@
 // artifacts are fetched. The witness never enters a URL or request body.
 // The disposable Anvil build embeds both key digests before serving this worker.
 const work = __WORK__;
+const base = __PAIR__ ? 'pair' : 'work';
 const WORKER_PINS = {
   zkey: '__ZKEY__',
   vkey: '__VKEY__',
-  profile: work ? 'calyx-work-groth16-dev@1' : 'calyx-groth16-dev@2',
+  profile: work ? `calyx-${base}-groth16-dev@1` : 'calyx-groth16-dev@2',
   snarkjs: '3bf5b5123047ed9187baa7d4c11285019f09fbed88a28693984ed9dd0508466a',
   wasm: '__WASM__',
 };
-self.onmessage = async ({ data: { input, expected, profile } }) => {
+self.onmessage = async ({ data: { input, expected, profile, verifyOnly } }) => {
   try {
     if (profile !== WORKER_PINS.profile) throw Error();
     async function load(name, sha256) {
@@ -25,12 +26,18 @@ self.onmessage = async ({ data: { input, expected, profile } }) => {
     }
     const [js, wasm, key, vk] = await Promise.all([
       load('snarkjs.min.js', WORKER_PINS.snarkjs),
-      load(work ? 'work.wasm' : 'spend.wasm', WORKER_PINS.wasm),
-      load(work ? 'work.zkey' : 'spend.zkey', WORKER_PINS.zkey),
-      load(work ? 'work.json' : 'vkey.json', WORKER_PINS.vkey),
+      work && verifyOnly ? null : load(work ? `${base}.wasm` : 'spend.wasm', WORKER_PINS.wasm),
+      work && verifyOnly ? null : load(work ? `${base}.zkey` : 'spend.zkey', WORKER_PINS.zkey),
+      load(work ? `${base}.json` : 'vkey.json', WORKER_PINS.vkey),
     ]);
     const src = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
     try { importScripts(src); } finally { URL.revokeObjectURL(src); }
+    if (work && verifyOnly) {
+      if (expected.length !== 6 || !await snarkjs.groth16.verify(
+        JSON.parse(new TextDecoder().decode(vk)), expected.map(String), verifyOnly)) throw Error();
+      self.postMessage({ verified: true });
+      return;
+    }
     const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, wasm, key);
     const count = work ? 6 : 20;
     if (publicSignals.length !== count || expected.length !== count ||

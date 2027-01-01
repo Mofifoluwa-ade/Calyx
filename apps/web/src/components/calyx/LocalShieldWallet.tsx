@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { createPublicClient, createWalletClient, encodeFunctionData, http, isAddress, parseAbi, type Address, type Hex } from 'viem';
-import { openLocalShieldWallet } from '@/lib/shieldSpend';
+import { openLocalShieldWallet, parseWorkRequest } from '@/lib/shieldSpend';
+import { submitShieldAction } from '@/lib/shield';
+import { localSponsorConfigured } from '@/lib/shieldRelayConfig';
 import { openWorkFile, sealWorkFile } from '@usecalyx/shield-sdk/sparkWork';
 import { newSparkSecret, restoreSparkSecret, sparkKeys, type SignedRecipient } from '@usecalyx/shield-sdk/sparkKeys';
 
@@ -10,14 +12,20 @@ const transport = http('http://127.0.0.1:8545', { retryCount: 0, fetchOptions: {
 const client = createPublicClient({ transport });
 const anvil = createWalletClient({ transport });
 const operations = ['Approve token', 'Deposit', 'Payment', 'Gift', 'Work Payment', 'Payout', 'Redeem',
-  'Withdraw', 'Acknowledge', 'Sign schedule', 'Register schedule', 'Submit milestone',
+  'Withdraw', 'Acknowledge', 'Sign schedule', 'Register schedule', 'Submit milestone', 'Consent to arbitrator', 'Appoint arbitrator', 'Issue ruling',
   'Release', 'Refund', 'Insert mature note', 'Exit', 'Migrate v2', 'Work Proof'] as const;
 type Operation = typeof operations[number];
 type Wallet = Awaited<ReturnType<typeof openLocalShieldWallet>>;
 const stringify = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v);
 
 // Local Anvil signs public transactions. V4 never consumes a v1 wallet signature.
-export function LocalShieldWallet() {
+const actions = {
+  payments: ['Payment', 'Approve token', 'Deposit', 'Gift', 'Redeem', 'Withdraw', 'Refund'],
+  escrow: ['Work Payment', 'Payout', 'Acknowledge', 'Sign schedule', 'Register schedule', 'Consent to arbitrator', 'Appoint arbitrator', 'Submit milestone', 'Issue ruling', 'Release', 'Redeem', 'Refund'],
+  proofs: ['Work Proof'],
+  recovery: ['Migrate v2', 'Insert mature note', 'Exit'],
+} as const satisfies Record<string, readonly Operation[]>;
+export function LocalShieldWallet({ section }: { section: keyof typeof actions }) {
   const [generated, setGenerated] = useState<Hex>();
   const [card, setCard] = useState<SignedRecipient>();
   const [session, setSession] = useState<{
@@ -26,7 +34,7 @@ export function LocalShieldWallet() {
   const [controller, setController] = useState<AbortController>();
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const [operation, select] = useState<Operation>('Deposit');
+  const [operation, select] = useState<Operation>(actions[section][0]);
   useEffect(() => {
     const next = new AbortController();
     setController(next);
@@ -42,6 +50,7 @@ export function LocalShieldWallet() {
   const funding = transfer && operation !== 'Payment';
   const ack = operation === 'Acknowledge';
   const schedule = operation === 'Sign schedule' || operation === 'Register schedule';
+  const sponsorable = ['Payment', 'Redeem', 'Withdraw', 'Exit'].includes(operation);
   const addressField = operation === 'Withdraw' || operation === 'Exit';
   async function run(form: FormData, scan: boolean) {
     if (!controller || busy) return;
@@ -51,7 +60,9 @@ export function LocalShieldWallet() {
     setStatus(scan ? 'Reading confirmed events…' : 'Preparing transaction locally…');
     try {
       if (await client.getChainId() !== 31337) throw Error();
-      const [sender] = await anvil.getAddresses();
+      const accounts = await anvil.getAddresses();
+      const [sender] = accounts;
+      let payer = sender;
       if (!sender) throw Error();
       if (scan) {
         setSession(undefined);
@@ -85,11 +96,22 @@ export function LocalShieldWallet() {
       let tx: { to: Address; data: Hex };
       let detail = '';
       if (operation === 'Work Proof') {
-        const reader = field('reader');
-        if (!isAddress(reader)) throw Error();
-        setStatus('Proving a settled payout locally…');
-        const proof = await wallet.proveWork(index, amount, { reader, nonce: field('nonce') as Hex,
-          expiry: BigInt(field('expiry')) });
+        const second = field('second') ? Number(field('second')) : undefined;
+        let request;
+        try {
+          request = parseWorkRequest(field('request'), wallet.workBlock, second !== undefined);
+          if (second === index) throw Error();
+        } catch {
+          setStatus('Check the reader’s JSON, confirmed block and number of distinct payouts selected.');
+          return;
+        }
+        const { minimum, challenge } = request;
+        if (!window.confirm(`Prove ${second === undefined ? 'one payout' : 'two payouts combined'} reached ${minimum} base units for ${challenge.reader}? The proof can be forwarded.`)) {
+          setStatus('Cancelled.');
+          return;
+        }
+        setStatus('Generating Work Proof locally…');
+        const proof = await wallet.proveWork(index, minimum, challenge, second);
         setStatus(stringify(proof));
         return;
       } else if (operation === 'Migrate v2') {
@@ -113,6 +135,24 @@ export function LocalShieldWallet() {
           return;
         }
         tx = result;
+      } else if (operation === 'Consent to arbitrator' || operation === 'Appoint arbitrator') {
+        const judge = field('judge');
+        if (!isAddress(judge) || !BigInt(judge) || judge.toLowerCase() === sender.toLowerCase()) throw Error();
+        detail = `Allow ${judge} to decide stage #${index} after submission. `;
+        if (operation === 'Consent to arbitrator') {
+          if (!window.confirm(detail)) { setStatus('Cancelled.'); return; }
+          setStatus(`Share this consent with the requester: ${await wallet.consent(index, judge)}`);
+          return;
+        }
+        tx = wallet.appoint(index, judge, field('signature') as Hex);
+      } else if (operation === 'Issue ruling') {
+        const workerWins = field('award') === 'worker';
+        const { judge, ...ruling } = await wallet.rule(index, workerWins, field('decision') as Hex);
+        const account = accounts.find(a => a.toLowerCase() === judge.toLowerCase());
+        if (!account) throw Error();
+        payer = account;
+        tx = ruling;
+        detail = `Final decision for stage #${index}: ${workerWins ? 'release to worker' : 'refund requester at expiry'}. `;
       } else if (operation === 'Submit milestone') {
         tx = await wallet.submit(index, field('commitment') as Hex);
         detail = `Submit ${field('commitment')} for #${index} once. `;
@@ -147,14 +187,22 @@ export function LocalShieldWallet() {
           { type: operation, amount, recipient, signer, id: BigInt(field('id')), deadline: BigInt(field('deadline')), refund: sender });
       }
       signal.throwIfAborted();
-      if (!window.confirm(`${detail}${operation} on local chain 31337 from ${sender} to ${tx.to}?`)) {
+      const sponsored = form.has('sponsor');
+      if (sponsored && (!sponsorable || tx.to.toLowerCase() !== pool.toLowerCase() || !localSponsorConfigured())) throw Error();
+      if (!window.confirm(`${detail}${operation} on local chain 31337 ${sponsored ? 'through the OHTTP sponsor' : `from ${payer}`} to ${tx.to}?`)) {
         setStatus('Cancelled.');
         return;
       }
       if (await client.getChainId() !== 31337) throw Error();
       signal.throwIfAborted();
       setSession(undefined);
-      const hash = await anvil.request({ method: 'eth_sendTransaction', params: [{ ...tx, from: sender, gas: '0x1000000' }] });
+      const hash = sponsored
+        ? (await submitShieldAction({ kind: 'shield-v4', chainId: 31337, pool, data: tx.data })).txHash
+        : await anvil.request({ method: 'eth_sendTransaction', params: [{ ...tx, from: payer, gas: '0x1000000' }] });
+      if (sponsored) {
+        const confirmed = await client.getTransaction({ hash });
+        if (confirmed.to?.toLowerCase() !== pool.toLowerCase() || confirmed.input.toLowerCase() !== tx.data.toLowerCase()) throw Error();
+      }
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== 'success') throw Error();
       if (!signal.aborted) setStatus(`Confirmed ${hash}. Rescan before continuing.`);
@@ -164,7 +212,7 @@ export function LocalShieldWallet() {
       if (!signal.aborted) setBusy(false);
     }
   }
-  return <section className="cx-panel">
+  return <section className="sh-local">
     <h3>Local Shield · Anvil 31337</h3>
     <p>Disposable tokens only. Amounts use base units. The first unlocked Anvil account pays gas and receives refunds.
       Funding and withdrawals are public. Released work cannot be refunded.</p>
@@ -188,14 +236,19 @@ export function LocalShieldWallet() {
       <label>Reviewer bitmap <input name="bitmap" pattern="[01]*" placeholder="One bit per leaf" /></label>
       <label>Minimum approved leaves for spending <input name="minApproved" type="number" min="2" defaultValue="2" required /></label>
       <p>Approved leaves can belong to the same person. This count cannot guarantee anonymity.</p>
-      <label><input type="checkbox" name="exit" /> Recovery without reviewer</label>
+      <label><input type="checkbox" name="exit" defaultChecked={section === 'proofs' || section === 'recovery'} /> Scan without reviewer (no ordinary spending)</label>
       <button className="cx-btn" disabled={busy}>Rescan</button>
     </form>
     <p role="status" style={{ overflowWrap: 'anywhere' }}>{status}</p>
     {current && <>
+      {section === 'proofs' && <div>
+        <h3>Your settled payouts</h3>
+        {current.wallet.mySettlements.length === 0 && <p>No settled payouts found for this recovery secret.</p>}
+        {current.wallet.mySettlements.map(s => <p key={s.index}>Note #{s.index} · {String(s.amount)} base units</p>)}
+      </div>}
       <p>Approved set {current.wallet.approvedCount} · Available {String(current.wallet.available)} · Locked {String(current.wallet.locked)} · Awaiting review {String(current.wallet.awaitingApproval)}</p>
       <button className="cx-btn" disabled={busy} onClick={() => { setSession(undefined); setCard(undefined); setStatus(''); }}>Lock local wallet</button>
-      <form autoComplete="off" onSubmit={async event => {
+      {section === 'recovery' && <form autoComplete="off" onSubmit={async event => {
         event.preventDefault();
         if (busy) return;
         const form = new FormData(event.currentTarget);
@@ -218,8 +271,8 @@ export function LocalShieldWallet() {
         <label>New backup passphrase <input name="password" type="password" autoComplete="new-password" minLength={12} required /></label>
         <label>Confirm passphrase <input name="confirm" type="password" autoComplete="new-password" required /></label>
         <button className="cx-btn" disabled={busy}>Download encrypted backup</button>
-      </form>
-      <form onSubmit={event => {
+      </form>}
+      {(section === 'payments' || section === 'escrow') && <form onSubmit={event => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         const id = BigInt(String(form.get('id')));
@@ -233,13 +286,13 @@ export function LocalShieldWallet() {
         <label>Fresh recipient ID <input required name="id" pattern="[1-9][0-9]*" /></label>
         <label>Payment amount (leave blank for Passes) <input name="amount" pattern="[1-9][0-9]*" /></label>
         <button className="cx-btn" disabled={busy}>Sign recipient details</button>
-      </form>
+      </form>}
       {card && <><label>Signed recipient JSON <textarea readOnly value={stringify(card)} /></label>
         <p>Share privately with one sender. A payment request reveals the amount and note opening.
           Confirm this signer separately: {card.signer}</p></>}
       {current.wallet.notes.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.locked ? ['Gift', 'Work Payment', 'Payout'][Number(n.kind)] : 'Available'}</p>)}
       {current.wallet.exitCandidates.map(n => <p key={n.index}>#{n.index} · {String(n.amount)} · {n.inserted ? 'Inserted' : 'Needs insertion'}{n.locked && ' · Release required'}</p>)}
-      <details>
+      {section === 'escrow' && <details>
         <summary>Encrypt or check a milestone file</summary>
         <p>Keep the key separately from the file. Share both privately. Only the encrypted file hash belongs on-chain.
           A wallet backup cannot restore file keys.</p>
@@ -278,24 +331,27 @@ export function LocalShieldWallet() {
           <label>Expected encrypted file hash <input name="hash" pattern="0x[0-9a-fA-F]{64}" /></label>
           <button className="cx-btn" disabled={busy}>Process file locally</button>
         </form>
-      </details>
+      </details>}
       <form onSubmit={event => { event.preventDefault(); void run(new FormData(event.currentTarget), false); }}>
         <fieldset disabled={busy} style={{ display: 'grid', gap: 10 }}>
           <select aria-label="Local action" value={operation} onChange={event => select(event.target.value as Operation)}>
-            {operations.map(op => <option key={op}>{op}</option>)}
+            {actions[section].map(op => <option key={op}>{op}</option>)}
           </select>
-          {!schedule && !['Approve token', 'Deposit'].includes(operation) && <label>{operation === 'Migrate v2' ? 'Legacy deposit' : 'Note'} index <input required name="index" pattern="[0-9]+" /></label>}
+          {!schedule && !['Approve token', 'Deposit', 'Work Proof'].includes(operation) && <label>{operation === 'Migrate v2' ? 'Legacy deposit' : 'Note'} index <input required name="index" pattern="[0-9]+" /></label>}
           {operation === 'Migrate v2' && <>
             <p>Refund, approve and redeposit in separate public transactions. Rescan after each step. Accepted Passes and approved labels cannot migrate.</p>
             <label>Legacy Pass ID (blank for direct deposits) <input name="pass" pattern="[0-9]+" /></label>
           </>}
           {operation === 'Work Proof' && <>
             <p>Use the original settled work note index. Agree on snapshot {current.wallet.workBlock} with the reader.
-              At least two payouts must qualify. A small set or repeated requests can identify your payment. The proof can be forwarded.</p>
-            <label>Minimum payout <input required name="amount" pattern="[1-9][0-9]*" /></label>
-            <label>Reader address <input required name="reader" /></label>
-            <label>Fresh reader nonce <input required name="nonce" pattern="0x[0-9a-fA-F]{64}" /></label>
-            <label>Expiry (Unix seconds, within one hour) <input required name="expiry" pattern="[1-9][0-9]*" /></label>
+              At least two payouts or two different pairs must qualify. A small set or repeated requests can identify your payment. The proof can be forwarded.</p>
+            <label>Reader challenge JSON<textarea required name="request" maxLength={2048} rows={5} /></label>
+            {['index', 'second'].map((name, i) => <label key={name}>{i ? 'Second payout' : 'Settled payout'}
+              <select name={name} required={!i} defaultValue="">
+                <option value="">{i ? 'None · one payout only' : 'Choose a payout'}</option>
+                {current.wallet.mySettlements.map(s => <option key={s.index} value={s.index}>#{s.index} · {String(s.amount)} base units</option>)}
+              </select>
+            </label>)}
           </>}
           {schedule && <>
             <p>Use acknowledged Work Payments or Payouts. The ordered indices and total budget become public.</p>
@@ -305,6 +361,17 @@ export function LocalShieldWallet() {
           </>}
           {(schedule || operation === 'Submit milestone') && <label>Encrypted {schedule ? 'agreement' : 'deliverable'} hash
             <input required name="commitment" pattern="0x[0-9a-fA-F]{64}" /></label>}
+          {(operation === 'Consent to arbitrator' || operation === 'Appoint arbitrator') && <>
+            <p>Optional before submission. Both parties must agree. The arbitrator can release the payout or reserve a refund until expiry. This appointment cannot be changed.</p>
+            <label>Arbitrator address on Anvil <input required name="judge" pattern="0x[0-9a-fA-F]{40}" /></label>
+            {operation === 'Appoint arbitrator' && <label>Worker consent signature <input required name="signature" pattern="0x[0-9a-fA-F]{130}" /></label>}
+          </>}
+          {operation === 'Issue ruling' && <>
+            <p>Anvil simulates the appointed arbitrator with its unlocked account. Rulings are final.</p>
+            <label>Encrypted ruling hash <input required name="decision" pattern="0x[0-9a-fA-F]{64}" /></label>
+            <label>Decision <select name="award" required defaultValue=""><option disabled value="">Choose outcome</option>
+              <option value="worker">Release to worker</option><option value="refund">Refund requester at expiry</option></select></label>
+          </>}
           {(transfer || ack || ['Approve token', 'Deposit', 'Withdraw'].includes(operation)) && <label>Amount <input required name="amount" pattern="[1-9][0-9]*" /></label>}
           {(transfer || addressField) && <label>{addressField ? 'Public address' : 'Shield recipient JSON'} <textarea key={operation} required name="recipient" /></label>}
           {transfer && <label>Signer confirmed separately with recipient <input required name="signer" /></label>}
@@ -317,6 +384,8 @@ export function LocalShieldWallet() {
             <label>Pass ID <input required name="id" pattern="[1-9][0-9]*" /></label>
             <label>Deadline (Unix seconds) <input required name="deadline" pattern="[1-9][0-9]*" /></label>
           </>}
+          {sponsorable && <label><input type="checkbox" name="sponsor" disabled={!localSponsorConfigured()} />
+            Sponsor gas through OHTTP {localSponsorConfigured() ? '(no direct fallback)' : '(local relay unavailable)'}</label>}
           <button className="cx-btn cx-btn-primary">Prepare {operation}</button>
         </fieldset>
       </form>

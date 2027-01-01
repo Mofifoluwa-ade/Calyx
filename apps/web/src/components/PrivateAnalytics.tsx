@@ -12,7 +12,7 @@ function beforeSend(event: BeforeSendEvent): BeforeSendEvent | null {
   if (!analyticsEnabled()) return null;
   try {
     const url = new URL(event.url);
-    if (url.pathname.startsWith('/admin')) return null;
+    if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/app/shield')) return null;
     url.search = '';
     url.hash = '';
     return { ...event, url: url.toString() };

@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, parseAbiParameters, zeroHash } from 'viem';
-import { openLocalShieldWallet } from '../src/lib/shieldSpend.ts';
+import { openLocalShieldWallet, parseWorkRequest } from '../src/lib/shieldSpend.ts';
 import { sparkKeys, restoreSparkSecret } from '@usecalyx/shield-sdk/sparkKeys';
 import { tryDecryptNote } from '@usecalyx/shield-sdk/notes';
 import { sparkLeaf, sparkScope } from '@usecalyx/shield-sdk/sparkSpend';
 import { sparkTree } from '@usecalyx/shield-sdk/sparkWallet';
 import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
+
+test('worker checks the requested snapshot, payout count and threshold before proving', () => {
+  const block = fieldToHex(7n);
+  const request = { version: 1, payouts: 2, reader: '0x' + '11'.repeat(20), block,
+    minimum: String(1n << 128n), nonce: fieldToHex(8n), expiry: 200 };
+  const parse = changes => parseWorkRequest(JSON.stringify({ ...request, ...changes }), block, true);
+  assert.equal(parse({}).minimum, 1n << 128n);
+  for (const change of [{ version: 2 }, { payouts: 1 }, { block: undefined }, { block: zeroHash },
+    { nonce: zeroHash }, { expiry: '200' }, { minimum: '0' }, { minimum: String(1n << 129n) }]) {
+    assert.throws(() => parse(change));
+  }
+  assert.throws(() => parseWorkRequest(JSON.stringify({ ...request, payouts: 1 }), block, false));
+});
 
 test('wallet prepares recoverable encrypted deposits locally and refuses public chains and cancelled operations', async () => {
   const config = { chainId: 31337, pool: '0x' + '11'.repeat(20), token: '0x' + '22'.repeat(20) };

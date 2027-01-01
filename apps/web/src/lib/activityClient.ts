@@ -111,7 +111,7 @@ export function trackActivity(
 ) {
   if (typeof window === 'undefined') return;
   const path = cleanPath(data.path ?? window.location.pathname);
-  if (path.startsWith('/admin')) return;
+  if (path.startsWith('/admin') || path.startsWith('/app/shield') || window.location.pathname.startsWith('/app/shield')) return;
   if (!analyticsEnabled()) return;
 
   const body = {

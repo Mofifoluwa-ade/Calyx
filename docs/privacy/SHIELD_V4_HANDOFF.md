@@ -250,6 +250,28 @@ Aggregate Work Proofs and designated-verifier mode remain open.
 
 ### Private Work Proof
 
+Start at `/app/shield`. Payments, escrow, proofs and recovery have separate
+routes. Public builds let readers draft challenges, plan budgets and inspect
+the structure of an encrypted backup locally. Only an explicitly configured
+loopback development build loads the v4 wallet. Moving between routes
+clears that route's wallet state. Keep a verified backup before navigating.
+The Shield routes suppress first-party activity and analytics events.
+
+The local proof page supports one payout or the sum of two distinct payouts
+from the same spending key. The second statement has its own verifier,
+`calyx-pair-groth16-dev@1`, response domain 412 and a 129-bit sum. It checks
+ordered positions and distinct indices. The reader requires at least two
+qualifying unordered pairs. They can overlap or belong to the same person.
+This does not establish an exact income, a date range or an employer count.
+Use `workReader(vkBytes, verificationKeySha256, true)` with the pair key.
+The browser can verify without unlocking a wallet: create a challenge,
+keep the tab open, and paste the returned proof into the verification form.
+The local runner uses an offset clock to test expiry. Paste the versioned
+challenge into the worker form and select one or two recovered payouts.
+The wallet checks the snapshot hash and payout count. If the chain advanced,
+rescan and request a challenge at the same confirmed block. Public drafts
+omit the snapshot and cannot be used to prove.
+
 On Anvil, the reader picks a confirmed block, payout minimum, reader address,
 random 32-byte nonce and expiry within an hour. Each party independently calls
 `readSparkSnapshot` in `exit-only` mode at that block (choose confirmations
@@ -293,10 +315,32 @@ or releasing. The wallet recovery secret does not recover file keys.
    deliverable hash. The requester checks the file and selects **Release**.
    The worker redeems into the shielded balance or takes a delayed exit.
    Any caller can refund expired unreleased stages to the requester.
-   Release survives expiry. Submission alone does not guarantee payment;
-   there is no arbitration or automatic acceptance. Stages can settle in
+   Release survives expiry. Submission alone does not guarantee payment.
+   Stages can settle in
    any order. Public metadata includes amounts, deadlines, requester,
    session grouping, signatures, commitments and timing.
+
+**Optional arbitration.** After registration and before submission, the
+worker can sign consent to one arbitrator per stage. The requester submits
+the consent with that address. After submission and before expiry, the
+arbitrator may release to the worker or reserve a refund at the original
+deadline. The decision hash commits to an encrypted file. The requester
+may still release before a ruling; no decision can reverse a release.
+Silence leaves the usual expiry policy intact. Anvil simulates the judge
+using an unlocked account. The parties must independently trust the judge:
+the contract cannot audit the evidence, enforce impartiality or hear appeals.
+
+**Local sponsorship.** Set `CALYX_ANVIL_SHIELD_POOL` on a disposable
+gateway with a funded local relayer. Both the relay URL and gateway origin
+in the local browser configuration must point to distinct loopback origins.
+The sponsor targets one Anvil pool at `127.0.0.1:8545`. Only canonical
+zero-fee Spend calldata for payments, withdrawals, redemption and delayed
+exits is allowed. The sponsor checks the target, chain, deadline and
+nullifier, simulates before queueing and again before sending, and caps
+the padded gas limit at five million. No direct payment fallback is used
+when sponsorship is selected. Pool reads remain direct to local Anvil.
+The sponsorship budget, replay cache and quotas are development-only;
+this configuration must never be used with real value.
 
 ### Legacy refunds
 

@@ -29,6 +29,7 @@ const links = [
   { href: '/app', label: 'Overview', icon: LayoutDashboard, exact: true },
   { href: '/app/work', label: 'Work', icon: Briefcase, exact: false },
   { href: '/app/wallet', label: 'Wallet', icon: Wallet, exact: false },
+  { href: '/app/shield', label: 'Shield', icon: ShieldCheck, exact: false },
   { href: '/app/settings', label: 'Settings', icon: Settings, exact: false },
 ];
 
@@ -37,6 +38,11 @@ const pageNames: Record<string, string> = {
   '/app/work': 'Work board',
   '/app/new': 'New session',
   '/app/wallet': 'Wallet',
+  '/app/shield': 'Calyx Shield',
+  '/app/shield/payments': 'Private payments',
+  '/app/shield/escrow': 'Milestone escrow',
+  '/app/shield/proofs': 'Work Proofs',
+  '/app/shield/recovery': 'Recovery',
   '/app/settings': 'Settings',
 };
 
@@ -57,7 +63,7 @@ function WalletControl({ compact = false }: { compact?: boolean }) {
 
   if (!address) {
     return (
-      <button type="button" className="cx-wallet-btn" onClick={() => void connect()} disabled={connecting}>
+      <button type="button" className="cx-wallet-btn" title="Connect wallet" onClick={() => void connect()} disabled={connecting}>
         <span className="cx-wallet-avatar" aria-hidden="true">
           {connecting ? <Loader2 size={13} className="cx-spin" /> : <Wallet size={14} />}
         </span>

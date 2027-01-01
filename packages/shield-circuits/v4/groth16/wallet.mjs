@@ -26,15 +26,19 @@ export async function localWallet({ client, pool, config, token, from, relayer, 
     copyFileSync(join(dir, 'spend_js/spend.wasm'), join(target, 'spend.wasm'));
     copyFileSync(join(repo, 'node_modules/snarkjs/build/snarkjs.min.js'), join(target, 'snarkjs.min.js'));
     writeFileSync(join(target, 'worker.js'), buildWorker({ zkey: hash(key), vkey: hash(vk) }), { mode: 0o600 });
-    if (process.env.WORK_DIR) {
-      const { wasmHash } = await import('./work.mjs');
-      const pins = { zkey: process.env.WORK_PK, vkey: process.env.WORK_VK };
-      for (const [name, pin] of [['work.zkey', pins.zkey], ['work.json', pins.vkey], ['work_js/work.wasm', wasmHash]]) {
-        const source = join(process.env.WORK_DIR, name);
+    for (const base of ['work', 'pair']) {
+      const prefix = base.toUpperCase();
+      const folder = process.env[`${prefix}_DIR`];
+      if (!folder) continue;
+      const work = await import('./work.mjs');
+      const wasmHash = base === 'pair' ? work.pairWasm : work.wasmHash;
+      const pins = { pair: base === 'pair', zkey: process.env[`${prefix}_PK`], vkey: process.env[`${prefix}_VK`] };
+      for (const [name, pin] of [[`${base}.zkey`, pins.zkey], [`${base}.json`, pins.vkey], [`${base}_js/${base}.wasm`, wasmHash]]) {
+        const source = join(folder, name);
         if (hash(source) !== pin) throw Error('Work artifact mismatch.');
         copyFileSync(source, join(target, name.split('/').at(-1)));
       }
-      writeFileSync(join(target, 'work-worker.js'), buildWorker(pins, wasmHash));
+      writeFileSync(join(target, `${base}-worker.js`), buildWorker(pins, wasmHash));
     }
     const manifest = [pool.address, token.address, block, legacy.address, passes.address, adapter.address].join(',');
     console.log(`From repository root:\nNEXT_PUBLIC_CALYX_ANVIL_SHIELD=${manifest} npm run dev --workspace=@calyx/web -- --hostname 127.0.0.1`);

@@ -53,6 +53,12 @@ export function chainsFromEnv(env: NodeJS.ProcessEnv = process.env): { rpc: Reco
     .filter((value) => value in SHIELD_CHAINS);
   const rpc: Record<number, string> = {};
   const relay: RelayChainConfig[] = [];
+  const pool = env.CALYX_ANVIL_SHIELD_POOL;
+  if (pool) {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(pool) || !BigInt(pool)) throw Error('Invalid Anvil pool.');
+    relay.push({ chainId: 31337, name: 'Local Shield', rpcUrl: 'http://127.0.0.1:8545',
+      escrow: pool as Address, localV4: true });
+  }
   for (const chainId of ids) {
     const known = SHIELD_CHAINS[chainId];
     const rpcUrl = env[`CALYX_${known.envPrefix}_RPC_URL`] || known.rpcUrl;

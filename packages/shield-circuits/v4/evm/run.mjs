@@ -180,14 +180,32 @@ export async function scenario({ config, client, from, relayer, outsider, token,
         const [session] = await pool.read('milestones', [index]);
         const { commitment } = sealWorkFile(config, new TextEncoder().encode(`private output ${index}`));
         const signature = await bob.signSubmission(lock.lockId >> 160n, session, index, commitment);
+        const approval = await bob.signArbitrator(lock.lockId >> 160n, session, index, outsider);
+        await pool.refuse('appoint', [index, relayer, approval]);
+        await pool.refuse('appoint', [index, outsider, approval], relayer);
+        await pool.send('appoint', [index, outsider, approval]);
+        await pool.refuse('appoint', [index, outsider, approval]);
+        await pool.refuse('rule', [index, true, commitment], outsider);
         await pool.refuse('release', [index]);
         await pool.refuse('submitMilestone', [index, fieldToHex(1n), signature]);
         await pool.send('submitMilestone', [index, commitment, signature], relayer);
         await pool.refuse('submitMilestone', [index, commitment, signature]);
+        const decision = newSparkSecret();
+        await pool.refuse('rule', [index, true, decision], relayer);
+        const appeal = await client.request({ method: 'evm_snapshot' });
+        await pool.send('rule', [index, false, decision], outsider);
+        await pool.refuse('release', [index]);
+        await pool.refuse('rule', [index, true, decision], outsider);
+        await client.request({ method: 'evm_setNextBlockTimestamp', params: [expiry] });
+        await pool.send('refund', [index]);
+        assert.equal(await token.read('balanceOf', [from]), lock.amount);
+        assert.equal(await client.request({ method: 'evm_revert', params: [appeal] }), true);
+        if (lockedIndex === stages[0]) await pool.send('rule', [index, true, decision], outsider);
       }
       await pool.refuse('release', [BigInt(lockedIndex)], relayer);
-      await pool.send('release', [BigInt(lockedIndex)]);
+      if (!custody || lockedIndex !== stages[0]) await pool.send('release', [BigInt(lockedIndex)]);
       if (custody) {
+        await pool.refuse('rule', [BigInt(lockedIndex), false, newSparkSecret()], outsider);
         assert.equal(await pool.read('settledWork', [BigInt(lockedIndex)]), fieldToHex(0n));
         await pool.refuse('release', [BigInt(lockedIndex)]);
         const fork = await client.request({ method: 'evm_snapshot' });
@@ -199,7 +217,9 @@ export async function scenario({ config, client, from, relayer, outsider, token,
       const redirected = createProofEnvelope({ ...e, publicInputs: words.with(6, fieldToHex(999n)) });
       await pool.refuse('spend', poolArguments(redirected, []), sender);
     }
-    const receipt = await pool.send('spend', args, sender);
+    const receipt = custody && first && process.argv.includes('--sponsor')
+      ? await (await import('./sponsor.mjs')).sponsoredPayment(client, pool, args)
+      : await pool.send('spend', args, sender);
     if (!staged) console.log(`Groth16 call: ${pool.events(receipt, 'Verification')[0].gasUsed} gas`);
     await pool.refuse('spend', args, sender);
     const [event] = pool.events(receipt, 'Spent');
@@ -241,18 +261,20 @@ export async function scenario({ config, client, from, relayer, outsider, token,
   async function registerStages() {
     const [first, second] = stages;
     const scan = await recover(bob);
-    const note = scan.lockedNotes.find(n => n.index === second);
     const { root, aspRoot } = state();
-    const { lock, lockId, amount } = locks.get(second);
-    const out = output(bob, amount);
-    const words = [root, BigInt(note.nullifier), aspRoot, out.delivery.leaf, 0n, 0n, 0n, 0n, 0n,
-      BigInt(lock), lockId, BigInt(second)].map(fieldToHex);
-    const { envelope } = await prove(config, { reader: pool.address, expiry, purpose: 'work:ack:v1' }, words,
-      { ...note, spendingKey: bob.spendingKey, outputs: [out.note, null] });
     const indices = stages.map(BigInt);
     const schedule = await Promise.all(indices.map(async index => ({ index, delivery: await pool.read('workDelivery', [index]) })));
-    await pool.send('acknowledge', [poolArguments(envelope, [])[0],
-      await bob.acknowledge(lockId, schedule[1].delivery, envelope.contextHash)], relayer);
+    for (const { index, delivery } of schedule.slice(1)) {
+      const note = scan.lockedNotes.find(n => n.index === Number(index));
+      const { lock, lockId, amount } = locks.get(Number(index));
+      const out = output(bob, amount);
+      const words = [root, BigInt(note.nullifier), aspRoot, out.delivery.leaf, 0n, 0n, 0n, 0n, 0n,
+        BigInt(lock), lockId, index].map(fieldToHex);
+      const { envelope } = await prove(config, { reader: pool.address, expiry, purpose: 'work:ack:v1' }, words,
+        { ...note, spendingKey: bob.spendingKey, outputs: [out.note, null] });
+      await pool.send('acknowledge', [poolArguments(envelope, [])[0],
+        await bob.acknowledge(lockId, delivery, envelope.contextHash)], relayer);
+    }
     const terms = sealWorkFile(config, new TextEncoder().encode('private milestone agreement')).commitment;
     const signatures = await Promise.all(stages.map(i => bob.signSchedule(locks.get(i).lockId >> 160n, from, terms, schedule)));
     const args = [terms, indices, signatures];
@@ -267,9 +289,9 @@ export async function scenario({ config, client, from, relayer, outsider, token,
     await client.request({ method: 'evm_setNextBlockTimestamp', params: [expiry] });
     await pool.send('refund', [BigInt(second)], outsider);
     assert.equal(await token.read('balanceOf', [from]), locks.get(second).amount);
-    assert.equal(await pool.read('wrapperAt', [BigInt(first)]), lock);
+    assert.equal(await pool.read('wrapperAt', [BigInt(first)]), locks.get(first).lock);
     assert.equal(await client.request({ method: 'evm_revert', params: [fork] }), true);
-    console.log('Signed two-stage escrow, replay protection and independent expiry refund passed.');
+    console.log(`Signed ${stages.length}-stage escrow, replay protection and independent expiry refund passed.`);
   }
 
   const request = await bob.paymentRequest(12n, 60n);
@@ -299,7 +321,9 @@ export async function scenario({ config, client, from, relayer, outsider, token,
   for (const [kind, amount, change, id] of [[0n, 10n, 30n, 1n], [1n, 12n, 18n, 1n], [0n, 18n, 0n, 2n]]) {
     const lock = custody ? await pool.read(kind ? 'escrow' : 'gifts') : '0x' + (kind ? '55' : '44').repeat(20);
     if (custody && kind) {
-      for (const [part, value, rest] of [[1n, 5n, 25n], [2n, 7n, 18n]]) {
+      const parts = process.env.PAIR_DIR ? [[1n, 5n, 25n], [2n, 5n, 20n], [3n, 2n, 18n]] :
+        [[1n, 5n, 25n], [2n, 7n, 18n]];
+      for (const [part, value, rest] of parts) {
         const card = await bob.recipient(part);
         const lockId = await verifySparkRecipient(config, card, card.signer);
         const funding = { kind, amount: value, lock, lockId, deadline: expiry, refund: BigInt(from) };
@@ -308,12 +332,14 @@ export async function scenario({ config, client, from, relayer, outsider, token,
       }
       for (const lockedIndex of stages) await spend(bob, [output(bob, locks.get(lockedIndex).amount), null], { lockedIndex });
       assert.equal(wallet(bob).available, 22n);
-      if (process.env.WORK_DIR) {
+      if (process.env.WORK_DIR || process.env.PAIR_DIR) {
         const { exerciseWork } = await import('../groth16/work.mjs');
         const snapshot = await readSparkSnapshot(client, config, entry.blockNumber, 1n, 'exit-only');
-        assert.deepEqual(snapshot.settlements.map(s => s.amount), [5n, 7n]);
-        await exerciseWork(config, snapshot, bob, outsider, (await client.getBlock()).timestamp,
+        assert.deepEqual(snapshot.settlements.map(s => s.amount), parts.map(p => p[1]));
+        if (process.env.WORK_DIR) await exerciseWork(config, snapshot, bob, outsider, (await client.getBlock()).timestamp,
           process.env.WORK_DIR, { provingKey: process.env.WORK_PK, verificationKey: process.env.WORK_VK });
+        if (process.env.PAIR_DIR) await exerciseWork(config, snapshot, bob, outsider, (await client.getBlock()).timestamp,
+          process.env.PAIR_DIR, { provingKey: process.env.PAIR_PK, verificationKey: process.env.PAIR_VK }, true);
       }
       continue;
     }

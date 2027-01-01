@@ -2,11 +2,31 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { verifyMessage, zeroHash } from 'viem';
 import { newSparkSecret, sparkKeys, sparkNullifier, milestoneSession, milestoneSubmission,
-  sealWorkFile, openWorkFile, workStatement, migrationStep } from '../dist/index.js';
+  sealWorkFile, openWorkFile, workStatement, pairStatement, migrationStep } from '../dist/index.js';
 
 const config = { chainId: 31337, pool: '0x' + '11'.repeat(20), token: '0x' + '22'.repeat(20) };
 const other = { ...config, pool: config.token };
 const keys = sparkKeys(config, newSparkSecret());
+
+test('combined proof requires distinct settlements, the same owner and a sufficient sum', () => {
+  const challenge = { reader: config.token, nonce: newSparkSecret(), expiry: 200n };
+  const snapshot = { hash: newSparkSecret(), settlements: [5n, 7n, 9n].map((amount, index) => ({
+    amount, index, leaf: 5n, nullifier: sparkNullifier(keys.scope, 5n, index, keys.spendingKey),
+  })) };
+  const statement = minimum => pairStatement(config, snapshot, minimum, challenge, 100n);
+  assert.equal(statement(12n).candidates, 3);
+  assert.equal(statement(14n).candidates, 2);
+  assert.equal(statement(16n).candidates, 1);
+  assert.equal(statement(17n).candidates, 0);
+  assert.deepEqual(statement(12n).witness(keys, [1, 0]).index, [0, 1]);
+  assert.throws(() => statement(12n).witness(keys, [1, 1]));
+  assert.throws(() => statement(13n).witness(keys, [0, 1]));
+  assert.throws(() => statement(12n).witness(keys, [0]));
+  snapshot.settlements[1].nullifier = sparkNullifier(keys.scope, 5n, 1, keys.spendingKey + 1n);
+  assert.throws(() => statement(12n).witness(keys, [0, 1]));
+  snapshot.settlements[1].index = 0;
+  assert.throws(() => statement(12n), /Duplicate/);
+});
 
 test('Work Proof witness requires the settlement owner, minimum and fresh challenge', () => {
   const challenge = { reader: config.token, nonce: newSparkSecret(), expiry: 200n };

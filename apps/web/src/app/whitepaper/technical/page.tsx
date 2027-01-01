@@ -181,7 +181,7 @@ const builtRows = [
     'Dev baseline only',
     'Testnet-only single-party setup; not registered on any pool.',
   ],
-  ['Work Proofs / scoped disclosure', 'Partial, local only', 'A worker can prove one settled payout met a minimum. Signed receipts disclose a specific position. Aggregate proofs remain proposed.'],
+  ['Work Proofs / scoped disclosure', 'Partial, local only', 'Separate circuits cover a minimum for one settled payout or the sum of two under a common key. Signed receipts disclose a specific position.'],
   [
     'ASP tree, screening, timelock rollout',
     'Not implemented live',
@@ -336,7 +336,7 @@ const roadmap = [
     'Phase 3',
     'Private escrow and full Passes',
     'partly started locally',
-    'Local v4 links acknowledged work notes to signed milestone schedules. Agreements and deliverables can be encrypted; budgets, schedule links and deadlines are public. Eligible v2 refunds can be redeposited locally. Accepted v2 Passes cannot migrate. Public redemption, arbitration, relayed proof submission and rollout remain open.',
+    'Local v4 links acknowledged work notes to signed milestone schedules. Agreements and deliverables can be encrypted; budgets, schedule links and deadlines are public. Both parties can appoint a trusted arbitrator before submission. Eligible v2 refunds can be redeposited locally. Accepted v2 Passes cannot migrate. Public redemption and sponsored spending remain disabled.',
   ],
   [
     'Phase 4',
@@ -595,9 +595,10 @@ export default function WhitepaperPage() {
               <strong>Work Proofs are snapshots, not holds.</strong> A proof can show that a settlement
               happened or a note existed at the time of proof; it does not lock funds, stop a later spend, or
               prove funds are still unspent unless it checks the live nullifier set. A settlement receipt
-              records a past payout. The local browser can prove that one settled payout met a minimum
-              without naming its index. Small sets and repeated questions can still identify the payout.
-              Aggregate claims remain proposed.
+              records a past payout. A worker can choose a minimum for one settlement or for two
+              distinct settlements under the same spending key. Neither statement reveals the selected
+              indices directly. Qualifying pairs can overlap. Small sets and repeated questions can
+              identify payments, and a reader can forward the proof.
             </p>
           </div>
         </section>

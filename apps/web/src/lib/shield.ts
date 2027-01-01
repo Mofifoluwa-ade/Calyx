@@ -39,12 +39,12 @@ import { calyxEscrowAbi } from './contracts';
  * trust the loopback relay's /ohttp-keys endpoint.
  */
 
-import { getShieldRelayConfig, readRelaySettings, type ShieldRelayConfig } from './shieldRelayConfig';
+import { getShieldRelayConfig, localSponsorConfigured, readRelaySettings, type ShieldRelayConfig } from './shieldRelayConfig';
 export { getShieldRelayConfig, type ShieldRelayConfig };
 
 export type ShieldRelayJob = {
   id: string;
-  kind: 'claim' | 'settle' | 'release' | 'withdraw';
+  kind: 'claim' | 'settle' | 'release' | 'withdraw' | 'shield-v4';
   chainId: number;
   state: 'queued' | 'sending' | 'submitted' | 'confirmed' | 'failed';
   txHash?: Hex;
@@ -245,9 +245,15 @@ async function waitForShieldJob(
 }
 
 export async function submitShieldAction(
-  action: RelayAction,
+  action: RelayAction | { kind: 'shield-v4'; chainId: 31337; pool: Address; data: Hex },
   options: { timeoutMs?: number } = {},
 ): Promise<ShieldRelayResult> {
+  if (action.kind === 'shield-v4' && (process.env.NODE_ENV !== 'development' ||
+      typeof window === 'undefined' || !['localhost', '127.0.0.1'].includes(location.hostname) ||
+      !localSponsorConfigured() || action.chainId !== 31337 ||
+      action.pool.toLowerCase() !== process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD?.split(',')[0].toLowerCase())) {
+    throw Error('Sponsorship requires the configured local pool and loopback relay.');
+  }
   const config = readRelaySettings();
   if (!config) {
     throw new Error(
@@ -261,7 +267,7 @@ export async function submitShieldAction(
     response = await ohttpFetch(actionUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: serializeRelayAction(action),
+      body: action.kind === 'shield-v4' ? JSON.stringify(action) : serializeRelayAction(action),
       signal: AbortSignal.timeout(45_000),
     });
   } catch (error) {

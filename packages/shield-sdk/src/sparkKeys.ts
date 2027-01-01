@@ -79,6 +79,12 @@ export function sparkKeys(config: SparkPool, secret: Hex) {
     async signSubmission(id: bigint, session: Hex, index: bigint, commitment: Hex) {
       return signer(id).signMessage({ message: { raw: milestoneSubmission(session, index, commitment) } });
     },
+    async signArbitrator(id: bigint, session: Hex, index: bigint, judge: Address) {
+      if (config.chainId !== 31337 || !BigInt(session) || !isAddress(judge) || !BigInt(judge)) throw Error('Invalid arbitrator.');
+      const raw = keccak256(encodeAbiParameters(parseAbiParameters('bytes32,bytes32,uint256,address'),
+        [keccak256(stringToHex('CalyxArbitrator@1')), session, index, judge]));
+      return signer(id).signMessage({ message: { raw } });
+    },
     async recipient(id: bigint) {
       const account = signer(id);
       const card = { ...sparkRecipient(config, keys), id, signer: account.address };

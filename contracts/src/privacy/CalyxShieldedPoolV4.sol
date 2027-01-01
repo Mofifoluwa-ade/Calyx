@@ -102,6 +102,10 @@ contract CalyxShieldedPoolV4 is SparkTree {
         bytes32 submission;
     }
     mapping(uint256 => Milestone) public milestones;
+    mapping(uint256 => address) public arbitrator;
+    mapping(uint256 => bool) public refundAwarded;
+    event ArbitratorAppointed(uint256 indexed index, address indexed judge);
+    event Award(uint256 indexed index, bool workerWins, bytes32 decision);
     mapping(bytes32 => bool) public sessions;
     event SessionFunded(bytes32 indexed session, bytes32 terms, uint256[] indices, uint256 budget);
     event Submitted(uint256 indexed index, bytes32 commitment);
@@ -323,7 +327,31 @@ contract CalyxShieldedPoolV4 is SparkTree {
         emit Submitted(index, commitment);
     }
 
+    /// Both parties opt in before submission. The signed session commits
+    /// to the deployment, parties, work note and immutable refund deadline.
+    function appoint(uint256 index, address judge, bytes calldata signature) external guarded {
+        Milestone memory m = milestones[index];
+        (address requester, uint64 end, bool paid, uint256 id,) = escrow.positions(index);
+        require(requester == msg.sender && block.timestamp < end && !paid && m.session != 0 && m.submission == 0);
+        require(judge != address(0) && judge != requester && judge != address(uint160(id)) && arbitrator[index] == address(0));
+        require(_workerSigned(id, keccak256(abi.encode(keccak256("CalyxArbitrator@1"), m.session, index, judge)), signature));
+        arbitrator[index] = judge;
+        emit ArbitratorAppointed(index, judge);
+    }
+
+    /// An encrypted ruling is committed by hash. A refund award keeps the
+    /// original deadline. An absent arbitrator cannot block a normal expiry.
+    function rule(uint256 index, bool workerWins, bytes32 decision) external guarded {
+        (address requester, uint64 end, bool paid,,) = escrow.positions(index);
+        require(msg.sender == arbitrator[index] && milestones[index].submission != 0 && decision != 0);
+        require(block.timestamp < end && !paid && !refundAwarded[index]);
+        if (workerWins) escrow.release(index, requester);
+        else refundAwarded[index] = true;
+        emit Award(index, workerWins, decision);
+    }
+
     function release(uint256 index) external guarded {
+        require(!refundAwarded[index]);
         require(wrapperAt[index] == escrow && acknowledged[index], "unacknowledged work");
         require(milestones[index].session == 0 || milestones[index].submission != 0, "missing submission");
         escrow.release(index, msg.sender);

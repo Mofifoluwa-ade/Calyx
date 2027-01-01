@@ -145,7 +145,7 @@ via_ir = true
       return deploy(artifact('GrothLedger', 'GrothLedger'), [a, b, token, verifier.address, pin, queued]);
     }, wallet ? 8545 : 0);
   }
-  if (!wallet) assert.equal(count, custody ? 14 : 7 * modes.length);
+  if (!wallet) assert.equal(count, custody ? (process.env.PAIR_DIR ? 18 : 14) : 7 * modes.length);
 }
 
 try {

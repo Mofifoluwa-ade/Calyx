@@ -86,6 +86,31 @@ intentionally print Circom constraint errors for altered amounts, keys,
 indices, leaves and paths. The reader also rejected changes to the minimum,
 reader, root, version and response, plus expired and reused challenges.
 
+### Two-payout minimum and sponsored custody
+
+`calyx-pair-groth16-dev@1` uses a separate local Groth16 setup with the same
+BN254 assumptions (roughly 100-bit classical target). Circom 2.2.2 `--O2`
+produces 21,078 constraints, 21,130 wires, five public inputs and a response.
+The worker proves ownership of two different settled positions with the
+same key. The two 128-bit amounts sum to at least the 129-bit threshold.
+Two qualifying pairs may overlap. The profile uses a different challenge
+domain and response tag 412. A reader must pin the appropriate verification
+key and select the statement before accepting any proof.
+
+```sh
+export PAIR_DIR=.data/shield-v4/pair-local
+node packages/shield-circuits/v4/groth16/pair-test.mjs --setup
+# Export PAIR_PK and PAIR_VK from the local setup output.
+node packages/shield-circuits/v4/groth16/pair-test.mjs --browser
+npm run build --workspace=@calyx/shield-relay
+node packages/shield-circuits/v4/groth16/run.mjs --custody --sponsor
+```
+
+Use the same `CIRCOM` and `DEV_PTAU` variables as for single-payout proofs.
+`--sponsor` sends the first real payment through a disposable OHTTP relay,
+gateway and local transaction sponsor. The remaining transactions use Anvil
+directly. The fixture cannot establish independent operator privacy.
+
 ### Event recovery
 
 `readSparkSnapshot` requests all pool deliveries, lock changes and spends
@@ -129,6 +154,25 @@ are excluded. Immediate insertion was cheaper overall for each payment
 with outputs. The experiment did not reach a sub-1M complete payment.
 
 ### Custody integration
+
+With arbitration enabled, the 14-proof run used a 21,580-byte pool and
+4,080-byte verifier. The OHTTP sponsor submitted the first payment for
+3,787,121 gas. The fixture checked worker consent, a requester refund award
+on a reverted branch, a worker award and ordinary requester release.
+Supplying `PAIR_DIR`, `PAIR_PK` and `PAIR_VK` switches the scenario to
+18 Spend proofs over three stages (5, 5 and 2 units), plus a two-payout
+proof. `WORK_DIR` and its pins additionally exercise the single statement.
+
+Pair setup SHA-256 pins (development only):
+
+| Artifact | SHA-256 |
+| --- | --- |
+| R1CS | `c347bf7f2f07e1ace2d1997f911b1f83ac16fa8e44f230153730c11488e927ba` |
+| Witness WASM | `c7fa9702880a2f38958c7aa9274cf0edf0cbc13ad108f5cab586e86bccbfa7c2` |
+| Initial key | `1aabe6f164e84a6276147f1daa20a2ad481f37c1ee4cf7e767a4fceb9aa60f4c` |
+
+The local contribution is random. Pin the resulting proving and verification
+keys separately for each setup; the initial key is never a release key.
 
 The expanded fourteen-proof run passed on Anvil with a 20,302-byte pool.
 It funded a 12-unit session in two notes, settled 5 and 7 units separately,

@@ -232,3 +232,13 @@ test('shield chain config covers Tempo, Robinhood, Giwa and Elysium', () => {
   assert.equal(tempo.nativeCurrency.symbol, 'USD');
   assert.equal(relay.find((chain) => chain.chainId === 99801).nativeCurrency.symbol, 'HYPE');
 });
+
+test('Anvil sponsorship is opt-in and exposes no extra RPC upstream', () => {
+  const pool = '0x' + '22'.repeat(20);
+  assert.equal(chainsFromEnv({}).relay.length, 0);
+  const { rpc, relay } = chainsFromEnv({ CALYX_ANVIL_SHIELD_POOL: pool });
+  assert.equal(rpc[31337], undefined);
+  assert.deepEqual(relay, [{ chainId: 31337, name: 'Local Shield', localV4: true,
+    rpcUrl: 'http://127.0.0.1:8545', escrow: pool }]);
+  assert.throws(() => chainsFromEnv({ CALYX_ANVIL_SHIELD_POOL: '0x' + '00'.repeat(20) }));
+});

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 import {
@@ -24,10 +23,6 @@ import { EmptyState, StatCard } from './CalyxBits';
 import { PassesPanel } from './PassesPanel';
 import { ShieldPanel } from './ShieldPanel';
 import { STATUS_LABEL, STATUS_TONE, expiryLabel, faucetLabel, shortAddress, shortId } from './utils';
-
-const LocalShieldWallet = process.env.NODE_ENV === 'development'
-  ? dynamic(() => import('./LocalShieldWallet').then(m => m.LocalShieldWallet), { ssr: false })
-  : null;
 
 function stateFor(session: OnChainSession) {
   if (session.state === 2) return { status: 'settled' as const, label: STATUS_LABEL.settled };
@@ -338,8 +333,9 @@ export function WalletView() {
 
       <div style={{ marginTop: 18 }}>
         <ShieldPanel />
-        {LocalShieldWallet && process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD &&
-          chainId !== 97 && <LocalShieldWallet key={`${chainId}:${address}`} />}
+        {chainId !== 97 && <Link className="cx-btn cx-btn-primary" href="/app/shield">
+          <Lock size={15} /> Open Calyx Shield <ArrowUpRight size={15} />
+        </Link>}
         <PassesPanel key={`${chainId}:${address}`} />
       </div>
     </main>

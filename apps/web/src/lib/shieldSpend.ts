@@ -1,15 +1,29 @@
-import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbiParameters, parseAbi, zeroAddress,
+import { encodeAbiParameters, encodeFunctionData, isAddress, keccak256, parseAbiParameters, parseAbi, zeroAddress,
   type Address, type ContractFunctionArgs, type Hex, type PublicClient } from 'viem';
 import { createProofEnvelope, proofContextHash, proofLabelHash, type ProofContextInput } from '@usecalyx/shield-sdk/proofEnvelope';
-import { checkSparkWitness, sparkScope, type SparkFunding, type SparkPool, type SparkWitness } from '@usecalyx/shield-sdk/sparkSpend';
+import { checkSparkWitness, sparkNullifier, sparkScope, type SparkFunding, type SparkPool, type SparkWitness } from '@usecalyx/shield-sdk/sparkSpend';
 import { poseidon8 } from '@usecalyx/shield-sdk/sparkPoseidon';
 import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
 import { readSparkSnapshot } from '@usecalyx/shield-sdk/sparkIndex';
 import { migrationStep } from '@usecalyx/shield-sdk/sparkMigration';
-import { workStatement } from '@usecalyx/shield-sdk/sparkWork';
+import { workStatement, pairStatement } from '@usecalyx/shield-sdk/sparkWork';
 import type { ReceiptChallenge } from '@usecalyx/shield-sdk/sparkKeys';
 import { prepareSparkOutput, scanSparkWallet, sparkRecipient, sparkTree } from '@usecalyx/shield-sdk/sparkWallet';
 import { paymentFromRequest, verifySparkRecipient, workDelivery, type PaymentRequest, type SignedRecipient, type SparkKeys } from '@usecalyx/shield-sdk/sparkKeys';
+
+export function parseWorkRequest(text: string, block: Hex, pair: boolean) {
+  if (text.length > 2048) throw Error('Oversized request.');
+  const r = JSON.parse(text);
+  if (r?.version !== 1 || r.block !== block || r.payouts !== (pair ? 2 : 1) ||
+      typeof r.reader !== 'string' || !isAddress(r.reader) || !BigInt(r.reader) ||
+      typeof r.nonce !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(r.nonce) || !BigInt(r.nonce) ||
+      typeof r.minimum !== 'string' || !/^[1-9]\d{0,38}$/.test(r.minimum) ||
+      BigInt(r.minimum) >= 1n << (pair ? 129n : 128n) ||
+      !Number.isSafeInteger(r.expiry) || r.expiry <= 0) throw Error('Invalid request or different snapshot.');
+  return { minimum: BigInt(r.minimum), challenge: {
+    reader: r.reader as Address, nonce: r.nonce as Hex, expiry: BigInt(r.expiry),
+  } };
+}
 
 const abi = parseAbi([
   'function approvedCount() view returns (uint256)',
@@ -24,6 +38,9 @@ const abi = parseAbi([
   'function milestones(uint256) view returns (bytes32,bytes32)',
   'function registerSession(bytes32,uint256[],bytes[])',
   'function submitMilestone(uint256,bytes32,bytes)',
+  'function appoint(uint256,address,bytes)',
+  'function rule(uint256,bool,bytes32)',
+  'function arbitrator(uint256) view returns (address)',
   'function acknowledge((uint32,bytes32,bytes32,bytes32,bytes32,uint256,address,address,uint64,string,bytes32,uint32,bytes32[],bytes),bytes)',
   'function positions(uint256) view returns (address,uint64,bool,uint256,uint128)',
   'function workDelivery(uint256) view returns (bytes32)',
@@ -90,17 +107,24 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
   return {
     recipient: self,
     workBlock: snapshot.hash,
-    async proveWork(index: number, minimum: bigint, challenge: ReceiptChallenge) {
+    mySettlements: snapshot.settlements.filter(s =>
+      sparkNullifier(keys.scope, s.leaf, s.index, keys.spendingKey) === s.nullifier)
+      .map(({ index, amount }) => ({ index, amount })),
+    async proveWork(index: number, minimum: bigint, challenge: ReceiptChallenge, second?: number) {
       const now = (await client.getBlock()).timestamp;
-      const s = workStatement(config, snapshot, minimum, challenge, now);
+      const pair = second !== undefined;
+      const s = (pair ? pairStatement : workStatement)(config, snapshot, minimum, challenge, now);
       if (s.candidates < 2) throw Error('Too few qualifying settlements.');
-      const input = s.witness(keys, snapshot.settlements.findIndex(item => item.index === index));
+      const position = (i: number) => snapshot.settlements.findIndex(item => item.index === i);
+      const input = second !== undefined
+        ? (s as ReturnType<typeof pairStatement>).witness(keys, [position(index), position(second)])
+        : (s as ReturnType<typeof workStatement>).witness(keys, position(index));
       const f = s.fields;
-      const response = poseidon8([411n, f.scope, f.root, minimum, f.challengeHi, f.challengeLo, keys.spendingKey,
-        snapshot.settlements[input.position].nullifier]);
-      const profile = 'calyx-work-groth16-dev@1';
+      const response = poseidon8([pair ? 412n : 411n, f.scope, f.root, minimum, f.challengeHi, f.challengeLo, keys.spendingKey,
+        pair ? 0n : snapshot.settlements[position(index)].nullifier]);
+      const profile = pair ? 'calyx-pair-groth16-dev@1' : 'calyx-work-groth16-dev@1';
       signal.throwIfAborted();
-      const worker = new Worker('/shield/work-worker.js');
+      const worker = new Worker(pair ? '/shield/pair-worker.js' : '/shield/work-worker.js');
       const cancel = AbortSignal.any([signal, AbortSignal.timeout(240_000)]);
       try {
         const proof = await new Promise<unknown>((resolve, reject) => {
@@ -147,6 +171,26 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
       }
       return { to: config.pool, data: encodeFunctionData({ abi, functionName: 'registerSession',
         args: [terms, indices.map(BigInt), signatures] }) };
+    },
+    async consent(index: number, judge: Address) {
+      signal.throwIfAborted();
+      const note = scan.lockedNotes.find(n => n.index === index);
+      if (!note?.input.lockId || !note.input.kind) throw Error();
+      const [session, submission] = await client.readContract({ abi, address: config.pool, functionName: 'milestones',
+        args: [BigInt(index)], blockNumber: snapshot.blockNumber });
+      if (!BigInt(session) || BigInt(submission)) throw Error();
+      const signature = await keys.signArbitrator(note.input.lockId >> 160n, session, BigInt(index), judge);
+      signal.throwIfAborted();
+      return signature;
+    },
+    appoint(index: number, judge: Address, signature: Hex) {
+      signal.throwIfAborted();
+      return { to: config.pool, data: encodeFunctionData({ abi, functionName: 'appoint', args: [BigInt(index), judge, signature] }) };
+    },
+    async rule(index: number, workerWins: boolean, decision: Hex) {
+      const judge = await client.readContract({ abi, address: config.pool, functionName: 'arbitrator', args: [BigInt(index)] });
+      signal.throwIfAborted();
+      return { judge, to: config.pool, data: encodeFunctionData({ abi, functionName: 'rule', args: [BigInt(index), workerWins, decision] }) };
     },
     async submit(index: number, commitment: Hex) {
       signal.throwIfAborted();

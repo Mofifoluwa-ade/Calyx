@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readRelaySettings } from '../src/lib/shieldRelayConfig.ts';
+import { readRelaySettings, localSponsorConfigured } from '../src/lib/shieldRelayConfig.ts';
 import { encodeKeyConfigList } from '@usecalyx/shield-sdk';
 import { bytesToHex } from 'viem';
 
@@ -25,6 +25,10 @@ test('only an unconfigured build can select direct reads', () => {
 });
 
 test('separate HTTPS origins and loopback development servers work', () => {
+  assert.equal(localSponsorConfigured(configured), false);
+  assert.equal(localSponsorConfigured({ ...configured, [relay]: 'http://localhost:8787' }), false);
+  assert.equal(localSponsorConfigured({ ...configured, [gateway]: 'http://localhost:8788' }), false);
+  assert.equal(localSponsorConfigured({ [relay]: 'http://127.0.0.1:8787', [gateway]: 'http://localhost:8788' }), true);
   assert.equal(readRelaySettings(configured).relayActionUrl, configured[relay]);
   assert.equal(readRelaySettings({ [relay]: 'http://127.0.0.1:8787', [gateway]: 'http://localhost:8788' })
     .relayKeysUrl, 'http://127.0.0.1:8787/ohttp-keys');

@@ -12,7 +12,7 @@ export function ActivityTracker() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith('/admin')) return;
+    if (!pathname || pathname.startsWith('/admin') || pathname.startsWith('/app/shield')) return;
 
     trackActivity('pageview', { path: pathname });
     trackActivity('heartbeat', { path: pathname });

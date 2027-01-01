@@ -18,11 +18,11 @@ function localScope(config: SparkPool) {
 
 /** Both parties independently replay the confirmed pool history at the
  * agreed block. Never use a root or a policy supplied by the prover. */
-export function workStatement(config: SparkPool, snapshot: WorkSnapshot, minimum: bigint,
-  challenge: ReceiptChallenge, now: bigint) {
+function workTree(config: SparkPool, snapshot: WorkSnapshot, minimum: bigint,
+  challenge: ReceiptChallenge, now: bigint, pair: boolean) {
   const scope = localScope(config);
   const { expiry, nonce, reader } = challenge;
-  if (minimum < 1n || minimum >= 1n << 128n || !isAddress(reader) || !BigInt(reader) ||
+  if (minimum < 1n || minimum >= 1n << (pair ? 129n : 128n) || !isAddress(reader) || !BigInt(reader) ||
       !/^0x[0-9a-fA-F]{64}$/.test(nonce) || !BigInt(nonce) || now < 0n || expiry <= now || expiry > now + 3600n) {
     throw Error('Invalid Work Proof request.');
   }
@@ -30,8 +30,14 @@ export function workStatement(config: SparkPool, snapshot: WorkSnapshot, minimum
     [410n, scope, BigInt(s.index), s.leaf, s.nullifier, s.amount])));
   const digest = BigInt(keccak256(encodeAbiParameters(
     parseAbiParameters('bytes32,bytes32,address,bytes32,uint64'),
-    [keccak256(stringToHex('CalyxPrivateSettledWork@1')), snapshot.hash, reader, nonce, expiry])));
+    [keccak256(stringToHex(pair ? 'CalyxPrivateWorkPair@1' : 'CalyxPrivateSettledWork@1')), snapshot.hash, reader, nonce, expiry])));
   const fields = { root: tree.root, scope, minimum, challengeHi: digest >> 128n, challengeLo: BigInt.asUintN(128, digest) };
+  return { fields, tree, scope };
+}
+
+export function workStatement(config: SparkPool, snapshot: WorkSnapshot, minimum: bigint,
+  challenge: ReceiptChallenge, now: bigint) {
+  const { fields, tree, scope } = workTree(config, snapshot, minimum, challenge, now, false);
   return { fields, candidates: snapshot.settlements.filter(s => s.amount >= minimum).length,
     witness(keys: SparkKeys, position: number) {
       const s = snapshot.settlements[position];
@@ -40,6 +46,29 @@ export function workStatement(config: SparkPool, snapshot: WorkSnapshot, minimum
       return { ...fields, spendingKey: keys.spendingKey, amount: s.amount, index: s.index,
         leaf: s.leaf, position, siblings: tree.path(position) };
     } };
+}
+
+export function pairStatement(config: SparkPool, snapshot: WorkSnapshot, minimum: bigint,
+  challenge: ReceiptChallenge, now: bigint) {
+  const { fields, tree, scope } = workTree(config, snapshot, minimum, challenge, now, true);
+  const rows = snapshot.settlements;
+  if (new Set(rows.map(s => s.index)).size !== rows.length) throw Error('Duplicate work index.');
+  // Count qualifying unordered pairs in O(n log n), without enumerating them.
+  const values = rows.map(s => s.amount).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  let candidates = 0;
+  for (let i = 0, j = values.length - 1; i < j;) {
+    if (values[i] + values[j] < minimum) i++;
+    else { candidates += j - i; j--; }
+  }
+  return { fields, candidates, witness(keys: SparkKeys, positions: readonly number[]) {
+    const position = [...positions].sort((a, b) => a - b);
+    const pair = position.map(i => rows[i]);
+    if (position.length !== 2 || position[0] === position[1] || keys.scope !== scope ||
+        pair.some(s => !s || sparkNullifier(scope, s.leaf, s.index, keys.spendingKey) !== s.nullifier) ||
+        pair[0].amount + pair[1].amount < minimum) throw Error('Ineligible work pair.');
+    return { ...fields, spendingKey: keys.spendingKey, amount: pair.map(s => s.amount),
+      index: pair.map(s => s.index), leaf: pair.map(s => s.leaf), position, siblings: position.map(i => tree.path(i)) };
+  } };
 }
 
 export function milestoneSession(config: SparkPool, requester: Address, terms: Hex,

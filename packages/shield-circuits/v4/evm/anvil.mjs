@@ -58,6 +58,7 @@ export async function onAnvil(test, customPool, port = 0) {
       const encode = (functionName, args) => encodeFunctionData({ abi, functionName, args });
       return {
         address, codehash: keccak256(runtime), bytes: size(runtime), gasUsed,
+        encode,
         send: (fn, args, sender) => tx(encode(fn, args), address, sender),
         refuse: (fn, args, sender) => tx(encode(fn, args), address, sender, true),
         read: (functionName, args = []) => client.readContract({ address, abi, functionName, args }),

@@ -19,6 +19,12 @@ function normalizeRelayBase(value: string): string {
   return trimmed.replace(/\/ohttp$/i, '');
 }
 
+export function localSponsorConfigured(env = settings() as Record<string, string | undefined>) {
+  const config = getShieldRelayConfig(env);
+  return !!config && [config.relayBaseUrl, config.gatewayOrigin].every(value =>
+    ['localhost', '127.0.0.1', '[::1]'].includes(new URL(value).hostname));
+}
+
 function endpoint(value: string): URL {
   const url = new URL(value);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);

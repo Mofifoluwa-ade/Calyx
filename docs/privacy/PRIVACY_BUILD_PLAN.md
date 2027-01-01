@@ -55,8 +55,8 @@ disabled.
 | Hosted two-operator OHTTP relay/gateway | **Missing** | Code + Anvil E2E exist | No public endpoint or separate operators; configured `/app` fails closed |
 | Note migration operation | **Local v2 refund and v4 redeposit** | [Eligibility and recovery](SHIELD_V4_HANDOFF.md#legacy-refunds) | Public linkage; accepted Passes, approved deposits, v1 and v3 excluded |
 | ASP membership tree / screening / timelock rollout | **Partly local only** | v3 timelock/root TTL and v4 reviewer-quorum screening snapshot are local prototypes | Not deployed; no production ASP tree, reviewer policy or appeals process |
-| Work Proofs | **Local single-payout minimum** | `work.circom`, reader challenge and confirmed settlement tree | No aggregate or designated-verifier mode |
-| V4 milestone escrow | **Local** | Encrypted agreement, ordered signatures, independent release and expiry | Budget and schedule public; no arbitration |
+| Work Proofs | **Local development** | Single-payout and two-payout minimum statements, reader challenge and confirmed settlement tree | No arbitrary-length aggregate or designated-verifier mode |
+| V4 milestone escrow | **Local** | Encrypted agreement, ordered signatures, optional arbitrator, independent release and expiry | Budget and schedule public; arbitrator must be trusted |
 | External audit / fuzzing / reproducible build report | **Missing** | Internal unit tests only | Not production-ready |
 
 ## 3. Contract versions and why v3 exists
