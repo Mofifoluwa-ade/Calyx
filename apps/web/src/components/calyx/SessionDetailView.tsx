@@ -1,12 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   Check,
-  Clock3,
   ExternalLink,
   FileText,
   Info,
@@ -52,7 +51,6 @@ import { ClaimMethod } from './ClaimMethod';
 import { StatusPill } from './CalyxBits';
 import {
   STATUS_LABEL,
-  STATUS_TONE,
   actionHint,
   expiryLabel,
   isRequester,
@@ -383,6 +381,8 @@ export function SessionDetailView() {
   }
 
   const role = roleFor(active, address);
+  const budgetRaw = BigInt(active.budgetRaw);
+  const releasedPercent = budgetRaw > 0n ? Number((BigInt(active.releasedRaw) * 100n) / budgetRaw) : 0;
   const action = sessionAction(active, address);
   const remedies = secondaryActions(active, address);
   if (
@@ -422,9 +422,9 @@ export function SessionDetailView() {
 
   return (
     <main className="cx-page">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-        <Link href="/app/work" className="cx-btn cx-btn-quiet cx-btn-sm" style={{ paddingLeft: 0 }}>
-          <ArrowLeft size={14} /> Work board
+      <div className="cx-detail-bar">
+        <Link href="/app/work" className="cx-btn cx-btn-quiet cx-btn-sm">
+          <ArrowLeft size={16} /> Work board
         </Link>
         <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={13} className={loading ? 'cx-spin' : ''} /> Refresh
@@ -433,13 +433,16 @@ export function SessionDetailView() {
 
       <div className="cx-detail-grid">
         <div className="cx-detail-main">
-          <section className="cx-sheet">
-            <div className="cx-sheet-head">
+          <section className="cx-slip cx-sheet">
+            <div className="cx-part cx-part-top">
               <div className="cx-sheet-kicker">
                 <StatusPill status={active.state} />
-                <span className="cx-tag">{active.tokenSymbol}</span>
-                {address && <span className="cx-role-badge" style={{ marginBottom: 0 }}>{roleLabel}</span>}
+                <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={17} /> {chain?.name ?? `Chain ${chainId}`}</span>
+                {address && <span>{roleLabel}</span>}
               </div>
+              {(active.state === 'settled' || active.state === 'refunded') && (
+                <span className={`cx-stamp is-${active.state}`} aria-hidden="true">{STATUS_LABEL[active.state]}</span>
+              )}
               <h1 className="cx-sheet-title">
                 {note?.title || `Session ${shortId(active.sessionId)}`}
               </h1>
@@ -450,16 +453,21 @@ export function SessionDetailView() {
               <div className="cx-sheet-amountline">
                 <div className="cx-sheet-amount">
                   {active.budget}
-                  <small>{active.tokenSymbol} locked</small>
+                  <small>{active.tokenSymbol} budget</small>
                 </div>
                 <div className="cx-sheet-expiry">
                   {active.state === 'settled' || active.state === 'refunded' ? 'Closed' : relativeExpiry(active)}
                   <strong>{expiryLabel(active)}</strong>
                 </div>
               </div>
+              <div className="cx-meter" aria-hidden="true"><i style={{ '--v': `${releasedPercent}%` } as CSSProperties} /></div>
+              <div className="cx-meter-key">
+                <span>{active.released} {active.tokenSymbol} released</span>
+                <span>{releasedPercent}%</span>
+              </div>
             </div>
 
-            <div className="cx-sheet-body">
+            <div className="cx-part cx-part-foot"><div className="cx-sheet-body">
               <div className="cx-kv">
                 <span className="cx-kv-label">Requester</span>
                 <span className="cx-kv-value cx-mono" title={active.requester}>{shortAddress(active.requester)}</span>
@@ -479,27 +487,25 @@ export function SessionDetailView() {
                 <span className="cx-kv-value cx-mono" title={active.taskHash}>{shortId(active.taskHash)}</span>
               </div>
               <div className="cx-kv">
-                <span className="cx-kv-label">Released</span>
-                <span className="cx-kv-value cx-mono">
-                  {active.released} {active.tokenSymbol}
-                </span>
-              </div>
-              <div className="cx-kv">
                 <span className="cx-kv-label">Token contract</span>
                 <span className="cx-kv-value cx-mono" title={active.token}>{shortAddress(active.token)}</span>
               </div>
-            </div>
+              <div className="cx-kv">
+                <span className="cx-kv-label">Chain id</span>
+                <span className="cx-kv-value cx-mono">{chainId}</span>
+              </div>
+            </div></div>
           </section>
 
-          <section className="cx-card cx-lifecycle">
-            <h2>Lifecycle</h2>
+          <section className="cx-lifecycle">
+            <h2 className="cx-h2">Where it stands</h2>
             <div className="cx-steps">
               {steps.map((step, index) => {
                 const state = stepState(index, active, expired);
                 return (
                   <div key={step.title} className={`cx-step ${state}`}>
                     <span className="cx-step-dot" aria-hidden="true">
-                      {state === 'done' ? <Check size={11} /> : String(index + 1).padStart(2, '0')}
+                      {state === 'done' ? <Check size={16} /> : index + 1}
                     </span>
                     <div className="cx-step-copy">
                       <strong>{step.title}</strong>
@@ -523,12 +529,7 @@ export function SessionDetailView() {
         </div>
 
         <aside className="cx-detail-side">
-          <section className="cx-card cx-action-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <span className={`cx-pill ${STATUS_TONE[active.state]}`}>{STATUS_LABEL[active.state]}</span>
-              <span className="cx-tag">{shortId(active.sessionId)}</span>
-            </div>
-
+          <section className="cx-action-card">
             <div className="cx-action-amount">
               <span>{active.state === 'settled' ? 'Released' : 'Locked budget'}</span>
               <strong>{active.state === 'settled' ? active.released : active.budget} {active.tokenSymbol}</strong>
@@ -543,7 +544,7 @@ export function SessionDetailView() {
             </div>}
             {!address ? (
               <button type="button" className="cx-btn cx-btn-primary cx-btn-block" onClick={() => void connect()} disabled={connecting}>
-                <Wallet size={14} /> {connecting ? 'Connecting…' : 'Connect wallet'}
+                <Wallet size={16} /> {connecting ? 'Connecting…' : 'Connect wallet'}
               </button>
             ) : (
               <>
@@ -555,7 +556,7 @@ export function SessionDetailView() {
                         onClick={() => void act('shieldClaim')}
                         disabled={pending || shieldUnlocking || !relayConfigured}
                       >
-                        <ShieldCheck size={14} />{' '}
+                        <ShieldCheck size={16} />{' '}
                         {!relayConfigured ? 'Shield unavailable' : pending
                           ? 'Submitting through Shield…'
                           : shieldUnlocking
@@ -571,7 +572,7 @@ export function SessionDetailView() {
                       onClick={() => void act('claim')}
                       disabled={pending}
                     >
-                      <Unlock size={14} /> {pending ? 'Waiting for the wallet…' : 'Claim with public wallet'}
+                      <Unlock size={16} /> {pending ? 'Waiting for the wallet…' : 'Claim with public wallet'}
                     </button>
                   )
                 ) : action?.kind === 'release' ? (
@@ -582,7 +583,7 @@ export function SessionDetailView() {
                       onClick={() => void act('signVoucher')}
                       disabled={pending}
                     >
-                      <FileText size={14} /> {pending ? 'Signing voucher…' : 'Sign voucher for worker'}
+                      <FileText size={16} /> {pending ? 'Signing voucher…' : 'Sign voucher for worker'}
                     </button>
                     <button
                       type="button"
@@ -592,7 +593,7 @@ export function SessionDetailView() {
                       disabled={pending}
                       title="Sign the voucher and submit settleSession directly from this wallet."
                     >
-                      <Send size={14} /> Settle directly with wallet
+                      <Send size={16} /> Settle directly with wallet
                     </button>
                     {voucherLink && (
                       <div style={{ marginTop: 10 }}>
@@ -606,9 +607,9 @@ export function SessionDetailView() {
                             }).catch(() => setActionError('Clipboard access was blocked. Copy the settlement message from the address bar.'));
                           }}
                         >
-                          <Check size={13} /> {voucherCopied ? 'Settlement message copied' : 'Copy settlement message for worker'}
+                          <Check size={16} /> {voucherCopied ? 'Settlement message copied' : 'Copy settlement message for worker'}
                         </button>
-                        <p style={{ margin: '6px 0 0', color: 'var(--cx-faint)', fontSize: 10, lineHeight: 1.45 }}>
+                        <p style={{ margin: '6px 0 0', color: 'var(--cx-faint)', fontSize: 14, lineHeight: 1.45 }}>
                           The voucher is in the link fragment and is not sent to Calyx servers. Only the assigned worker can submit it; the worker authorizes settlement and pays gas through the relayer.
                         </p>
                       </div>
@@ -621,7 +622,7 @@ export function SessionDetailView() {
                     onClick={() => void act(action.kind)}
                     disabled={pending}
                   >
-                    {action.kind === 'refund' && <Lock size={14} />}
+                    {action.kind === 'refund' && <Lock size={16} />}
                     {pending ? 'Waiting for the wallet…' : action.label}
                   </button>
                 ) : activeVoucher && active.state === 'claimed' && (isShieldWorker || isDirectWorker) ? (
@@ -636,7 +637,7 @@ export function SessionDetailView() {
                         : 'Settle this session using the requester voucher you were given.'
                     }
                   >
-                    <Send size={14} />{' '}
+                    <Send size={16} />{' '}
                     {pending
                       ? 'Submitting settlement…'
                       : isShieldWorker
@@ -653,7 +654,7 @@ export function SessionDetailView() {
                     disabled={pending || !relayConfigured}
                     title={relayConfigured ? 'Withdraw to the connected wallet through the Shield relayer.' : 'Shield relay is not configured on this build.'}
                   >
-                    <Send size={14} />{' '}
+                    <Send size={16} />{' '}
                     {pending
                       ? 'Submitting through Shield…'
                       : relayConfigured
@@ -662,7 +663,7 @@ export function SessionDetailView() {
                   </button>
                 ) : (
                   <button type="button" className="cx-btn cx-btn-ghost cx-btn-block" disabled>
-                    <ShieldCheck size={14} />{' '}
+                    <ShieldCheck size={16} />{' '}
                     {isShieldClaimableLoading
                       ? 'Reading Shield claimable…'
                       : isShieldWorkerWaiting
@@ -716,21 +717,14 @@ export function SessionDetailView() {
             </p>
           </section>
 
-          <section className="cx-card cx-panel" style={{ padding: 20 }}>
-            <p className="cx-eyebrow">Settlement</p>
-            <h2 style={{ margin: '0 0 6px', fontSize: 14, letterSpacing: '-0.03em' }}>
-              Requester-authorized
-            </h2>
-            <p style={{ margin: '0 0 12px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
+          <section>
+            <h2 className="cx-side-title" style={{ marginBottom: 10 }}>The requester settles</h2>
+            <p className="cx-small" style={{ marginBottom: 18 }}>
               Settling signs a final EIP-712 voucher for the locked budget with the memo <span className="cx-mono">CALYX_RELEASE</span>. The requester can sign the voucher off-chain and hand it to the worker, who authorizes <span className="cx-mono">settleSessionBySig</span> through the Shield relayer. The escrow does not check a verifier attestation.
             </p>
             <div className="cx-stack">
               <div className="cx-kv">
-                <span className="cx-kv-label">Network</span>
-                <span className="cx-kv-value cx-chain-inline"><ChainLogo chainId={chainId} size={14} /> {chain?.name ?? `Chain ${chainId}`} · {chainId}</span>
-              </div>
-              <div className="cx-kv">
-                <span className="cx-kv-label">Wallet</span>
+                <span className="cx-kv-label">Your wallet</span>
                 <span className="cx-kv-value cx-mono">
                   {address ? shortAddress(address) : 'Not connected'}
                   {walletChainId && walletChainId !== chainId ? ' · different network' : ''}
@@ -745,23 +739,17 @@ export function SessionDetailView() {
                 target="_blank"
                 rel="noreferrer"
               >
-                Open explorer <ExternalLink size={13} />
+                Open explorer <ExternalLink size={16} />
               </a>
             )}
           </section>
 
           <section className="cx-note">
-            <span className="cx-note-mark"><Info size={11} /></span>
+            <span className="cx-note-mark"><Info size={16} /></span>
             <span>
               Claiming only assigns a worker. It does not move funds. The budget is released only when the requester settles, and can be refunded after expiry.
             </span>
           </section>
-
-          <div className="cx-card cx-panel" style={{ padding: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--cx-muted)', fontSize: 10, fontWeight: 700 }}>
-              <Clock3 size={13} /> Session reads are live from {chain?.name ?? 'the testnet'}.
-            </div>
-          </div>
         </aside>
       </div>
     </main>

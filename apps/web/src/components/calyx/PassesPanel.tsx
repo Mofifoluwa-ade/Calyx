@@ -184,21 +184,21 @@ export function PassesPanel() {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                   <span className="cx-setting-icon" style={{ width: 28, height: 28, margin: 0 }}>
-                    <Icon size={14} />
+                    <Icon size={16} />
                   </span>
                   <div>
-                    <strong style={{ display: 'block', fontSize: 12 }}>{pass.name}</strong>
-                    <span className="cx-eyebrow" style={{ display: 'block', margin: 0, fontSize: 9 }}>{pass.label}</span>
+                    <strong style={{ display: 'block', fontSize: 15 }}>{pass.name}</strong>
+                    <span className="cx-eyebrow" style={{ display: 'block', margin: 0, fontSize: 13 }}>{pass.label}</span>
                   </div>
                 </div>
-                <p style={{ margin: 0, color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
+                <p style={{ margin: 0, color: 'var(--cx-muted)', fontSize: 14, lineHeight: 1.55 }}>
                   {pass.description}
                 </p>
               </div>
             );
           })}
         </div>
-        <p style={{ margin: '12px 0 0', color: 'var(--cx-faint)', fontSize: 10, lineHeight: 1.5 }}>
+        <p style={{ margin: '12px 0 0', color: 'var(--cx-faint)', fontSize: 14, lineHeight: 1.5 }}>
           Planned actions use Send Pass, Open Pass, Accept Pass and Redeem Gift Pass. A link is only transport;
           the interface always shows the Pass type and action.
         </p>
@@ -239,50 +239,52 @@ export function PassesPanel() {
       </div>
 
       <div className="cx-stack" style={{ marginBottom: 12 }}>
-        <div className="cx-kv">
-          <span className="cx-kv-label">Shielded pool</span>
-          <span className="cx-kv-value cx-mono">{board?.pool ? shortAddress(board.pool) : '—'}</span>
+        <div className="cx-kv-grid">
+          <div className="cx-kv">
+            <span className="cx-kv-label">Shielded pool</span>
+            <span className="cx-kv-value cx-mono">{board?.pool ? shortAddress(board.pool) : '—'}</span>
+          </div>
+          <div className="cx-kv">
+            <span className="cx-kv-label">CalyxPasses</span>
+            <span className="cx-kv-value cx-mono">{board?.passes ? shortAddress(board.passes) : '—'}</span>
+          </div>
+          <div className="cx-kv">
+            <span className="cx-kv-label">Deposits / leaves</span>
+            <span className="cx-kv-value">
+              {board && !board.error
+                ? `${board.passCount} ${board.passCount === 1 ? 'Pass' : 'Passes'} · ${board.nextLeafIndex} note ${board.nextLeafIndex === 1 ? 'leaf' : 'leaves'}`
+                : '—'}
+            </span>
+          </div>
+          <div className="cx-kv">
+            <span className="cx-kv-label">Spend verifier</span>
+            <span className="cx-kv-value">
+              {!board || board.error ? '—' : board.spendVerifierReady
+                ? `Registered (${board.spendVerifier ? shortAddress(board.spendVerifier) : 'active'})`
+                : 'Not registered yet'}
+            </span>
+          </div>
         </div>
-        <div className="cx-kv">
-          <span className="cx-kv-label">CalyxPasses</span>
-          <span className="cx-kv-value cx-mono">{board?.passes ? shortAddress(board.passes) : '—'}</span>
-        </div>
-        <div className="cx-kv">
-          <span className="cx-kv-label">Deposits / leaves</span>
-          <span className="cx-kv-value">
-            {board && !board.error
-              ? `${board.passCount} ${board.passCount === 1 ? 'Pass' : 'Passes'} · ${board.nextLeafIndex} note ${board.nextLeafIndex === 1 ? 'leaf' : 'leaves'}`
-              : '—'}
-          </span>
-        </div>
-        <div className="cx-kv">
-          <span className="cx-kv-label">Spend verifier</span>
-          <span className="cx-kv-value">
-            {!board || board.error ? '—' : board.spendVerifierReady
-              ? `Registered (${board.spendVerifier ? shortAddress(board.spendVerifier) : 'active'})`
-              : 'Not registered yet'}
-          </span>
-        </div>
-      </div>
 
-      <div className="cx-stack" style={{ marginBottom: 12 }}>
-        <div className="cx-kv">
-          <span className="cx-kv-label">Spendable shielded balance</span>
-          <span className="cx-kv-value">Unavailable on v2</span>
+        <div className="cx-stack" style={{ marginBottom: 12 }}>
+          <div className="cx-kv">
+            <span className="cx-kv-label">Spendable shielded balance</span>
+            <span className="cx-kv-value">Unavailable on v2</span>
+          </div>
+          <div className="cx-kv">
+            <span className="cx-kv-label">Your open deposits · latest 20 Passes</span>
+            <span className="cx-kv-value">{shieldKeys && vault && !vaultError && board && !board.error && !loading
+              ? formatToken(openAmount, board.decimals, board.tokenSymbol) : '—'}</span>
+          </div>
         </div>
-        <div className="cx-kv">
-          <span className="cx-kv-label">Your open deposits · latest 20 Passes</span>
-          <span className="cx-kv-value">{shieldKeys && vault && !vaultError && board && !board.error && !loading
-            ? formatToken(openAmount, board.decimals, board.tokenSymbol) : '—'}</span>
-        </div>
-        <p style={{ fontSize: 12, color: 'var(--cx-muted)' }}>
+        <p style={{ fontSize: 15, color: 'var(--cx-muted)' }}>
           Only open deposits matching your unlocked notes appear here. Deposits are public.
           Unlock Shield on each network to encrypt older notes for this wallet.
         </p>
         {address && !shieldKeys && (
-          <button type="button" className="cx-btn cx-btn-primary cx-btn-sm"
+          <button type="button" className="cx-btn cx-btn-primary" style={{ justifySelf: 'start' }}
             onClick={() => void unlockShield()} disabled={shieldUnlocking}>
-            <KeyRound size={13} /> {shieldUnlocking ? 'Waiting for the wallet…' : 'Unlock Shield to manage Pass notes'}
+            <KeyRound size={16} /> {shieldUnlocking ? 'Waiting for the wallet…' : 'Unlock Shield to manage Pass notes'}
           </button>
         )}
         {vaultError && <p role="alert">Could not open or migrate every note. Keep your browser data. Check the wallet and storage settings, or restore a matching encrypted backup.</p>}
@@ -290,7 +292,7 @@ export function PassesPanel() {
       </div>
       <div className="cx-alert" role="note" style={{ marginBottom: 12 }}>
         <p>
-          <AlertTriangle size={13} /> Funding and acceptance are disabled. The deployed v2 contract
+          <AlertTriangle size={16} /> Funding and acceptance are disabled. The deployed v2 contract
           cannot redeem accepted Passes, and the newer proof format cannot spend v2 notes.
           A creator can ragequit an open Pass after the delay while
           the deposit label remains unapproved. Restoring a backup does not unlock funds.
@@ -311,9 +313,9 @@ export function PassesPanel() {
       <div className="cx-divider" style={{ margin: '16px 0 14px' }} />
       <p className="cx-eyebrow">Recent Passes on this testnet</p>
       {loading && !board ? (
-        <p style={{ margin: '8px 0 0', color: 'var(--cx-muted)', fontSize: 11 }}>Reading Passes…</p>
+        <p style={{ margin: '8px 0 0', color: 'var(--cx-muted)', fontSize: 14 }}>Reading Passes…</p>
       ) : recent.length === 0 ? (
-        <p style={{ margin: '8px 0 0', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
+        <p style={{ margin: '8px 0 0', color: 'var(--cx-muted)', fontSize: 14, lineHeight: 1.55 }}>
           {board?.error ? 'Pass history unavailable.' : 'No Passes have been created on this testnet pool yet.'}
         </p>
       ) : (
@@ -330,14 +332,14 @@ export function PassesPanel() {
               >
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
                   <div>
-                    <strong style={{ fontSize: 12 }}>{passName(item.kind)} #{item.passId.toString()}</strong>
-                    <span className="cx-eyebrow" style={{ display: 'block', margin: '2px 0 0', fontSize: 9 }}>
+                    <strong style={{ fontSize: 15 }}>{passName(item.kind)} #{item.passId.toString()}</strong>
+                    <span className="cx-eyebrow" style={{ display: 'block', margin: '2px 0 0', fontSize: 13 }}>
                       {passLabel(item.kind)}
                     </span>
                   </div>
                   <span className="cx-tag">{PASS_STATE[item.state] ?? item.state}</span>
                 </div>
-                <div style={{ marginTop: 8, color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.6 }}>
+                <div style={{ marginTop: 8, color: 'var(--cx-muted)', fontSize: 14, lineHeight: 1.6 }}>
                   <div>
                     Amount: <strong>{board ? formatToken(item.amount, board.decimals, board.tokenSymbol) : item.amount.toString()}</strong>
                     {' · '}Creator {shortAddress(item.creator)}

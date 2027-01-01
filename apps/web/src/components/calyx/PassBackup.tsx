@@ -58,16 +58,16 @@ export function PassBackup({ vault, count, refresh }: { vault: PassVault; count:
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="cx-btn cx-btn-ghost cx-btn-sm" disabled={busy || !count} type="button"
           onClick={() => { setMode('backup'); setMessage(''); }}>
-          <Download size={13} /> Back up {count} Pass record{count === 1 ? '' : 's'}
+          <Download size={16} /> Back up {count} Pass record{count === 1 ? '' : 's'}
         </button>
         <button className="cx-btn cx-btn-ghost cx-btn-sm" type="button" disabled={busy}
           onClick={() => { setMode('restore'); setMessage(''); }}>
-          <Upload size={13} /> Restore backup
+          <Upload size={16} /> Restore backup
         </button>
       </div>
       {mode && (
         <form className="cx-stack" key={mode} style={{ marginTop: 12 }} onSubmit={e => { e.preventDefault(); void submit(); }}>
-          <p style={{ fontSize: 12, color: 'var(--cx-muted)' }}>
+          <p style={{ fontSize: 15, color: 'var(--cx-muted)' }}>
             Backups include drafts and closed Passes for this wallet and network. Restore requires the same Shield keys.
             There is no recovery service for lost passphrases.
             {mode === 'restore' && ' Restore can replace damaged records with matching notes from this backup.'}
@@ -89,7 +89,7 @@ export function PassBackup({ vault, count, refresh }: { vault: PassVault; count:
           </div>
         </form>
       )}
-      {message && <p role="status" style={{ fontSize: 12, marginTop: 8 }}>{message}</p>}
+      {message && <p role="status" style={{ fontSize: 15, marginTop: 8 }}>{message}</p>}
     </div>
   );
 }

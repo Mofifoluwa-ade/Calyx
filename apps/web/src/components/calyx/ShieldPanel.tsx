@@ -180,7 +180,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
         </div>
       ) : !shieldKeys ? (
         <>
-          <p style={{ margin: '0 0 12px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.6 }}>
+          <p style={{ margin: '0 0 12px', color: 'var(--cx-muted)', fontSize: 14, lineHeight: 1.6 }}>
             Check both prompts for “Derive my Calyx Shield private keys”. Signatures stay in this tab.
             Only sign on the trusted Calyx app. Never share either signature.
           </p>
@@ -190,7 +190,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
             onClick={() => void unlockShield()}
             disabled={shieldUnlocking}
           >
-            <KeyRound size={14} /> {shieldUnlocking ? 'Waiting for the wallet…' : 'Unlock Shield keys'}
+            <KeyRound size={16} /> {shieldUnlocking ? 'Waiting for the wallet…' : 'Unlock Shield keys'}
           </button>
         </>
       ) : (
@@ -198,7 +198,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
           <div className="cx-stack" style={{ marginBottom: 14 }}>
             <div className="cx-kv">
               <span className="cx-kv-label">Shield meta-address</span>
-              <span className="cx-kv-value cx-mono" style={{ wordBreak: 'break-all', fontSize: 10, lineHeight: 1.5 }}>
+              <span className="cx-kv-value cx-mono" style={{ wordBreak: 'break-all', fontSize: 14, lineHeight: 1.5 }}>
                 {metaUri}
               </span>
             </div>
@@ -214,10 +214,10 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={() => void copyMeta()}>
-              {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy meta-address'}
+              {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy meta-address'}
             </button>
             <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={lockShield}>
-              <Lock size={13} /> Lock Shield keys
+              <Lock size={16} /> Lock Shield keys
             </button>
             {!compact && (
               <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={() => void refreshBalances()} disabled={refreshing}>
@@ -231,13 +231,13 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
               <div className="cx-divider" style={{ marginBottom: 14 }} />
               <p className="cx-eyebrow">Shield worker sessions</p>
               {workerSessions.length === 0 ? (
-                <p style={{ margin: '6px 0 0', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
+                <p style={{ margin: '6px 0 0', color: 'var(--cx-muted)', fontSize: 14, lineHeight: 1.55 }}>
                   {!data || data.error ? 'Worker history unavailable. Refresh to retry.' :
                     'No matching workers in the loaded history. After a Shield claim, check here for payouts.'}
                 </p>
               ) : (
                 <>
-                  <label style={{ display: 'block', marginBottom: 10, color: 'var(--cx-muted)', fontSize: 10, fontWeight: 700 }}>
+                  <label style={{ display: 'block', marginBottom: 10, color: 'var(--cx-muted)', fontSize: 14, fontWeight: 700 }}>
                     Public withdrawal address · using your connected wallet links it to this worker
                     <input
                       type="text"
@@ -255,7 +255,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
                         border: '1px solid var(--cx-line)',
                         background: 'var(--cx-bg)',
                         color: 'var(--cx-ink)',
-                        fontSize: 11,
+                        fontSize: 14,
                       }}
                     />
                   </label>
@@ -268,7 +268,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
                       return (
                         <div key={session.sessionId} className="cx-activity-row" style={{ cursor: 'default' }}>
                           <span className="cx-activity-icon" aria-hidden="true">
-                            <ShieldCheck size={15} />
+                            <ShieldCheck size={16} />
                           </span>
                           <span className="cx-activity-main">
                             <span className="cx-activity-label">
@@ -301,7 +301,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
                       );
                     })}
                   </div>
-                  <p style={{ margin: '10px 0 0', color: 'var(--cx-faint)', fontSize: 10, lineHeight: 1.5 }}>
+                  <p style={{ margin: '10px 0 0', color: 'var(--cx-faint)', fontSize: 14, lineHeight: 1.5 }}>
                     Withdrawals are public token transfers to the recipient you choose. Prefer a fresh address
                     you do not reuse with the rest of your activity.
                   </p>

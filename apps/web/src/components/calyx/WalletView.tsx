@@ -5,13 +5,13 @@ import { useEffect, useState } from 'react';
 import type { Address } from 'viem';
 import {
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   Coins,
   ExternalLink,
   Lock,
   LogOut,
   RefreshCw,
-  Send,
   Wallet,
 } from 'lucide-react';
 import { formatToken, readClaimable, withdrawClaimableOnChain } from '@/lib/session';
@@ -96,13 +96,11 @@ export function WalletView() {
       setWithdrawing(false);
     }
   };
-  const usdBalance = balance != null ? `$${balance}` : null;
 
   return (
     <main className="cx-page">
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
-          <p className="cx-eyebrow">Wallet · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
           <h1 className="cx-title">Wallet and <em>escrow.</em></h1>
           <p className="cx-lead">
             {chainId === 97 ? 'BSC Testnet uses Nym Private Agent Mode for agents.' : 'Your wallet balance and per-session earnings are separate. Both are visible on-chain.'}
@@ -113,54 +111,51 @@ export function WalletView() {
             <RefreshCw size={14} className={loading ? 'cx-spin' : ''} /> Refresh
           </button>
           <Link href="/app/new" className="cx-btn cx-btn-primary">
-            <Coins size={14} /> New session
+            <Coins size={16} /> New session
           </Link>
         </div>
       </header>
 
-      <section className="cx-hero cx-accounts">
+      <section className="cx-accounts" aria-label="Balances">
         <WorkerAccount />
-        <div className="cx-balance-ticket">
-          <div className="cx-balance-top"><span>Public wallet</span><ChainLogo chainId={chainId} size={16} /></div>
-          <div className="cx-wallet-hero-amount">
-            {balance ?? (address && loading ? '…' : '—')}
-            <small>{symbol}</small>
-          </div>
-          {usdBalance && (
-            <div className="cx-wallet-hero-usd">≈ {usdBalance} USD · live on-chain</div>
+        <div className="cx-slip cx-account">
+        <div className="cx-part cx-part-top">
+          <div className="cx-account-top"><span>Public wallet</span><span><ChainLogo chainId={chainId} size={18} /> {chain?.name ?? 'Testnet'}</span></div>
+          {address && balance != null ? (
+            <div className="cx-account-figure">{balance}<small>{symbol}</small></div>
+          ) : (
+            <h2 className="cx-account-value">{!address ? 'Not connected' : loading ? 'Reading…' : 'Unavailable'}</h2>
           )}
-          <p className="cx-balance-caption">
+          <p className="cx-account-copy">
             {address
               ? loading && !data
                 ? `Reading live balance from ${chain?.name ?? 'the chain'}…`
-                : `${chain?.name ?? 'Testnet'} · ${contractsReady ? 'escrow is live · balance read directly from the token contract' : 'escrow address is not set on this build'}`
+                : contractsReady ? (balance != null ? 'Read live from the token contract.' : 'The balance could not be read. Refresh to retry.') : 'The escrow address is not set on this build.'
               : 'Connect a wallet to read its testnet balance and sessions.'}
           </p>
-        <div className="cx-hero-actions">
+        </div>
+        <div className="cx-part cx-part-foot"><div className="cx-hero-actions">
           {address ? (
             <>
               {claimable != null && claimable > 0n && (
                 <button type="button" className="cx-btn cx-btn-mint" onClick={() => void withdrawClaimable()} disabled={withdrawing || needsNetworkSwitch}>
-                  <ArrowDownLeft size={14} /> {withdrawing ? 'Withdrawing…' : `Withdraw publicly · ${formatToken(claimable, decimals, symbol)}`}
+                  <ArrowDownLeft size={16} /> {withdrawing ? 'Withdrawing…' : `Withdraw publicly · ${formatToken(claimable, decimals, symbol)}`}
                 </button>
               )}
               {contractsReady && (
                 <button type="button" className="cx-btn cx-btn-mint" onClick={() => void requestFaucet()} disabled={faucetLoading || needsNetworkSwitch}>
-                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
+                  <Coins size={16} /> {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
                 </button>
               )}
-              <button type="button" className="cx-btn cx-btn-ghost" onClick={() => void refresh()} disabled={loading}>
-                <RefreshCw size={14} className={loading ? 'cx-spin' : ''} /> {loading ? 'Reading…' : 'Refresh'}
-              </button>
               {explorer && (
                 <a className="cx-btn cx-btn-ghost" href={explorer} target="_blank" rel="noreferrer">
-                  Explorer <ExternalLink size={13} />
+                  Explorer <ExternalLink size={16} />
                 </a>
               )}
             </>
           ) : (
             <button type="button" className="cx-btn cx-btn-mint" onClick={() => void connect()} disabled={connecting}>
-              <Wallet size={14} /> {connecting ? 'Connecting…' : 'Connect wallet'}
+              <Wallet size={16} /> {connecting ? 'Connecting…' : 'Connect wallet'}
             </button>
           )}
           {needsNetworkSwitch && (
@@ -169,6 +164,7 @@ export function WalletView() {
             </button>
           )}
         </div></div>
+        </div>
       </section>
 
       {(claimableError || readFailed) && (
@@ -185,45 +181,40 @@ export function WalletView() {
       )}
 
       <PaymentTools label="Public activity" sections={['payouts', 'payments', 'recovery']}>
-      <section className="cx-stats" aria-label="Wallet summary">
+      <section className="cx-ledger" style={{ marginTop: 0 }} aria-label="Wallet summary">
         <StatCard
           label="Still locked"
           value={ready ? formatToken(locked, decimals, '') : '—'}
           unit={ready ? symbol : undefined}
           sub="Open sessions on this wallet"
-          icon={<Lock size={13} />}
         />
         <StatCard
           label="Released"
           value={ready ? formatToken(released, decimals, '') : '—'}
           unit={ready ? symbol : undefined}
           sub="Settled to workers"
-          icon={<Send size={13} />}
         />
         <StatCard
           label="Sessions"
           value={ready ? sessions.length : '—'}
           sub={address ? 'Opened or claimed' : 'Connect to read'}
-          icon={<Wallet size={13} />}
         />
         <StatCard
           label="Local briefs"
           value={Object.keys(notes).length}
           sub="Stored in this browser"
-          icon={<ArrowDownLeft size={13} />}
         />
       </section>
 
-      <div className="cx-grid-2 cx-layout-main">
-        <section className="cx-card cx-panel">
-          <div className="cx-panel-head">
+      <div className="cx-layout-main">
+        <section>
+          <div className="cx-section-head">
             <div>
-              <p className="cx-eyebrow">Activity</p>
-              <h2>Escrow sessions</h2>
+              <h2 className="cx-h2">Escrow sessions</h2>
               <p>Every session this wallet opened or claimed.</p>
             </div>
             <Link href="/app/work" className="cx-btn cx-btn-ghost cx-btn-sm">
-              Work board <ArrowUpRight size={12} />
+              Work board <ArrowRight size={16} />
             </Link>
           </div>
 
@@ -236,6 +227,8 @@ export function WalletView() {
             />
           ) : loading && sessions.length === 0 ? (
             <div className="cx-skeleton" aria-label="Loading wallet sessions"><i /><i /><i /></div>
+          ) : !data || data.error ? (
+            <EmptyState title="Sessions unavailable" description="Check your network and refresh to read this wallet’s sessions." />
           ) : sessions.length === 0 ? (
             <EmptyState
               title="No escrow sessions on this wallet"
@@ -254,7 +247,7 @@ export function WalletView() {
                     className="cx-activity-row"
                   >
                     <span className="cx-activity-icon" aria-hidden="true">
-                      {session.state === 2 ? <ArrowUpRight size={15} /> : session.state === 3 ? <ArrowDownLeft size={15} /> : <Lock size={15} />}
+                      {session.state === 2 ? <ArrowUpRight size={18} /> : session.state === 3 ? <ArrowDownLeft size={18} /> : <Lock size={18} />}
                     </span>
                     <span className="cx-activity-main">
                       <span className="cx-activity-label">
@@ -276,13 +269,12 @@ export function WalletView() {
           )}
         </section>
 
-        <div className="cx-stack-16">
+        <div className="cx-stack">
           <section className="cx-card cx-panel">
-            <p className="cx-eyebrow">Connection</p>
-            <h2 style={{ margin: '0 0 6px', fontSize: 15, letterSpacing: '-0.03em' }}>
-              {address ? shortAddress(address) : 'No wallet connected'}
+            <h2 className="cx-side-title" style={{ marginBottom: 8 }}>
+              {address ? <span className="cx-mono">{shortAddress(address)}</span> : 'No wallet connected'}
             </h2>
-            <p style={{ margin: '0 0 14px', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.5 }}>
+            <p className="cx-small" style={{ marginBottom: 20 }}>
               {address
                 ? `Reading ${chain?.name ?? 'this testnet'} with chain id ${chainId}.`
                 : 'Connect an EVM wallet to open, claim, and settle sessions.'}
@@ -313,12 +305,12 @@ export function WalletView() {
                   </button>
                 )}
                 <button type="button" className="cx-btn cx-btn-ghost cx-btn-block" onClick={disconnect}>
-                  <LogOut size={14} /> Forget this wallet
+                  <LogOut size={16} /> Forget this wallet
                 </button>
               </div>
             ) : (
               <button type="button" className="cx-btn cx-btn-primary cx-btn-block" onClick={() => void connect()} disabled={connecting}>
-                <Wallet size={14} /> {connecting ? 'Connecting…' : 'Connect wallet'}
+                <Wallet size={16} /> {connecting ? 'Connecting…' : 'Connect wallet'}
               </button>
             )}
           </section>

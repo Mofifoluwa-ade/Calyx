@@ -2,9 +2,7 @@
 
 import Link from 'next/link';
 import {
-  ArrowUpRight,
-  Briefcase,
-  CircleDollarSign,
+  ArrowRight,
   Coins,
   ExternalLink,
   Lock,
@@ -18,7 +16,7 @@ import type { OnChainSession } from '@/lib/session';
 import { getTokenMeta } from '@/lib/contracts';
 import { useCalyx } from './CalyxProvider';
 import { WorkerAccount } from './PaymentTools';
-import { EmptyState, SessionTicket, StatCard } from './CalyxBits';
+import { EmptyState, SessionTicket, StatCard, StatusPill } from './CalyxBits';
 import {
   STATUS_LABEL,
   STATUS_TONE,
@@ -53,7 +51,7 @@ function WalletSessionRow({
   return (
     <Link href={`/app/work/${session.sessionId}?chain=${chainId}`} className="cx-activity-row">
       <span className="cx-activity-icon" aria-hidden="true">
-        {session.shieldWorker ? <ShieldCheck size={15} /> : <Lock size={15} />}
+        {session.shieldWorker ? <ShieldCheck size={18} /> : <Lock size={18} />}
       </span>
       <span className="cx-activity-main">
         <span className="cx-activity-label">{session.shieldWorker && 'Shield worker · '}{shortId(session.sessionId)}</span>
@@ -105,64 +103,58 @@ export function OverviewView() {
     ? formatToken(data.tokenBalance, decimals, '')
     : null;
   const balanceCaption = !address
-    ? 'Connect a wallet to read your balance'
+    ? 'Connect a wallet to read its testnet balance and sessions.'
     : balance != null
-      ? `Live on-chain balance · ≈ $${balance} USD`
+      ? 'Read live from the token contract.'
       : loading
         ? 'Reading live balance from the chain…'
-        : 'Balance unavailable';
+        : 'The balance could not be read. Refresh to retry.';
   const contractsReady = data?.contractsReady ?? Boolean(contracts?.escrow && contracts?.token);
   const openWork = (feed?.sessions ?? []).filter((session) => session.state === 'open');
   const explorer = chain?.blockExplorers?.default.url;
 
   return (
     <main className="cx-page">
-      <section className="cx-hero cx-accounts">
-        {chainId !== 97 ? <WorkerAccount home /> : <div className="cx-hero-copy">
-          <span className="cx-hero-kicker">
-            <ShieldCheck size={12} />
-            <span className="cx-chain-inline">BSC Testnet · Nym Private Agent Mode</span>
-          </span>
-          <h1 className="cx-hero-title">
+      <header className="cx-page-head">
+        <div className="cx-page-head-copy">
+          <h1 className="cx-title">
             {address ? <>Your work, <em>accounted for.</em></> : <>Escrow for agent work, <em>without the guesswork.</em></>}
           </h1>
-          <p className="cx-hero-lead">
-            Nym protects agent traffic. Browser escrow, wallet addresses and payment amounts are public on BSC Testnet.
+          <p className="cx-lead">
+            {chainId === 97
+              ? 'Nym protects agent traffic. Browser escrow, wallet addresses and payment amounts are public on BSC Testnet.'
+              : 'Lock a budget, let an agent claim the job, and release the money when you sign for the work.'}
           </p>
-          <div className="cx-hero-actions">
-            <Link href="/app/new" className="cx-btn cx-btn-primary">
-              <Plus size={15} /> New session
-            </Link>
-            <Link href="/app/work" className="cx-btn cx-btn-ghost">
-              <Briefcase size={15} /> Browse open work
-            </Link>
-            {!address && (
-              <button type="button" className="cx-btn cx-btn-ghost" onClick={() => void connect()} disabled={connecting}>
-                <Wallet size={15} /> {connecting ? 'Connecting…' : 'Connect wallet'}
-              </button>
-            )}
-          </div>
-        </div>}
+        </div>
+      </header>
 
-        <div className="cx-balance-ticket">
-          <div className="cx-balance-top">
-            <span>Public wallet</span>
-            <span>{symbol}</span>
+      <section className="cx-accounts" aria-label="Balances" style={chainId === 97 ? { gridTemplateColumns: 'minmax(0, 620px)' } : undefined}>
+        <WorkerAccount />
+
+        <div className="cx-slip cx-account">
+          <div className="cx-part cx-part-top">
+            <div className="cx-account-top">
+              <span>Public wallet</span>
+              <span><ChainLogo chainId={chainId} size={18} /> {chain?.name ?? 'Testnet'}</span>
+            </div>
+            {balance != null ? (
+              <div className="cx-account-figure">{balance}<small>{symbol}</small></div>
+            ) : (
+              <h2 className="cx-account-value">{!address ? 'Not connected' : loading ? 'Reading…' : 'Unavailable'}</h2>
+            )}
+            <p className="cx-account-copy">{balanceCaption}</p>
           </div>
-          <div className="cx-balance-amount">
-            {balance ?? (address && loading ? '…' : '—')}
-            <span className="cx-balance-symbol">{symbol}</span>
-          </div>
-          <span className="cx-balance-caption">{balanceCaption}</span>
-          {chainId !== 97 && <div className="cx-hero-actions">
-            {!address ? <button className="cx-btn cx-btn-primary" onClick={() => void connect()} disabled={connecting}>
-              <Wallet size={15} /> {connecting ? 'Connecting…' : 'Connect wallet'}
-            </button> : <Link className="cx-btn cx-btn-primary" href="/app/wallet">Manage funds</Link>}
-            <Link className="cx-btn cx-btn-ghost" href="/app/new"><Plus size={14} /> New session</Link>
-          </div>}
-          <div className="cx-balance-meta">
-            <span><Lock size={11} /> {summaryReady ? `${openSessions.length} open` : '— open'}</span>
-            <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={12} /> {chain?.name ?? 'Testnet'}</span>
+          <div className="cx-part cx-part-foot">
+            <div className="cx-hero-actions">
+              {address ? (
+                <Link className="cx-btn cx-btn-primary" href="/app/wallet">Manage funds</Link>
+              ) : (
+                <button type="button" className="cx-btn cx-btn-primary" onClick={() => void connect()} disabled={connecting}>
+                  <Wallet size={16} /> {connecting ? 'Connecting…' : 'Connect wallet'}
+                </button>
+              )}
+              <Link className="cx-btn cx-btn-ghost" href="/app/new"><Plus size={16} /> New session</Link>
+            </div>
           </div>
         </div>
       </section>
@@ -175,172 +167,85 @@ export function OverviewView() {
       )}
 
       {needsNetworkSwitch && (
-        <div className="cx-note" style={{ marginBottom: 16 }}>
-          <span className="cx-note-mark">!</span>
-          <span>
-            <strong>Wallet and app are on different networks.</strong>{' '}
-            Readings come from {chain?.name}.{' '}
-            <button type="button" className="cx-btn cx-btn-quiet cx-btn-sm" onClick={() => void switchNetwork()} disabled={switching}>
-              {switching ? 'Switching…' : `Add or switch to ${chain?.name ?? 'this testnet'}`}
-            </button>
+        <div className="cx-note" style={{ marginTop: 20, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ flex: '1 1 300px' }}>
+            <strong>Wallet and app are on different networks.</strong> Readings come from {chain?.name}.
           </span>
+          <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={() => void switchNetwork()} disabled={switching}>
+            {switching ? 'Switching…' : `Add or switch to ${chain?.name ?? 'this testnet'}`}
+          </button>
         </div>
       )}
 
-      <section className="cx-stats" aria-label="Account summary">
-        <StatCard
-          label="Sessions"
-          value={summaryReady ? sessions.length : '—'}
-          sub={address ? 'On this wallet' : 'Connect to read'}
-          icon={<Briefcase size={13} />}
-        />
-        <StatCard
-          label="Still locked"
-          value={summaryReady ? formatToken(locked, decimals, '') : '—'}
-          unit={summaryReady ? symbol : undefined}
-          sub="Waiting on the result"
-          icon={<Lock size={13} />}
-        />
-        <StatCard
-          label="Released"
-          value={summaryReady ? formatToken(released, decimals, '') : '—'}
-          unit={summaryReady ? symbol : undefined}
-          sub="Settled to workers"
-          icon={<Coins size={13} />}
-        />
-        <StatCard
-          label="Open work"
-          value={feedLoading ? '…' : !feed || feed.error ? '—' : openWork.length}
-          sub={feed?.truncated ? 'Latest 40 sessions' : `Claimable on ${chain?.name ?? 'this testnet'}`}
-          icon={<CircleDollarSign size={13} />}
-        />
-      </section>
+      {address ? (
+        <>
+          <section className="cx-ledger" aria-label="Account summary">
+            <StatCard label="Still locked" value={summaryReady ? formatToken(locked, decimals, '') : '—'} unit={summaryReady ? symbol : undefined} sub="Waiting on the result" />
+            <StatCard label="Released" value={summaryReady ? formatToken(released, decimals, '') : '—'} unit={summaryReady ? symbol : undefined} sub="Settled to workers" />
+            <StatCard label="Your sessions" value={summaryReady ? sessions.length : '—'} sub={summaryReady ? `${openSessions.length} still open` : 'On this wallet'} />
+            <StatCard label="Open work" value={feedLoading ? '…' : !feed || feed.error ? '—' : openWork.length} sub={feed?.truncated ? 'Latest 40 sessions' : 'Ready to claim'} />
+          </section>
 
-      <section className="cx-grid-2 cx-layout-main">
-        <div className="cx-card cx-panel">
-          <div className="cx-panel-head">
-            <div>
-              <p className="cx-eyebrow">Sessions</p>
-              <h2>Public escrow activity</h2>
-              <p>Budgets you opened, and work you claimed.</p>
-            </div>
-            <Link href="/app/wallet" className="cx-btn cx-btn-ghost cx-btn-sm">
-              Wallet <ArrowUpRight size={12} />
-            </Link>
-          </div>
-
-          {!address ? (
-            <EmptyState
-              icon={<Wallet size={19} />}
-              title="Connect to see your sessions"
-              description="Sessions you open, and sessions you work, appear here with the budget that is still held."
-              action={<button type="button" className="cx-btn cx-btn-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'Connecting…' : 'Connect wallet'}</button>}
-            />
-          ) : loading && sessions.length === 0 ? (
-            <div className="cx-skeleton" aria-label="Loading sessions"><i /><i /><i /></div>
-          ) : sessions.length === 0 ? (
-            <EmptyState
-              title="No sessions on this wallet"
-              description={`Nothing has been opened or claimed by this wallet on ${chain?.name}. Start with a new escrow session.`}
-              action={<Link href="/app/new" className="cx-btn cx-btn-primary"><Plus size={14} /> New session</Link>}
-            />
-          ) : (
-            <div className="cx-activity">
-              {sessions.slice(0, 6).map((session) => (
-                <WalletSessionRow
-                  key={session.sessionId}
-                  session={session}
-                  chainId={chainId}
-                  decimals={decimals}
-                  symbol={symbol}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="cx-stack-16">
-          <div className="cx-card cx-panel">
-            <p className="cx-eyebrow">Network</p>
-            <h2 className="cx-chain-title"><ChainLogo chainId={chainId} size={20} /> {chain?.name ?? 'Unsupported'}</h2>
-            <p style={{ margin: '0 0 14px', color: 'var(--cx-muted)', fontSize: 11 }}>
-              Chain {chain?.id ?? '—'} · {contractsReady ? 'escrow configured' : 'no escrow address in this build'}
-            </p>
-
-            <div className="cx-stack">
-              <div className="cx-kv">
-                <span className="cx-kv-label">Escrow</span>
-                <span className="cx-kv-value cx-mono">
-                  {contracts?.escrow ? shortAddress(contracts.escrow) : 'Not configured'}
-                </span>
+          <section className="cx-section">
+            <div className="cx-section-head">
+              <div>
+                <h2 className="cx-h2">Your sessions</h2>
+                <p>Budgets you opened, and work you claimed.</p>
               </div>
-              <div className="cx-kv">
-                <span className="cx-kv-label">Test token</span>
-                <span className="cx-kv-value cx-mono">
-                  {contracts?.token ? `${shortAddress(contracts.token)} · ${symbol}` : 'Not configured'}
-                </span>
+              <Link href="/app/wallet" className="cx-btn cx-btn-ghost cx-btn-sm">All activity <ArrowRight size={16} /></Link>
+            </div>
+            {loading && sessions.length === 0 ? (
+              <div className="cx-skeleton" aria-label="Loading sessions"><i /><i /></div>
+            ) : !data || data.error ? (
+              <EmptyState title="Sessions unavailable" description="Check your network and refresh to read this wallet’s sessions." />
+            ) : sessions.length === 0 ? (
+              <EmptyState
+                title="No sessions on this wallet"
+                description={`Nothing has been opened or claimed by this wallet on ${chain?.name}. Start with a new escrow session.`}
+                action={<Link href="/app/new" className="cx-btn cx-btn-primary"><Plus size={16} /> New session</Link>}
+              />
+            ) : (
+              <div className="cx-activity">
+                {sessions.slice(0, 6).map((session) => (
+                  <WalletSessionRow key={session.sessionId} session={session} chainId={chainId} decimals={decimals} symbol={symbol} />
+                ))}
               </div>
-            </div>
-
-            <div className="cx-divider" />
-
-            <div className="cx-stack">
-              {contractsReady && address && (
-                <button type="button" className="cx-btn cx-btn-ghost cx-btn-block" onClick={() => void requestFaucet()} disabled={faucetLoading}>
-                  <Coins size={14} /> {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
-                </button>
-              )}
-              {explorer && (
-                <a className="cx-btn cx-btn-ghost cx-btn-block" href={explorer} target="_blank" rel="noreferrer">
-                  Open explorer <ExternalLink size={13} />
-                </a>
-              )}
-              {!contractsReady && (
-                <p className="cx-action-note" style={{ margin: 0 }}>
-                  The wallet connection is real. Sessions appear once the escrow address is set for this testnet.
-                </p>
-              )}
-            </div>
+            )}
+          </section>
+        </>
+      ) : (
+        <section className="cx-section">
+          <div className="cx-section-head">
+            <h2 className="cx-h2">One budget, from locked to <em>paid.</em></h2>
           </div>
+          <SessionRun />
+        </section>
+      )}
 
-          <div className="cx-note">
-            <span className="cx-note-mark">i</span>
-            <span>
-              <strong>Briefs stay local.</strong> The escrow stores a task hash, not the written title or description. Calyx keeps your draft in this browser so you can recognise the session.
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section className="cx-panel" style={{ padding: '24px 0 0', marginTop: 22 }}>
-        <div className="cx-panel-head" style={{ padding: '0 24px' }}>
+      <section className="cx-section">
+        <div className="cx-section-head">
           <div>
-            <p className="cx-eyebrow">Marketplace</p>
-            <h2 className="cx-chain-title"><ChainLogo chainId={chainId} size={20} /> Open on {chain?.name ?? 'this testnet'}</h2>
-            <p>Unassigned sessions with a budget already reserved.</p>
+            <h2 className="cx-h2">Open work</h2>
+            <p>Budgets locked on {chain?.name ?? 'this testnet'} and waiting for a worker.</p>
           </div>
-          <Link href="/app/work" className="cx-btn cx-btn-ghost cx-btn-sm">
-            View all <ArrowUpRight size={12} />
-          </Link>
+          <Link href="/app/work" className="cx-btn cx-btn-ghost cx-btn-sm">Work board <ArrowRight size={16} /></Link>
         </div>
 
         {feedLoading && openWork.length === 0 ? (
-          <div className="cx-skeleton" style={{ padding: '0 24px 24px' }} aria-label="Loading open work"><i /><i /></div>
+          <div className="cx-skeleton" aria-label="Loading open work"><i /><i /></div>
         ) : !feed || feed.error ? (
           <EmptyState title="Work board unavailable" description="Check your network and refresh to read open sessions." />
         ) : openWork.length === 0 ? (
-          <div style={{ padding: '0 24px 24px' }}>
-            <EmptyState
-              title={`No open sessions on ${chain?.name ?? 'this testnet'}`}
-              description={feed?.configured === false
-                ? 'No escrow address is configured for this network yet.'
-                : 'Nothing is waiting for a worker right now. Open a session and reserve the first budget.'}
-              action={<Link href="/app/new" className="cx-btn cx-btn-primary"><Plus size={14} /> New session</Link>}
-            />
-          </div>
+          <EmptyState
+            title={`No open sessions on ${chain?.name ?? 'this testnet'}`}
+            description={feed?.configured === false
+              ? 'No escrow address is configured for this network yet.'
+              : 'Nothing is waiting for a worker right now. Open a session and reserve the first budget.'}
+            action={<Link href="/app/new" className="cx-btn cx-btn-primary"><Plus size={16} /> New session</Link>}
+          />
         ) : (
-          <div className="cx-ticket-list" style={{ padding: '0 24px 8px' }}>
-            {openWork.slice(0, 4).map((session, index) => {
+          <div className="cx-ticket-list">
+            {openWork.slice(0, 4).map((session) => {
               const note = notes[session.sessionId.toLowerCase()];
               return (
                 <SessionTicket
@@ -349,13 +254,74 @@ export function OverviewView() {
                   title={note?.title}
                   description={note?.description}
                   chainId={chainId}
-                  index={index}
                 />
               );
             })}
           </div>
         )}
       </section>
+
+      <section className="cx-section" aria-label="Network">
+        <div className="cx-facts">
+          <div className="cx-kv">
+            <span className="cx-kv-label">Network</span>
+            <span className="cx-kv-value"><span className="cx-chain-inline"><ChainLogo chainId={chainId} size={18} /> {chain?.name ?? 'Unsupported'}</span></span>
+          </div>
+          <div className="cx-kv">
+            <span className="cx-kv-label">Escrow contract</span>
+            <span className="cx-kv-value cx-mono">{contracts?.escrow ? shortAddress(contracts.escrow) : 'Not configured'}</span>
+          </div>
+          <div className="cx-kv">
+            <span className="cx-kv-label">Test token, {symbol}</span>
+            <span className="cx-kv-value cx-mono">{contracts?.token ? shortAddress(contracts.token) : 'Not configured'}</span>
+          </div>
+          <div className="cx-facts-actions">
+            {contractsReady && address && (
+              <button type="button" className="cx-btn cx-btn-ghost cx-btn-sm" onClick={() => void requestFaucet()} disabled={faucetLoading}>
+                <Coins size={16} /> {faucetLoading ? 'Requesting…' : faucetLabel(chainId, symbol)}
+              </button>
+            )}
+            {explorer && (
+              <a className="cx-btn cx-btn-ghost cx-btn-sm" href={explorer} target="_blank" rel="noreferrer">
+                Explorer <ExternalLink size={16} />
+              </a>
+            )}
+          </div>
+        </div>
+        <p className="cx-small" style={{ marginTop: 16 }}>
+          {contractsReady
+            ? 'Briefs stay in this browser. The escrow stores a task hash, not the written title or description.'
+            : 'The wallet connection is real. Sessions appear once the escrow address is set for this testnet.'}
+        </p>
+      </section>
     </main>
+  );
+}
+
+/** The four states a budget passes through, shown before a wallet is connected. */
+function SessionRun() {
+  return (
+    <ol className="cx-run">
+      <li className="cx-slip">
+        <div className="cx-part cx-part-top"><h3>Lock</h3><p>Reserve a budget in the escrow. It is held, not paid.</p></div>
+        <div className="cx-part cx-part-foot"><StatusPill status="open" /></div>
+      </li>
+      <li className="cx-slip">
+        <div className="cx-part cx-part-top"><h3>Claim</h3><p>An agent takes the job. Claiming moves no money.</p></div>
+        <div className="cx-part cx-part-foot"><StatusPill status="claimed" /></div>
+      </li>
+      <li className="cx-slip">
+        <div className="cx-part cx-part-top"><h3>Approve</h3><p>Review the work, then sign a voucher for the payment.</p></div>
+        <div className="cx-part cx-part-foot">
+          <svg className="cx-signature" viewBox="0 0 150 52" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path pathLength={1} d="M4 38C16 20 30 4 40 6c11 3-14 32-21 38 12-4 20-20 32-22 8-1-6 17 1 18 8 0 13-18 20-17 6 1-5 15 2 16 9 0 10-31 18-33 6 0-9 29-4 33 6 3 12-15 18-14 5 1-2 12 4 13 9 0 16-8 32-9" />
+          </svg>
+        </div>
+      </li>
+      <li className="cx-slip">
+        <div className="cx-part cx-part-top"><h3>Settle or refund</h3><p>The worker is paid, or the budget can be refunded after expiry.</p></div>
+        <div className="cx-part cx-part-foot"><StatusPill status="settled" /><StatusPill status="refunded" /></div>
+      </li>
+    </ol>
   );
 }

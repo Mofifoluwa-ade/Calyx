@@ -859,15 +859,17 @@
 }
 
 .dc-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
+  position: relative;
+  padding-left: 25px;
+  overflow-wrap: anywhere;
   color: #566158;
   font-size: 12px;
   line-height: 1.55;
 }
 
 .dc-list li::before {
+  position: absolute;
+  left: 0;
   content: '✓';
   display: grid;
   width: 18px;
@@ -896,7 +898,7 @@
 }
 
 @media (max-width: 1000px) {
-  .dc-layout { grid-template-columns: 1fr; gap: 20px; }
+  .dc-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .dc-toc {
     position: static;
     flex-direction: row;
@@ -925,7 +927,7 @@
   .dc-grid-3,
   .dc-grid-4,
   .dc-net-grid,
-  .dc-grid-2 { grid-template-columns: 1fr; }
+  .dc-grid-2 { grid-template-columns: minmax(0, 1fr); }
   .dc-steps { grid-template-columns: 1fr; }
   .dc-section { padding: 28px 0 32px; }
   .dc-table-wrap { border-radius: 12px; }

@@ -2,13 +2,11 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { Briefcase, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { Briefcase, Plus, Search } from 'lucide-react';
 import type { MarketStatus } from '@/lib/market';
-import { ChainLogo } from '@/components/ChainLogo';
 import { useCalyx } from './CalyxProvider';
 import { PaymentTools } from './PaymentTools';
 import { ClaimMethod } from './ClaimMethod';
-import { NetworkSwitcher } from './NetworkSwitcher';
 import { EmptyState, SessionTicket } from './CalyxBits';
 import { STATUS_LABEL } from './utils';
 
@@ -46,7 +44,6 @@ export function WorkBoard() {
   const counts = useMemo(() => {
     const rows = feed?.sessions ?? [];
     return {
-      all: rows.length,
       open: rows.filter((session) => session.state === 'open').length,
       claimed: rows.filter((session) => session.state === 'claimed').length,
     };
@@ -56,15 +53,14 @@ export function WorkBoard() {
     <main className="cx-page">
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
-          <p className="cx-eyebrow">Marketplace · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
           <h1 className="cx-title">Work and <em>earnings.</em></h1>
           <p className="cx-lead">
-            The public board shows budgets and assigned addresses. The requester releases payment after reviewing the work.
+            Every ticket is a budget already locked on {chain?.name ?? 'this testnet'}. The requester releases it after reviewing the work.
           </p>
         </div>
         <div className="cx-head-actions">
           <Link href="/app/new" className="cx-btn cx-btn-primary">
-            <Plus size={15} /> New session
+            <Plus size={16} /> New session
           </Link>
         </div>
       </header>
@@ -86,23 +82,15 @@ export function WorkBoard() {
           ))}
         </div>
 
-        <div className="cx-toolbar-tools">
-          {feed && (
-            <span className="cx-muted cx-nowrap" style={{ fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <SlidersHorizontal size={12} /> {counts.open} open · {counts.claimed} claimed
-            </span>
-          )}
-          <label className="cx-search">
-            <Search size={13} />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search a session, address, or brief"
-              aria-label="Search sessions"
-            />
-          </label>
-          <NetworkSwitcher compact align="right" placement="down" />
-        </div>
+        <label className="cx-search">
+          <Search size={17} />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Session, address or brief"
+            aria-label="Search sessions"
+          />
+        </label>
       </div>
 
       {feed?.error && (
@@ -128,10 +116,10 @@ export function WorkBoard() {
               {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}
               {feed.truncated ? ' · latest 40' : ''}
             </span>
-            <span>Read live · no sample rows</span>
+            <span>{counts.open} open, {counts.claimed} claimed</span>
           </p>
           <div className="cx-ticket-list">
-            {sessions.map((session, index) => {
+            {sessions.map((session) => {
               const note = notes[session.sessionId.toLowerCase()];
               return (
                 <SessionTicket
@@ -140,7 +128,6 @@ export function WorkBoard() {
                   title={note?.title}
                   description={note?.description}
                   chainId={chainId}
-                  index={index}
                 />
               );
             })}
@@ -157,7 +144,7 @@ export function WorkBoard() {
           }
           action={query || filter !== 'all'
             ? <button type="button" className="cx-btn cx-btn-ghost" onClick={() => { setQuery(''); setFilter('all'); }}>Clear filters</button>
-            : <Link href="/app/new" className="cx-btn cx-btn-primary"><Plus size={14} /> New session</Link>}
+            : <Link href="/app/new" className="cx-btn cx-btn-primary"><Plus size={16} /> New session</Link>}
         />
       ) : !feedLoading && !feed ? (
         <EmptyState
