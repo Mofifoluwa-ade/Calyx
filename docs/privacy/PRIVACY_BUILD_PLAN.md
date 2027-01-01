@@ -53,9 +53,10 @@ disabled.
 | V4 Groth16, custody, screening and browser worker | **Local only, chain 31337** | [Operator handoff](SHIELD_V4_HANDOFF.md), [proof measurements](../../packages/shield-circuits/v4/groth16/README.md); signed payment requests and encrypted recovery | Independent ceremony, operators, live reviewer, public profile, app rollout and migration outstanding; arbitrary ciphertext correctness and legacy key scope remain open |
 | WHIR v4 research profile | **Local research only** | 16 Noir constraint checks, native WHIR proofs and seven real proofs verified in Solidity on Anvil | About 17.25–17.40M verification gas over 3 transactions (profile 4); soundness regime and aggregation open. No public pool has a registered verifier. |
 | Hosted two-operator OHTTP relay/gateway | **Missing** | Code + Anvil E2E exist | No public endpoint or separate operators; configured `/app` fails closed |
-| Note migration operation | **Missing** | Version tags exist | No v1/v2/v3 migration flow |
+| Note migration operation | **Local v2 refund and v4 redeposit** | [Eligibility and recovery](SHIELD_V4_HANDOFF.md#legacy-refunds) | Public linkage; accepted Passes, approved deposits, v1 and v3 excluded |
 | ASP membership tree / screening / timelock rollout | **Partly local only** | v3 timelock/root TTL and v4 reviewer-quorum screening snapshot are local prototypes | Not deployed; no production ASP tree, reviewer policy or appeals process |
-| Work Proofs / scoped disclosure / designated-verifier mode | **Missing** | Design only | No circuits or verifiers |
+| Work Proofs | **Local single-payout minimum** | `work.circom`, reader challenge and confirmed settlement tree | No aggregate or designated-verifier mode |
+| V4 milestone escrow | **Local** | Encrypted agreement, ordered signatures, independent release and expiry | Budget and schedule public; no arbitration |
 | External audit / fuzzing / reproducible build report | **Missing** | Internal unit tests only | Not production-ready |
 
 ## 3. Contract versions and why v3 exists

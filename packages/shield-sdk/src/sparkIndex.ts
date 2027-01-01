@@ -9,6 +9,7 @@ const events = parseAbi([
   'event Spent(bytes32 indexed nullifier)',
   'event LockOpened(uint256 index, address wrapper, uint256 id, uint128 amount, uint256 kind)',
   'event LockClosed(uint256 index)',
+  'event WorkSettled(uint256 indexed index, bytes32 nullifier)',
   'event Matured(uint256 index, uint256 root)',
 ]);
 const abi = parseAbi([
@@ -38,6 +39,7 @@ export async function readSparkSnapshot(client: PublicClient, config: SparkPool,
   const deliveries: SparkDelivery[] = [];
   const locks = new Map<number, SparkFunding & { consumed: boolean }>();
   const spent = new Set<bigint>();
+  const settlements: { index: number; leaf: bigint; amount: bigint; nullifier: bigint }[] = [];
   const matured = new Set<number>();
   let lockChanges = 0n;
   // All event fields are encoded as static ABI words. Authenticate the
@@ -60,7 +62,13 @@ export async function readSparkSnapshot(client: PublicClient, config: SparkPool,
         continue;
       }
       const index = Number(log.args.index);
-      if (log.eventName === 'Matured') {
+      if (log.eventName === 'WorkSettled') {
+        const lock = locks.get(index);
+        if (!lock?.kind || lock.consumed || !deliveries[index]) throw Error('Unknown work settlement.');
+        const nullifier = BigInt(log.args.nullifier);
+        record(5n, log.args.index, nullifier);
+        settlements.push({ index, leaf: deliveries[index].leaf, amount: lock.amount, nullifier });
+      } else if (log.eventName === 'Matured') {
         if (index >= deliveries.length || matured.has(index)) throw Error('Unexpected maturity event.');
         matured.add(index);
       } else if (log.eventName === 'Delivery') {
@@ -100,6 +108,6 @@ export async function readSparkSnapshot(client: PublicClient, config: SparkPool,
   const maturity = matureRoot === undefined ? undefined :
     sparkTree(leaves.map((leaf, index) => matured.has(index) ? leaf : 0n), 'mature');
   if (maturity && maturity.root !== matureRoot) throw Error('Maturity root mismatch.');
-  return { blockNumber, hash, deliveries, pendingDeliveries, locks, spent, approved: [...approved], root, aspRoot,
+  return { blockNumber, hash, deliveries, pendingDeliveries, locks, spent, settlements, approved: [...approved], root, aspRoot,
     maturity, matured };
 }

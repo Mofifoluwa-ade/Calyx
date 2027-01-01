@@ -82,7 +82,7 @@ via_ir = true
   const custody = process.argv.includes('--custody');
   const wallet = process.argv.includes('--wallet');
   assert.ok(!wallet || (custody && process.stdin.isTTY), '--wallet requires --custody and an interactive terminal');
-  run('forge', ['build', 'test/GrothLedger.sol', 'src/privacy/CalyxShieldedPoolV4.sol', '-q'], join(repo, 'contracts'));
+  run('forge', ['build', 'test/GrothLedger.sol', 'src/privacy/CalyxLegacyMigration.sol', '-q'], join(repo, 'contracts'));
   const generated = JSON.parse(readFileSync(file('out/Groth16Verifier.sol/Groth16Verifier.json')));
   const pin = keccak256(generated.deployedBytecode.object);
   if (hash(zkey) === initialSha256) {
@@ -145,7 +145,7 @@ via_ir = true
       return deploy(artifact('GrothLedger', 'GrothLedger'), [a, b, token, verifier.address, pin, queued]);
     }, wallet ? 8545 : 0);
   }
-  if (!wallet) assert.equal(count, custody ? 10 : 7 * modes.length);
+  if (!wallet) assert.equal(count, custody ? 14 : 7 * modes.length);
 }
 
 try {

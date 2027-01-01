@@ -55,6 +55,37 @@ gas, and the payment used 3,601,781 gas including verification. `pins.mjs`
 also records the corresponding verification key and runtime digests. These
 are reproducibility checks for a disposable setup only.
 
+### Work Proof development profile 1
+
+`calyx-work-groth16-dev@1` is a separate, off-chain BN254 Groth16 proof
+(roughly 100-bit classical target). Circom 2.2.2 `--O2` produces 10,855
+constraints and 10,884 wires. Public signals in order: response, settlement
+root, scope, minimum, challenge high and low limbs. `work.mjs` pins the
+R1CS, WASM and phase-one input; each local setup produces new disposable
+keys. No independent phase two or public verifier. Spend dev-2 is unchanged.
+
+```sh
+export WORK_DIR=.data/shield-v4/work-local
+export DEV_PTAU=.data/shield-v4/rehearsal-15.ptau
+node packages/shield-circuits/v4/groth16/work-test.mjs --setup
+# Export WORK_PK and WORK_VK from that local setup's printed SHA-256 values.
+node packages/shield-circuits/v4/groth16/work-test.mjs --browser
+node packages/shield-circuits/v4/groth16/run.mjs --custody --browser
+```
+
+Use a new output directory with an existing parent. Set `CIRCOM` as above.
+`--custody` uses fourteen Spend proofs, including a two-stage escrow. With
+`WORK_DIR` set it also tests Work Proofs over the replayed settlement log.
+Add `--wallet` instead of `--browser` for the interactive local wallet.
+See [the handoff](../../../../docs/privacy/SHIELD_V4_HANDOFF.md#private-work-proof)
+for the trust model and disclosure limits.
+
+In a synthetic run Chrome proved the statement in 26.815 seconds. The
+Node-generated JSON envelope was 874 bytes. The negative witness tests
+intentionally print Circom constraint errors for altered amounts, keys,
+indices, leaves and paths. The reader also rejected changes to the minimum,
+reader, root, version and response, plus expired and reused challenges.
+
 ### Event recovery
 
 `readSparkSnapshot` requests all pool deliveries, lock changes and spends
@@ -98,6 +129,14 @@ are excluded. Immediate insertion was cheaper overall for each payment
 with outputs. The experiment did not reach a sub-1M complete payment.
 
 ### Custody integration
+
+The expanded fourteen-proof run passed on Anvil with a 20,302-byte pool.
+It funded a 12-unit session in two notes, settled 5 and 7 units separately,
+and exercised an independent expiry refund on a reverted branch. The first
+payment proof took 50.317 s in Chrome (one sample). On a separate branch,
+10 units from a direct v2 deposit and 15 from an open Pass were refunded
+and recovered as v4 notes. The accepted Pass retained 15 in v2. The adapter
+retained zero. These scenarios use synthetic assets and disposable keys.
 
 On 1 January 2027 the dev-2 ten-proof custody run passed. Chrome generated
 the payment proof in 45.120 s (one sample), costing 3,787,133 gas on Anvil.

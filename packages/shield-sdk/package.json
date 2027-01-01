@@ -23,6 +23,9 @@
     "dist/stealth.js", "dist/stealth.d.ts",
     "dist/sparkField.js", "dist/sparkField.d.ts",
     "dist/sparkPoseidon.js", "dist/sparkPoseidon.d.ts",
+    "dist/poseidonT9Constants.js", "dist/poseidonT9Constants.d.ts",
+    "dist/sparkWork.js", "dist/sparkWork.d.ts",
+    "dist/sparkMigration.js", "dist/sparkMigration.d.ts",
     "dist/sparkSpend.js", "dist/sparkSpend.d.ts",
     "dist/sparkStatement.js", "dist/sparkStatement.d.ts",
     "dist/sparkWallet.js", "dist/sparkWallet.d.ts",
@@ -102,6 +105,14 @@
     "./sparkKeys": {
       "types": "./dist/sparkKeys.d.ts",
       "import": "./dist/sparkKeys.js"
+    },
+    "./sparkWork": {
+      "types": "./dist/sparkWork.d.ts",
+      "import": "./dist/sparkWork.js"
+    },
+    "./sparkMigration": {
+      "types": "./dist/sparkMigration.d.ts",
+      "import": "./dist/sparkMigration.js"
     },
     "./sparkWallet": {
       "types": "./dist/sparkWallet.d.ts",

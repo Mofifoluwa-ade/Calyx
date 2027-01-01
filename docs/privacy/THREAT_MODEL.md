@@ -347,7 +347,7 @@ exists yet.
 Evidence, test counts and reproduction commands are in
 [WHITEPAPER.md](WHITEPAPER.md#7-evidence) and
 [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md#5-reproduction): the latest local
-run had 146 forge tests, 58 Shield SDK tests, 6 web library/storage/config tests
+run had 146 forge tests, 62 Shield SDK tests, 6 web library/storage/config tests
 and 12 relay/gateway/relayer tests passing, including the chain-gated undeployed
 v3 contract and vault tests. The 31 December source audit follow-up fixed
 reviewer quorum/deposit-floor/expiry-renewal and verify-before-mutate checks,

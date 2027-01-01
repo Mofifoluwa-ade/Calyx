@@ -96,6 +96,15 @@ contract CalyxShieldedPoolV4 is SparkTree {
     // Retain a settlement commitment only for proof-consumed work, never
     // for Gifts, acknowledgement alone, requester release or refunds.
     mapping(uint256 => bytes32) public settledWork;
+    event WorkSettled(uint256 indexed index, bytes32 nullifier);
+    struct Milestone {
+        bytes32 session;
+        bytes32 submission;
+    }
+    mapping(uint256 => Milestone) public milestones;
+    mapping(bytes32 => bool) public sessions;
+    event SessionFunded(bytes32 indexed session, bytes32 terms, uint256[] indices, uint256 budget);
+    event Submitted(uint256 indexed index, bytes32 commitment);
     event Acknowledged(uint256 indexed index, bytes32 delivery);
     mapping(bytes32 => bool) public spent;
     mapping(uint256 => bool) public roots;
@@ -265,21 +274,58 @@ contract CalyxShieldedPoolV4 is SparkTree {
         require(!released && block.timestamp < deadline && id == uint256(w[10]));
         bytes32 delivery = workDelivery[index];
         bytes32 digest = keccak256(abi.encode(keccak256("CalyxWorkReceipt@1"), block.chainid, address(this), delivery, e.contextHash));
-        bytes32 signed = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", digest));
-        require(signature.length == 65);
-        bytes32 r = bytes32(signature[:32]);
-        bytes32 s = bytes32(signature[32:64]);
-        require(uint256(s) <= 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0);
-        address signer = ecrecover(signed, uint8(signature[64]), r, s);
-        require(signer != address(0) && signer == address(uint160(id)), "receipt signer");
+        require(_workerSigned(id, digest, signature), "receipt signer");
         Terms memory empty;
         verify(e, empty, _parameters());
         acknowledged[index] = true;
         emit Acknowledged(index, delivery);
     }
 
+    /// Group already funded, acknowledged work notes into a fixed budget.
+    /// Terms commit to the private agreement, including a fresh random salt.
+    /// Each per-note worker key must sign the complete ordered schedule.
+    function registerSession(bytes32 terms, uint256[] calldata indices, bytes[] calldata signatures)
+        external guarded returns (bytes32 session)
+    {
+        require(terms != 0 && indices.length > 0 && indices.length <= 32 && indices.length == signatures.length);
+        bytes32[] memory deliveries = new bytes32[](indices.length);
+        for (uint256 i; i < indices.length; ++i) deliveries[i] = workDelivery[indices[i]];
+        session = keccak256(abi.encode(keccak256("CalyxMilestones@1"), block.chainid, address(this),
+            msg.sender, terms, indices, deliveries));
+        require(!sessions[session]);
+        sessions[session] = true;
+        uint256 budget;
+        for (uint256 i; i < indices.length; ++i) {
+            uint256 index = indices[i];
+            (address requester, uint64 deadline, bool released, uint256 id, uint128 amount) = escrow.positions(index);
+            require(requester == msg.sender && !released && block.timestamp < deadline && acknowledged[index]);
+            require(milestones[index].session == 0 && _workerSigned(id, session, signatures[i]));
+            milestones[index].session = session;
+            budget += amount;
+        }
+        emit SessionFunded(session, terms, indices, budget);
+    }
+
+    function _workerSigned(uint256 id, bytes32 digest, bytes calldata sig) private pure returns (bool) {
+        if (sig.length != 65 || uint160(id) == 0) return false;
+        bytes32 signed = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", digest));
+        bytes32 s = bytes32(sig[32:64]);
+        return uint256(s) <= 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0 &&
+            ecrecover(signed, uint8(sig[64]), bytes32(sig[:32]), s) == address(uint160(id));
+    }
+
+    function submitMilestone(uint256 index, bytes32 commitment, bytes calldata signature) external guarded {
+        Milestone storage m = milestones[index];
+        (, uint64 deadline, bool released, uint256 id,) = escrow.positions(index);
+        require(m.session != 0 && commitment != 0 && !released && block.timestamp < deadline && m.submission == 0);
+        require(_workerSigned(id, keccak256(abi.encode(keccak256("CalyxSubmission@1"), m.session, index, commitment)), signature));
+        m.submission = commitment;
+        emit Submitted(index, commitment);
+    }
+
     function release(uint256 index) external guarded {
         require(wrapperAt[index] == escrow && acknowledged[index], "unacknowledged work");
+        require(milestones[index].session == 0 || milestones[index].submission != 0, "missing submission");
         escrow.release(index, msg.sender);
     }
 
@@ -380,6 +426,8 @@ contract CalyxShieldedPoolV4 is SparkTree {
             consumedWrapper.consume(consumedIndex, uint256(w[10]));
             if (consumedWrapper == escrow) {
                 settledWork[consumedIndex] = keccak256(abi.encode(workDelivery[consumedIndex], w[10], w[1]));
+                history = keccak256(abi.encode(history, uint256(5), consumedIndex, w[1]));
+                emit WorkSettled(consumedIndex, w[1]);
             }
             close(consumedIndex);
         }

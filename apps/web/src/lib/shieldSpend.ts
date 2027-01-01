@@ -5,6 +5,9 @@ import { checkSparkWitness, sparkScope, type SparkFunding, type SparkPool, type 
 import { poseidon8 } from '@usecalyx/shield-sdk/sparkPoseidon';
 import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
 import { readSparkSnapshot } from '@usecalyx/shield-sdk/sparkIndex';
+import { migrationStep } from '@usecalyx/shield-sdk/sparkMigration';
+import { workStatement } from '@usecalyx/shield-sdk/sparkWork';
+import type { ReceiptChallenge } from '@usecalyx/shield-sdk/sparkKeys';
 import { prepareSparkOutput, scanSparkWallet, sparkRecipient, sparkTree } from '@usecalyx/shield-sdk/sparkWallet';
 import { paymentFromRequest, verifySparkRecipient, workDelivery, type PaymentRequest, type SignedRecipient, type SparkKeys } from '@usecalyx/shield-sdk/sparkKeys';
 
@@ -18,6 +21,9 @@ const abi = parseAbi([
   'function escrow() view returns (address)',
   'function mature(uint256 index,uint256[24] path)',
   'function release(uint256 index)',
+  'function milestones(uint256) view returns (bytes32,bytes32)',
+  'function registerSession(bytes32,uint256[],bytes[])',
+  'function submitMilestone(uint256,bytes32,bytes)',
   'function acknowledge((uint32,bytes32,bytes32,bytes32,bytes32,uint256,address,address,uint64,string,bytes32,uint32,bytes32[],bytes),bytes)',
   'function positions(uint256) view returns (address,uint64,bool,uint256,uint128)',
   'function workDelivery(uint256) view returns (bytes32)',
@@ -83,6 +89,77 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
   signal.throwIfAborted();
   return {
     recipient: self,
+    workBlock: snapshot.hash,
+    async proveWork(index: number, minimum: bigint, challenge: ReceiptChallenge) {
+      const now = (await client.getBlock()).timestamp;
+      const s = workStatement(config, snapshot, minimum, challenge, now);
+      if (s.candidates < 2) throw Error('Too few qualifying settlements.');
+      const input = s.witness(keys, snapshot.settlements.findIndex(item => item.index === index));
+      const f = s.fields;
+      const response = poseidon8([411n, f.scope, f.root, minimum, f.challengeHi, f.challengeLo, keys.spendingKey,
+        snapshot.settlements[input.position].nullifier]);
+      const profile = 'calyx-work-groth16-dev@1';
+      signal.throwIfAborted();
+      const worker = new Worker('/shield/work-worker.js');
+      const cancel = AbortSignal.any([signal, AbortSignal.timeout(240_000)]);
+      try {
+        const proof = await new Promise<unknown>((resolve, reject) => {
+          const fail = () => reject(Error('Work Proof failed.'));
+          cancel.addEventListener('abort', fail, { once: true });
+          worker.onerror = fail;
+          worker.onmessage = ({ data }) => data.proof ? resolve(data.proof) : fail();
+          worker.postMessage({ input, expected: [response, ...Object.values(f)], profile });
+        });
+        if ((await client.getBlock()).timestamp >= challenge.expiry ||
+            (await client.getBlock({ blockNumber: snapshot.blockNumber })).hash !== snapshot.hash) throw Error();
+        cancel.throwIfAborted();
+        return { version: 1, profile, proof, response: response.toString() };
+      } finally { worker.terminate(); }
+    },
+    async migrate(source: Parameters<typeof migrationStep>[3]) {
+      signal.throwIfAborted();
+      const step = await migrationStep(client, config, keys, source);
+      signal.throwIfAborted();
+      return step;
+    },
+    async schedule(requester: Address, terms: Hex, indices: number[], signatures?: Hex[]) {
+      signal.throwIfAborted();
+      if (!indices.length || indices.length > 32 || new Set(indices).size !== indices.length) throw Error();
+      const schedule = await Promise.all(indices.map(async i => {
+        const lock = snapshot.locks.get(i);
+        if (!lock?.kind || lock.consumed) throw Error();
+        const index = BigInt(i);
+        const at = { abi, blockNumber: snapshot.blockNumber, args: [index] as const };
+        const [owner, deadline, released, id, amount] = await client.readContract({
+          ...at, address: lock.lock, functionName: 'positions' });
+        if (owner.toLowerCase() !== requester.toLowerCase() || released || id !== lock.lockId ||
+            amount !== lock.amount || !await client.readContract({ ...at, address: config.pool, functionName: 'acknowledged' })) throw Error();
+        const d = snapshot.deliveries[i];
+        return { index, delivery: workDelivery(index, d.leaf, d.ciphertext, id, amount, lock.kind, deadline, owner),
+          id: id >> 160n, amount, deadline };
+      }));
+      signal.throwIfAborted();
+      if (!signatures) {
+        if (indices.some(i => !scan.lockedNotes.some(n => n.index === i))) throw Error();
+        const signed = await Promise.all(schedule.map(s => keys.signSchedule(s.id, requester, terms, schedule)));
+        signal.throwIfAborted();
+        return { signed, schedule };
+      }
+      return { to: config.pool, data: encodeFunctionData({ abi, functionName: 'registerSession',
+        args: [terms, indices.map(BigInt), signatures] }) };
+    },
+    async submit(index: number, commitment: Hex) {
+      signal.throwIfAborted();
+      const note = scan.lockedNotes.find(n => n.index === index);
+      if (!note?.input.lockId || !note.input.kind) throw Error();
+      const [session] = await client.readContract({ abi, address: config.pool, functionName: 'milestones',
+        args: [BigInt(index)], blockNumber: snapshot.blockNumber });
+      if (!BigInt(session)) throw Error();
+      const signature = await keys.signSubmission(note.input.lockId >> 160n, session, BigInt(index), commitment);
+      signal.throwIfAborted();
+      return { to: config.pool, data: encodeFunctionData({ abi, functionName: 'submitMilestone',
+        args: [BigInt(index), commitment, signature] }) };
+    },
     async signedRecipient(id: bigint) {
       signal.throwIfAborted();
       const card = await keys.recipient(id);

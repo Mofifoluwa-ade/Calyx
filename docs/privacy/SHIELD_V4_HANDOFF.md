@@ -246,7 +246,74 @@ trusted deployment to `verifySettlementReceipt`, then retire the nonce.
 Requesting one index can reveal interest to the RPC provider. The signature
 is transferable. This links a public payment to the signer; it does not hide
 its amount, establish real-world deliverable quality or prove current funds.
-General private Work Proofs and designated-verifier mode remain open.
+Aggregate Work Proofs and designated-verifier mode remain open.
+
+### Private Work Proof
+
+On Anvil, the reader picks a confirmed block, payout minimum, reader address,
+random 32-byte nonce and expiry within an hour. Each party independently calls
+`readSparkSnapshot` in `exit-only` mode at that block (choose confirmations
+relative to the current head). Compare block hashes. The reader must trust
+the deployment, RPC and local verification key. Never take the worker's
+snapshot, verification key or policy as input to the reader.
+
+Select **Work Proof** in the local wallet, enter the original work index
+and the agreed challenge. Send just the resulting JSON. The reader calls
+`workReader(vkBytes, verificationKeySha256)` from `groth16/work.mjs` once,
+then calls the returned function with `{ config, snapshot, minimum, challenge }`,
+the JSON object and a clock returning Unix seconds as bigint. Use a fresh
+nonce per request; the replay cache lasts only for the reader process.
+
+The proof establishes knowledge of the spending key for one settled work
+note worth at least the minimum. It hides the selected index and amount
+among the eligible public settlements. The SDK builds the tree in event
+order using Poseidon domain 410. Domain 411 binds the response to the
+challenge, scope, threshold, root and secret. The reader and prover require
+at least two qualifying entries. Entries can have the same owner. Repeated
+thresholds, timing and narrow snapshots can identify a payout. The proof
+is transferable and cannot establish job quality, an independent employer,
+a real-world identity or a total earned across jobs.
+
+### Milestone escrow
+
+Use `sealWorkFile(config, bytes)` for the agreement and each deliverable.
+Keep the file and key off-chain; exchange them over an authenticated private
+channel. Check `openWorkFile(config, file, key, commitment)` before signing
+or releasing. The wallet recovery secret does not recover file keys.
+
+1. Fund one Work Payment or Payout per milestone with a fresh signed
+   recipient ID. Review the amounts, requester, deadlines and note indices.
+   Acknowledge each recovered note. Each remains a standalone work position
+   until the registration transaction confirms.
+2. The worker uses **Sign schedule** with the encrypted agreement hash and
+   ordered note indices. The requester uses **Register schedule** with
+   the same fields and signature array. Registration groups 1–32 already
+   funded notes atomically. Check the confirmed session before starting work.
+3. The worker uses **Submit milestone** once per index with the encrypted
+   deliverable hash. The requester checks the file and selects **Release**.
+   The worker redeems into the shielded balance or takes a delayed exit.
+   Any caller can refund expired unreleased stages to the requester.
+   Release survives expiry. Submission alone does not guarantee payment;
+   there is no arbitration or automatic acceptance. Stages can settle in
+   any order. Public metadata includes amounts, deadlines, requester,
+   session grouping, signatures, commitments and timing.
+
+### Legacy refunds
+
+The interactive local runner seeds a disposable v2 direct deposit at index 0.
+Open the v4 wallet in recovery mode. Select **Migrate v2**, enter the original
+deposit index and, for a Pass, its ID (including zero). Rescan and repeat
+after each confirmation. The original depositor or open Pass creator must
+wait for the pool delay, refund, reset any mismatched allowance, approve the
+exact amount, then redeposit. A failed redeposit leaves the refund in the
+wallet; revoke any remaining allowance if abandoning migration. Check the
+new note by rescanning and obtain reviewer approval before spending.
+
+The adapter uses actual returned token balances, with a single completion
+flag per legacy index per adapter. It cannot prove the provenance of fungible
+tokens. Refunds and redeposits are publicly linked. Use independently trusted
+deployment addresses. Accepted v2 Passes, approved labels, nondeposit notes
+and other pool versions lack this route. No deployed contract is changed.
 
 Residual deployment gates:
 

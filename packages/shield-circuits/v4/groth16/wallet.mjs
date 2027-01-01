@@ -3,11 +3,18 @@ import { createInterface } from 'node:readline/promises';
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildWorker } from './browser.mjs';
+import { artifact } from '../evm/anvil.mjs';
 import { fieldToHex, readSparkSnapshot, sparkScope, buildScreeningSnapshot } from '@usecalyx/shield-sdk';
 
-export async function localWallet({ client, pool, config, token, from, relayer }, repo, dir, hash) {
+export async function localWallet({ client, pool, config, token, from, relayer, deploy }, repo, dir, hash) {
   const block = await client.getBlockNumber({ cacheTime: 0 });
   await token.send('mint', [from, 1_000_000n]);
+  const legacy = await deploy(artifact('CalyxShieldedPool', 'CalyxShieldedPool'), [token.address, from, 60n]);
+  const passes = await deploy(artifact('CalyxPasses', 'CalyxPasses'), [legacy.address]);
+  const adapter = await deploy(artifact('CalyxLegacyMigration', 'CalyxLegacyMigration'), [passes.address, pool.address]);
+  await token.send('approve', [legacy.address, 10n]);
+  await legacy.send('deposit', [10n, fieldToHex(1n), fieldToHex(2n)]);
+  console.log('Disposable legacy deposit #0: 10 units, refundable after 60 seconds.');
   const target = join(repo, 'apps/web/public/shield');
   mkdirSync(target); // refuse to replace any existing directory
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
@@ -19,7 +26,17 @@ export async function localWallet({ client, pool, config, token, from, relayer }
     copyFileSync(join(dir, 'spend_js/spend.wasm'), join(target, 'spend.wasm'));
     copyFileSync(join(repo, 'node_modules/snarkjs/build/snarkjs.min.js'), join(target, 'snarkjs.min.js'));
     writeFileSync(join(target, 'worker.js'), buildWorker({ zkey: hash(key), vkey: hash(vk) }), { mode: 0o600 });
-    const manifest = [pool.address, token.address, block].join(',');
+    if (process.env.WORK_DIR) {
+      const { wasmHash } = await import('./work.mjs');
+      const pins = { zkey: process.env.WORK_PK, vkey: process.env.WORK_VK };
+      for (const [name, pin] of [['work.zkey', pins.zkey], ['work.json', pins.vkey], ['work_js/work.wasm', wasmHash]]) {
+        const source = join(process.env.WORK_DIR, name);
+        if (hash(source) !== pin) throw Error('Work artifact mismatch.');
+        copyFileSync(source, join(target, name.split('/').at(-1)));
+      }
+      writeFileSync(join(target, 'work-worker.js'), buildWorker(pins, wasmHash));
+    }
+    const manifest = [pool.address, token.address, block, legacy.address, passes.address, adapter.address].join(',');
     console.log(`From repository root:\nNEXT_PUBLIC_CALYX_ANVIL_SHIELD=${manifest} npm run dev --workspace=@calyx/web -- --hostname 127.0.0.1`);
     console.log('Start in recovery mode to approve and deposit. Enter quit to remove local files.');
     while (true) {

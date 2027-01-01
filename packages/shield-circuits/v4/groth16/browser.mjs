@@ -5,12 +5,13 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { wasmSha256 } from './pins.mjs';
-export function buildWorker({ zkey, vkey }) {
+export function buildWorker({ zkey, vkey }, workWasm) {
   if (![zkey, vkey].every(pin => /^[a-f0-9]{64}$/.test(pin))) throw Error('Invalid worker pins');
   return readFileSync(new URL('./worker.template.js', import.meta.url), 'utf8')
-    .replace('__ZKEY__', zkey).replace('__VKEY__', vkey).replace('__WASM__', wasmSha256);
+    .replace('__ZKEY__', zkey).replace('__VKEY__', vkey).replace('__WASM__', workWasm ?? wasmSha256)
+    .replace('__WORK__', workWasm ? 'true' : 'false');
 }
-export async function measureBrowser(runDir, nodeModules, pins, expected) {
+export async function measureBrowser(runDir, nodeModules, pins, expected, workWasm) {
   const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   let resolveResult;
   const resultPromise = new Promise(resolve => { resolveResult = resolve; });
@@ -27,7 +28,7 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
     }
     if (path === '/shield/worker.js') {
       res.setHeader('content-type', 'application/javascript');
-      res.end(buildWorker(pins));
+      res.end(buildWorker(pins, workWasm));
       return;
     }
     if (path === '/') {
@@ -41,7 +42,7 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
       const worker = new Worker('/shield/worker.js');
       worker.onerror = () => reject(Error('Worker failed'));
       worker.onmessage = ({ data }) => data.error ? reject(Error(data.error)) : resolve(data);
-      worker.postMessage({ input, expected: ${JSON.stringify(expected)}, profile: 'calyx-groth16-dev@2' });
+      worker.postMessage({ input, expected: ${JSON.stringify(expected)}, profile: '${workWasm ? 'calyx-work-groth16-dev@1' : 'calyx-groth16-dev@2'}' });
     });
     const ms = Math.round(performance.now() - t0);
     const memory = performance.memory ? {
@@ -63,9 +64,15 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
     const files = {
       '/shield/snarkjs.min.js': [join(nodeModules, 'snarkjs/build/snarkjs.min.js'), 'application/javascript'],
       '/input.json': [join(runDir, 'browser-input.json'), 'application/json'],
+      ...(workWasm ? {
+        '/shield/work.json': [join(runDir, 'work.json'), 'application/json'],
+        '/shield/work.wasm': [join(runDir, 'work_js/work.wasm'), 'application/wasm'],
+        '/shield/work.zkey': [join(runDir, 'work.zkey'), 'application/octet-stream'],
+      } : {
       '/shield/vkey.json': [join(runDir, 'spend_vkey.json'), 'application/json'],
       '/shield/spend.wasm': [join(runDir, 'spend_js/spend.wasm'), 'application/wasm'],
       '/shield/spend.zkey': [join(runDir, 'spend_final.zkey'), 'application/octet-stream'],
+      }),
     };
     const entry = files[path];
     if (!entry) { res.statusCode = 404; res.end(); return; }

@@ -324,7 +324,7 @@ wallet.
 - `services/shield-relay/test/e2e-anvil.test.mjs` passes end-to-end on Anvil:
   requester voucher signature → worker `settleSessionBySig` through OHTTP
   relay/gateway/relayer, claim, withdraw and replay/foreign-escrow rejection.
-- Shield SDK tests pass 58/58 and relay/gateway/relayer tests pass 12/12 after
+- Shield SDK tests pass 62/62 and relay/gateway/relayer tests pass 12/12 after
   latest builds. Web public tests (`npm test --workspace=@calyx/web`) pass 6/6,
   including the local v4 wallet finality/approved-count floor checks.
 - Live testnet smoke (2026-12-29): on Giwa Sepolia, the SDK commitment was

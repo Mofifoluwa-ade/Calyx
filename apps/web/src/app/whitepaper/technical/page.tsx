@@ -181,7 +181,7 @@ const builtRows = [
     'Dev baseline only',
     'Testnet-only single-party setup; not registered on any pool.',
   ],
-  ['Work Proofs / scoped disclosure', 'Partial, local only', 'The SDK supports one-note disclosure and a signed receipt for a specific settled work position. Private aggregate proofs remain proposed.'],
+  ['Work Proofs / scoped disclosure', 'Partial, local only', 'A worker can prove one settled payout met a minimum. Signed receipts disclose a specific position. Aggregate proofs remain proposed.'],
   [
     'ASP tree, screening, timelock rollout',
     'Not implemented live',
@@ -228,7 +228,7 @@ const evidenceRows = [
   ],
   [
     'Shield SDK and wallet storage',
-    '58 SDK tests, 6 web library/storage/config tests and 12 relay tests passed',
+    '62 SDK tests, 6 web library/storage/config tests and 12 relay tests passed',
     'Tested locally; bounds, padding, finality/floor wallet checks, v2 Pass records and relay quotas/caps',
   ],
   [
@@ -255,8 +255,8 @@ const evidenceRows = [
   ],
   [
     'Private sessions, Work Proofs, ASP membership tree/screening, v3 deployment, migration',
-    'Local-only contracts in mock-verifier tests; nothing deployed or live',
-    'Not deployed / not built',
+    'Local v4 milestone escrow, threshold Work Proof and eligible v2 refund followed by redeposit. Legacy v3 tests use mocks.',
+    'Local only',
   ],
   ['External audit', 'None', 'Not done'],
 ];
@@ -336,7 +336,7 @@ const roadmap = [
     'Phase 3',
     'Private escrow and full Passes',
     'partly started locally',
-    'Deployed Pass v2 contract/UI, voucher handoff and Shield worker settlement exist. Local chain-31337-gated CalyxPassesV3/CalyxPrivateEscrow are mock-verified only (undeployed, not wired into /app), and local v4 has separate Gift and Work Payment registries with released-payout protection. Full public Pass redemption, real-verifier escrow settlement, escrow/session linkage, browser private sessions, viewing-key export, relayed proof submission and note migration remain.',
+    'Local v4 links acknowledged work notes to signed milestone schedules. Agreements and deliverables can be encrypted; budgets, schedule links and deadlines are public. Eligible v2 refunds can be redeposited locally. Accepted v2 Passes cannot migrate. Public redemption, arbitration, relayed proof submission and rollout remain open.',
   ],
   [
     'Phase 4',
@@ -585,7 +585,7 @@ export default function WhitepaperPage() {
             </details>
           </div>
 
-          <h3>Proposed Work Proofs</h3>
+          <h3>Work Proofs</h3>
           <details>
             <summary>Six facts a worker or client could prove</summary>
             <Ledger rows={workProofs} labels={['Claim', 'Audience']} />
@@ -595,8 +595,9 @@ export default function WhitepaperPage() {
               <strong>Work Proofs are snapshots, not holds.</strong> A proof can show that a settlement
               happened or a note existed at the time of proof; it does not lock funds, stop a later spend, or
               prove funds are still unspent unless it checks the live nullifier set. A settlement receipt
-              proves settlement happened, not that the worker still holds the money. None of these proofs is
-              implemented yet.
+              records a past payout. The local browser can prove that one settled payout met a minimum
+              without naming its index. Small sets and repeated questions can still identify the payout.
+              Aggregate claims remain proposed.
             </p>
           </div>
         </section>
@@ -798,8 +799,8 @@ export default function WhitepaperPage() {
                 viewing key: prove one fact, bind reader/expiry/chain/pool/purpose into the context, forward
                 only by explicit choice, and plan a designated-verifier mode. Context binding is not
                 enforced inside the deployed v2 statement yet; the local v4 Groth16 circuit binds the two
-                context-hash limbs, but no reviewed public profile exists. Scoped/Work Proofs are not
-                implemented. A proof is a snapshot, not a hold.
+                context-hash limbs, but no reviewed public profile exists. The local Work Proof
+                binds a reader challenge and expiry. It can still be forwarded.
               </p>
             </div>
           </details>

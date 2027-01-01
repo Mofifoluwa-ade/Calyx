@@ -10,6 +10,7 @@ import { BN254_FIELD } from './keys.js';
 import { sparkNote, sparkScope, type SparkPool, type SparkNote } from './sparkSpend.js';
 import { encryptNote, tryDecryptNote } from './notes.js';
 import { prepareSparkOutput, sparkRecipient } from './sparkWallet.js';
+import { milestoneSession, milestoneSubmission } from './sparkWork.js';
 
 // A separate random recovery secret per deployment. Never use a wallet
 // signature, mnemonic, password or the v1 Shield session seed as this input.
@@ -72,6 +73,12 @@ export function sparkKeys(config: SparkPool, secret: Hex) {
   return {
     ...keys, scope,
     backup: (password: string) => backupSparkSecret(config, secret, password),
+    async signSchedule(id: bigint, requester: Address, terms: Hex, schedule: readonly { index: bigint; delivery: Hex }[]) {
+      return signer(id).signMessage({ message: { raw: milestoneSession(config, requester, terms, schedule) } });
+    },
+    async signSubmission(id: bigint, session: Hex, index: bigint, commitment: Hex) {
+      return signer(id).signMessage({ message: { raw: milestoneSubmission(session, index, commitment) } });
+    },
     async recipient(id: bigint) {
       const account = signer(id);
       const card = { ...sparkRecipient(config, keys), id, signer: account.address };
