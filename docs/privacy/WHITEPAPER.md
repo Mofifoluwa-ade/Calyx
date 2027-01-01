@@ -67,9 +67,11 @@ In-pool settlement would turn the requester's budget note into an escrow note, s
 
 A local-only, deprecated chain-31337-gated contract, `CalyxPrivateEscrow` (12 forge tests), implements session lifecycle over `CalyxShieldedPoolV3` locked deposits: one locked deposit per session, Invite (salted `inviteHash`) and Market (public budget band) modes, salted invite acceptance, worker claim, proof-bound `settleSession` checking purpose/lock/lockId/leaf/worker/budget/output rules, and delayed cancel/expiry reclaim through the pool. It is **not deployed**, is tested only with `MockContextVerifier`, has no real Spend verifier, has no encrypted session-detail delivery or browser UI, and its on-chain session participants, metadata hash, budget/amounts and timing remain public. None of this runs today on any testnet.
 
-### 2.4 Calyx Work Proofs — local minimum-payout proof
+The local v4 prototype groups acknowledged work notes into signed milestone schedules. Before submission, both parties can appoint a trusted arbitrator for a stage. After submission and before expiry, the arbitrator can release the payout or reserve a refund for the original deadline. If no one releases the payout, expiry permits a refund. A release protects the worker even after expiry. The requester, amounts, grouping, deadlines and decisions are visible. Agreement files, deliverables and ruling files can be encrypted separately.
 
-The differentiated proof family is intended to prove facts about **work**, not only facts about money:
+### 2.4 Calyx Work Proofs — local minimum-payout proofs
+
+The proposed proof family covers several questions about work:
 
 | Proof | What it would prove | Typical disclosure |
 | --- | --- | --- |
@@ -80,7 +82,7 @@ The differentiated proof family is intended to prove facts about **work**, not o
 | **Milestone / Settlement Receipt** | A specific milestone was paid, with memo hash and timestamp bound | Counterparty or accountant |
 | **Batch Work Settlement** | Many sessions settled with per-session totals or only an aggregate | Payroll operator or auditor |
 
-The local browser can prove knowledge of the spending key for one settled work note meeting a reader's minimum. The reader verifies the proof off-chain against confirmed settlements. A proof records a past event and says nothing about the worker's current balance. Small sets and repeated requests can identify the payout. See the [protocol and limitations](SHIELD_V4_HANDOFF.md#private-work-proof).
+The local browser supports two narrower questions. Did one settled payout meet a minimum? Did two distinct payouts under one spending key meet a combined minimum? The reader chooses the question and verifies the proof off-chain against confirmed settlements. At least two payouts or two pairs must qualify. Pairs can overlap and one person can own all the qualifying notes. A proof records past payments and says nothing about the worker's current balance. It can be forwarded. Small sets and repeated requests can identify payments. See the [protocol and limitations](SHIELD_V4_HANDOFF.md#private-work-proof).
 
 ## 3. Privacy model
 
@@ -196,7 +198,7 @@ What is **not** live yet despite earlier design notes:
 | Transparent ZKBoo spike | **Demo spike only** | Tiny demo circuit, measured; not a Spend proof, not registered |
 | Dev Groth16 Spend(24) circuit | **Dev baseline only** | Testnet-only single-party setup; not registered on pool |
 | Local v4 Groth16 custody / Passes | **Local prototype, chain 31337** | Disposable setup; threshold reviewer quorum with fresh-vote renewal, minimum deposit, verify-before-mutate, separate Gift and Work Payment registries, released-payout protection and sparse mature exits; not deployable |
-| Work Proofs / scoped disclosure | **Partial, local only** | Single-payout minimum proof, one-note disclosure and signed receipts. Aggregate Work Proofs remain proposed. |
+| Work Proofs / scoped disclosure | **Partial, local only** | One- and two-payout minimum proofs, one-note disclosure and signed receipts. |
 | ASP membership tree / screening / timelock rollout | **Not implemented live** | Deployed v2 powers are immediate/append-only; local v3 adds timelocks/root TTL/mature exits, and local v4 adds explicit reviewer-quorum snapshots with one-day approval expiry, but both are undeployed and lack production screening policy or appeals |
 | Note migration operation | **Local only** | Eligible v2 refund and publicly linked redeposit. No route for accepted Passes or approved labels. |
 | Mainnet | **Disabled** | Testnet-only |
@@ -353,7 +355,7 @@ Per-chain contracts (testnets)
 1. **Phase 0/1 — Foundations and Shield transport (built; deployed).** Notes, keys, stealth addresses, dev Spend circuit, OHTTP relay/gateway/relayer code, Shield escrow on Tempo, Robinhood, Giwa and Elysium. Hosted relay/gateway operators remain pending.
 2. **Phase 2 — Proof and pool core (in progress).** V2 is deployed without a Spend verifier. Local v3 tests use a mock verifier and chain-gated prototypes. The local v4 Groth16 custody prototype with a disposable setup requires independent ceremony, review, screening operations, recovery testing and separate deployments on all four Shield networks.
 3. **Phase 3 — Private escrow and full Passes (local).** V4 groups acknowledged notes into signed schedules. Agreements and deliverables can be encrypted. Amounts, deadlines, grouping and requester remain public. Arbitration and live redemption remain open.
-4. **Phase 4 — Work Proofs (partly local).** The minimum-payout statement is local. Aggregate earnings, reserve and batch claims remain proposed.
+4. **Phase 4 — Work Proofs (partly local).** One- and two-payout minimum statements are local. Arbitrary-length earnings, reserve and batch claims remain proposed.
 5. **Phase 5 — Hardening and migration (planned).** External audits and fuzzing, two-operator OHTTP hosting, timelocked/immutable verifier controls, reviewed v4 Groth16 public profile ceremony/rollout (WHIR remains research), note migration and public testnet reports.
 
 No dates are promised. A step opens only after the previous gate holds and, before any value-bearing use, an external review.
@@ -370,11 +372,10 @@ No dates are promised. A step opens only after the previous gate holds and, befo
 - Privacy is stated per surface; public exits and public escrow sessions are public, and OHTTP does not cover page loads, API routes, wallet submission or admin.
 - Issuer-level token freezes and pauses are respected and disclosed.
 - Older Pass records stay in plaintext until the original wallet unlocks Shield on each network. Losing both local storage and a usable backup loses the note.
-- No company, legal entity, foundation, token sale, audit, bounty or compliance programme exists yet. "Calyx" is the open-source repo, testnet contracts and whoever runs the hosted pieces. If maintainers disappear, contracts remain on-chain and the code can be self-run, but hosted services and owner actions may stop.
+- Calyx consists of the open-source repository, testnet contracts and hosted services. If the team disappears, contracts remain on-chain and the code can be self-run, but hosted services and owner actions may stop.
 
 **Prior work:** Calyx combines established shielded-pool techniques with Oblivious HTTP (RFC 9458), stealth addresses (ERC-5564/ERC-6538) and EIP-712 vouchers. Its focus is work settlement, typed Passes and scoped disclosure.
 
 **Not decided:** mainnet timing or chain, future proof upgrades, governance, reviewer identities, screening criteria and appeals.
 
 Questions and corrections: open an issue in the repository.
-
