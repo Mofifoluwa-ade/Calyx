@@ -92,7 +92,7 @@ export function shieldSessionWorkerAddress(
   keys: Pick<ShieldKeys, 'sessionSeed'> | null | undefined,
   options: { chainId: number; escrow: Address | null | undefined; sessionId: Hex | null | undefined },
 ): Address | null {
-  if (!keys || !options.escrow || !options.sessionId) return null;
+  if (options.chainId === 97 || !keys || !options.escrow || !options.sessionId) return null;
   if (!/^0x[0-9a-fA-F]{64}$/.test(options.sessionId)) return null;
   try {
     return shieldSessionWorker(keys, {
@@ -248,6 +248,7 @@ export async function submitShieldAction(
   action: RelayAction | { kind: 'shield-v4'; chainId: 31337; pool: Address; data: Hex },
   options: { timeoutMs?: number } = {},
 ): Promise<ShieldRelayResult> {
+  if (action.chainId === 97) throw Error('BSC Testnet does not use the Shield relay.');
   if (action.kind === 'shield-v4' && (process.env.NODE_ENV !== 'development' ||
       typeof window === 'undefined' || !['localhost', '127.0.0.1'].includes(location.hostname) ||
       !localSponsorConfigured() || action.chainId !== 31337 ||
@@ -403,6 +404,8 @@ export async function settleSessionWithShield(options: {
 export async function createShieldReadClient(chainId: number): Promise<PublicClient> {
   const chain = getChain(chainId);
   if (!chain?.testnet) throw new Error(`Calyx only supports configured testnets. Unsupported chain ${chainId}.`);
+  // BSC browser escrow is public. Nym is separate and runs in the agent.
+  if (chainId === 97) return createPublicClient({ chain, transport: http() }) as PublicClient;
   const config = readRelaySettings();
   if (!config) return createPublicClient({ chain, transport: http() }) as PublicClient;
   const ohttpFetch = await getShieldFetch(config);

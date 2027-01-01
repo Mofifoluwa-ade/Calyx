@@ -231,7 +231,7 @@ export function SettingsView() {
           </section>
         )}
 
-        <ShieldPanel compact />
+        {chainId === 97 ? <div className="cx-note">BSC Testnet uses Nym Private Agent Mode for agents. Browser escrow is public.</div> : <ShieldPanel compact />}
         <section className="cx-card cx-setting">
           <div className="cx-setting-copy">
             <span className="cx-setting-icon"><Network size={17} /></span>

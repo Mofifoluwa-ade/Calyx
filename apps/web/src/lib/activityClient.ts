@@ -98,6 +98,11 @@ export function cleanPath(path: string): string {
   return bare.slice(0, 200);
 }
 
+export function privateWorkspace(url: URL) {
+  return url.pathname.startsWith('/app/shield') || url.pathname.startsWith('/app/work/') ||
+    (url.pathname.startsWith('/app/') && url.searchParams.has('view'));
+}
+
 export function trackActivity(
   type: ActivityEventType,
   data: {
@@ -111,7 +116,8 @@ export function trackActivity(
 ) {
   if (typeof window === 'undefined') return;
   const path = cleanPath(data.path ?? window.location.pathname);
-  if (path.startsWith('/admin') || path.startsWith('/app/shield') || window.location.pathname.startsWith('/app/shield')) return;
+  if (path.startsWith('/admin') || path.startsWith('/app/shield') || path.startsWith('/app/work/') ||
+      privateWorkspace(new URL(window.location.href))) return;
   if (!analyticsEnabled()) return;
 
   const body = {
@@ -121,7 +127,7 @@ export function trackActivity(
     walletConnected: type === 'wallet_disconnected' ? false : data.wallet ? true : undefined,
     chainId: typeof data.chainId === 'number' ? data.chainId : undefined,
     label: data.label?.slice(0, 120),
-    ref: data.ref?.slice(0, 120),
+    ref: path.startsWith('/app') ? undefined : data.ref?.slice(0, 120),
   };
 
   try {

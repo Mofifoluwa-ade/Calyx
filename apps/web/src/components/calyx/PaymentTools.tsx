@@ -2,35 +2,22 @@
 
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { isAddress, type Hex } from 'viem';
-import { ArrowUpRight, ArrowRight, Check, Eye, EyeOff, FileCheck2, KeyRound, Layers3, LockKeyhole,
-  Plus, ShieldCheck, Trash2, Send, Wallet } from 'lucide-react';
+import { ArrowUpRight, ArrowRight, Check, Eye, EyeOff, FileCheck2, KeyRound, Layers3,
+  Plus, ShieldCheck, Trash2, Send } from 'lucide-react';
 import { useCalyx } from './CalyxProvider';
-import { ShieldPanel } from './ShieldPanel';
+import { ShieldPanel, useWorkerSessions } from './ShieldPanel';
+import { formatToken } from '@/lib/session';
+import { shieldRelayConfigured } from '@/lib/shield';
 import { PassesPanel } from './PassesPanel';
 
 const LocalWallet = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD
   ? dynamic(() => import('./LocalShieldWallet').then(m => m.LocalShieldWallet), { ssr: false }) : null;
 
-const tools = {
-  home: { label: 'Overview', title: 'Calyx Shield', icon: ShieldCheck,
-    intro: 'Choose what to share when you get paid, settle work or prove your earnings.' },
-  payments: { label: 'Payments', title: 'Private payments', icon: Send,
-    intro: 'Request a precise amount, send a Gift or redeem a Calyx Pass.' },
-  escrow: { label: 'Escrow', title: 'Milestone escrow', icon: Layers3,
-    intro: 'Break a budget into stages and release each payout separately.' },
-  proofs: { label: 'Work Proofs', title: 'Work Proofs', icon: FileCheck2,
-    intro: 'Prove you earned at least a chosen amount without naming the payout.' },
-  recovery: { label: 'Recovery', title: 'Wallet recovery', icon: KeyRound,
-    intro: 'Check a backup, recover your notes or move eligible legacy funds.' },
-};
-type Section = keyof typeof tools;
-const sections = Object.keys(tools) as Section[];
-const href = (key: Section) => `/app/shield${key === 'home' ? '' : '/' + key}`;
-
-function Seal({ section }: { section: Section }) {
-  const Icon = tools[section].icon;
+function Seal() {
+  const Icon = ShieldCheck;
   return <svg className="sh-seal" viewBox="0 0 380 300" fill="none" aria-hidden="true">
     <defs>
       <linearGradient id="sh-metal" x1="0" y1="0" x2=".9" y2="1">
@@ -48,6 +35,39 @@ function Seal({ section }: { section: Section }) {
         <path key={x} transform={`translate(${x} ${y})`} fill="#ecffce" d="M0-10Q1-1 9 0Q1 1 0 10Q-1 1-9 0Q-1-1 0-10Z" />)}
     </g>
   </svg>;
+}
+
+export function WorkerAccount({ home = false }: { home?: boolean }) {
+  const { address, chainId, data, contracts, shieldKeys, shieldUnlocking, unlockShield, loading, directClaims } = useCalyx();
+  const matches = useWorkerSessions();
+  if (chainId === 97) return null;
+  const sessions = matches.filter(({ session }) => session.token.toLowerCase() === contracts?.token?.toLowerCase());
+  const released = sessions.reduce((total, { session }) => total + session.claimedAmount, 0n);
+  const value = !address ? 'Worker payouts' : !shieldKeys ? 'Locked' : loading ? 'Reading…' :
+    !contracts?.token || !data || data.error ? 'Unavailable' :
+    formatToken(released, data.decimals, data.tokenSymbol);
+  const Heading = home ? 'h1' : 'h2';
+  return <div className="cx-worker-account">
+    <Seal />
+    <div className="cx-worker-copy">
+      <span className="cx-hero-kicker"><ShieldCheck size={14} /> Shield · worker earnings</span>
+      <Heading className="cx-worker-value">{value}</Heading>
+      <p>{shieldKeys ? `Public releases across ${sessions.length} matching sessions, including withdrawals.${data?.sessionsTruncated ? ' Recent history only.' : ''}` :
+        directClaims ? 'New claims show your connected wallet and payout amount. Existing Shield payouts stay separate.' :
+        'A fresh address for each job keeps your main wallet off the claim. Amounts stay public.'}</p>
+      <div className="cx-hero-actions">
+        {address && !shieldKeys ? <button type="button" className="cx-btn cx-btn-primary" disabled={shieldUnlocking}
+          onClick={() => void unlockShield()}>{shieldUnlocking ? 'Waiting for wallet…' : 'Unlock with two signatures'}</button> :
+          <Link className="cx-btn cx-btn-primary" href={address ? '/app/wallet?view=payouts' : '/app/work'}>
+            {address ? 'View payouts' : 'Find work'} <ArrowRight size={15} /></Link>}
+        <Link className="cx-btn cx-btn-ghost" href="/app/wallet?view=payments"><Send size={14} /> Payments</Link>
+      </div>
+      <Link className="cx-claim-preference" href="/app/work">
+        {directClaims ? 'New claims · Public wallet' : shieldRelayConfigured() ? 'New claims · Shield' : 'New claims · Shield relay unavailable'}
+        <ArrowUpRight size={13} />
+      </Link>
+    </div>
+  </div>;
 }
 
 function Disclosure({ hidden, visible }: { hidden: string; visible: string }) {
@@ -175,49 +195,53 @@ function PaymentChoice() {
     {choices.map(([name, explanation], i) => <button key={name} className="sh-choice" aria-pressed={active === i} onClick={() => set(i)}>
       <b>{name}</b>{active === i && <><Check size={18} /><span>{explanation}</span></>}
     </button>)}
-    {active === 2 && <Link href={href('escrow')}>Plan multiple stages <ArrowRight size={16} /></Link>}
+    {active === 2 && <Link href="/app/new?view=milestones">Plan multiple stages <ArrowRight size={16} /></Link>}
   </div>;
 }
 
-export function ShieldView({ section }: { section: Section }) {
-  const { chainId, address, chain, shieldKeys } = useCalyx();
-  const tool = tools[section];
-  if (chainId === 97) return <main className="cx-page sh-page"><div className="sh-card">
-    <h1>Private Agent Mode</h1><p>BSC Testnet uses Nym. Switch networks to explore Calyx Shield.</p>
-    <Link href="/app/settings">Open settings <ArrowRight size={16} /></Link>
-  </div></main>;
-  return <main className="cx-page sh-page">
-    <header className="sh-banner">
-      <div><span className="sh-kicker"><LockKeyhole size={13} /> {chain?.name ?? 'Testnet'} · {shieldKeys ? 'Session unlocked' : 'Session locked'}</span>
-        <h1>{tool.title}</h1><p>{tool.intro}</p>
-        <Link href={section === 'home' ? href('payments') : '#workspace'}>
-          {section === 'home' ? 'Explore payments' : 'Open workspace'} <ArrowRight size={16} /></Link>
-      </div><Seal section={section} />
-    </header>
-    <nav className="sh-nav" aria-label="Shield tools">{sections.map(key => {
-      const Icon = tools[key].icon;
-      return <Link href={href(key)} key={key} aria-current={section === key ? 'page' : undefined}><Icon size={16} />{tools[key].label}</Link>;
-    })}</nav>
-    <div id="workspace" className="sh-info"><ShieldCheck size={18} />
-      <span><strong>{LocalWallet ? 'Local development' : 'Testnet preview'}</strong> · Shielded funding and Pass acceptance are disabled on public networks.</span>
-    </div>
-    {section === 'home' ? <>
-      <div className="sh-heading"><h2>Privacy tools</h2><Link href="/app/wallet"><Wallet size={15} /> Wallet</Link></div>
-      <div className="sh-grid">{sections.slice(1).map(key => {
-        const item = tools[key];
-        return <Link key={key} className="sh-card sh-tool" href={href(key)}>
-          <span><item.icon size={23} strokeWidth={1.65} /></span>
-          <div><h3>{item.title}</h3><p>{item.intro}</p></div><ArrowUpRight size={19} />
-        </Link>;
-      })}</div>
-      <ShieldPanel />
-    </> : <div className="sh-grid sh-detail">
-      {section === 'escrow' && <><Budget /><Disclosure hidden="The agreement and deliverables, when encrypted and shared privately." visible="The requester, amounts, deadlines, linked stages, file hashes and settlement times." /></>}
+const tools = {
+  payouts: { label: 'Worker payouts', icon: ShieldCheck },
+  payments: { label: 'Payments & Passes', icon: Send },
+  milestones: { label: 'Milestones', icon: Layers3 },
+  proofs: { label: 'Work Proofs', icon: FileCheck2 },
+  recovery: { label: 'Recovery', icon: KeyRound },
+};
+type Section = keyof typeof tools;
+type Props = { label: string; sections: Section[]; children: ReactNode; busy?: boolean };
+
+export function PaymentTools(props: Props) {
+  return <Suspense fallback={<p role="status">Loading payment options…</p>}><Options {...props} /></Suspense>;
+}
+
+function Options({ label, sections, children, busy }: Props) {
+  const { chainId, address } = useCalyx();
+  const path = usePathname();
+  const requested = useSearchParams().get('view');
+  const section = sections.find(key => requested === key);
+  if (chainId === 97) return section ? <div className="cx-note">
+    BSC Testnet uses Nym Private Agent Mode. <Link href={path}>Return to {label}</Link>
+  </div> : <>{children}</>;
+  return <>
+    <nav className="sh-nav" aria-label={`${label} options`}>
+      <Link href={path} scroll={false} aria-current={!section ? 'page' : undefined}><Eye size={16} />{label}</Link>
+      {sections.map(key => {
+        const Icon = tools[key].icon;
+        return <Link href={`${path}?view=${key}`} scroll={false} key={key} aria-current={section === key ? 'page' : undefined}
+          onClick={e => { if (busy) e.preventDefault(); }}><Icon size={16} />{tools[key].label}</Link>;
+      })}
+    </nav>
+    {!section ? children : section === 'payouts' ? <ShieldPanel key={`${chainId}:${address}`} /> : <section className="sh-page" key={`${chainId}:${address}:${section}`}>
+    {(section === 'payments' || section === 'milestones') && <div className="sh-info"><ShieldCheck size={18} />
+      <span><strong>{LocalWallet ? 'Local development' : 'Planning only'}</strong> · Shielded funding and Pass acceptance are disabled on public networks.</span>
+    </div>}
+    <div className="sh-grid sh-detail">
+      {section === 'milestones' && <><Budget /><Disclosure hidden="The agreement and deliverables, when encrypted and shared privately." visible="The requester, amounts, deadlines, linked stages, file hashes and settlement times." /></>}
       {section === 'payments' && <><PaymentChoice /><Disclosure hidden="The note opening and the amount of a shielded transfer between wallets." visible="Public deposits, exits, fees, transaction timing and Pass funding terms." /></>}
       {section === 'proofs' && <><ProofRequest /><Disclosure hidden="The selected note indices and exact amounts within the qualifying set." visible="The threshold, number of payouts, pool snapshot and challenge. Proofs can be forwarded. Small sets can identify payments." /></>}
       {section === 'recovery' && <><BackupCheck /><Disclosure hidden="Your encrypted spending and viewing keys, protected by your passphrase." visible="Backup version and deployment scope. Legacy refunds and redeposits are publicly linked." /></>}
-    </div>}
-    {LocalWallet && section !== 'home' && <LocalWallet section={section} key={`${section}:${chainId}:${address}`} />}
-    {section === 'payments' && <PassesPanel key={`${chainId}:${address}`} />}
-  </main>;
+    </div>
+    {LocalWallet && <LocalWallet section={section === 'milestones' ? 'escrow' : section} />}
+    {(section === 'payments' || section === 'recovery') && <PassesPanel />}
+    </section>}
+  </>;
 }

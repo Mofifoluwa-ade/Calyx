@@ -52,6 +52,8 @@ type CalyxContextValue = {
   notice: string | null;
   notes: Record<string, SessionNote>;
   shieldKeys: ShieldKeys | null;
+  directClaims: boolean;
+  setDirectClaims: (value: boolean) => void;
   shieldUnlocking: boolean;
   unlockShield: () => Promise<ShieldKeys | null>;
   lockShield: () => void;
@@ -99,6 +101,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<Record<string, SessionNote>>({});
   const [shield, setShield] = useState<{ address: string; chainId: number; walletStamp: number; keys: ShieldKeys } | null>(null);
   const [shieldUnlocking, setShieldUnlocking] = useState(false);
+  const [directClaims, setDirectClaims] = useState(false);
   const unlockRequest = useRef(0);
   const dashboardRequest = useRef(0);
   const feedRequest = useRef(0);
@@ -171,6 +174,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     ++unlockRequest.current;
     setShieldUnlocking(false);
     setShield(null);
+    setDirectClaims(false);
   }, [walletAddress, walletStamp, chainId]);
 
   useEffect(() => {
@@ -363,6 +367,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   }, [chainId, contracts?.tokenSymbol, refreshAll]);
 
   const unlockShield = useCallback(async (): Promise<ShieldKeys | null> => {
+    if (chainId === 97) return null;
     if (!walletAddress) {
       setActionError('Connect a wallet before unlocking Shield keys.');
       return null;
@@ -423,7 +428,9 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     contracts,
     walletChainId,
     needsNetworkSwitch,
-    data: data?.chainId === chainId ? data : null,
+    data: data?.chainId === chainId && data.address?.toLowerCase() === address?.toLowerCase()
+      ? shieldKeys ? data : { ...data, sessions: data.sessions.filter(s => !s.shieldWorker) }
+      : null,
     address,
     feed,
     loading,
@@ -434,6 +441,8 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
     actionError,
     notice,
     notes,
+    directClaims,
+    setDirectClaims,
     shieldKeys,
     shieldUnlocking,
     unlockShield,
@@ -452,7 +461,7 @@ export function CalyxProvider({ children }: { children: ReactNode }) {
   }), [
     chainId, chain, contracts, walletChainId, needsNetworkSwitch, data, address, feed,
     loading, feedLoading, connecting, switching, faucetLoading, actionError, notice, notes,
-    shieldKeys, shieldUnlocking, unlockShield, lockShield,
+    directClaims, shieldKeys, shieldUnlocking, unlockShield, lockShield,
     setChainId, refresh, refreshAll, connect, disconnect, selectNetwork, switchNetwork, requestFaucet, reloadNotes,
   ]);
 

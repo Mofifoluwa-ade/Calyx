@@ -6,6 +6,8 @@ import { Briefcase, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import type { MarketStatus } from '@/lib/market';
 import { ChainLogo } from '@/components/ChainLogo';
 import { useCalyx } from './CalyxProvider';
+import { PaymentTools } from './PaymentTools';
+import { ClaimMethod } from './ClaimMethod';
 import { NetworkSwitcher } from './NetworkSwitcher';
 import { EmptyState, SessionTicket } from './CalyxBits';
 import { STATUS_LABEL } from './utils';
@@ -55,9 +57,9 @@ export function WorkBoard() {
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
           <p className="cx-eyebrow">Marketplace · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
-          <h1 className="cx-title">Open work, <em>ready to claim.</em></h1>
+          <h1 className="cx-title">Work and <em>earnings.</em></h1>
           <p className="cx-lead">
-            Every session below is read live from the escrow. Claiming is one transaction; the budget stays locked until the requester settles it.
+            The public board shows budgets and assigned addresses. The requester releases payment after reviewing the work.
           </p>
         </div>
         <div className="cx-head-actions">
@@ -67,6 +69,8 @@ export function WorkBoard() {
         </div>
       </header>
 
+      <PaymentTools label="Public board" sections={['proofs']}>
+      <ClaimMethod />
       <div className="cx-toolbar">
         <div className="cx-chipbar" role="group" aria-label="Filter sessions by status">
           {filters.map((item) => (
@@ -162,6 +166,7 @@ export function WorkBoard() {
           action={<button type="button" className="cx-btn cx-btn-primary" onClick={() => window.location.reload()}>Reload</button>}
         />
       ) : null}
+      </PaymentTools>
     </main>
   );
 }

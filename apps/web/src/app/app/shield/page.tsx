@@ -1,5 +1,5 @@
-import { ShieldView } from '@/components/calyx/ShieldView';
+import { redirect } from 'next/navigation';
 
 export default function Page() {
-  return <ShieldView section="home" />;
+  redirect('/app/wallet?view=payouts');
 }

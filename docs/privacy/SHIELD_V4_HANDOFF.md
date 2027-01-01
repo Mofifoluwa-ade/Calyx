@@ -252,12 +252,24 @@ Aggregate Work Proofs and designated-verifier mode remain open.
 
 ### Private Work Proof
 
-Start at `/app/shield`. Payments, escrow, proofs and recovery have separate
-routes. Public builds let readers draft challenges, plan budgets and inspect
-the structure of an encrypted backup locally. Only an explicitly configured
-loopback development build loads the v4 wallet. Moving between routes
-clears that route's wallet state. Keep a verified backup before navigating.
-The Shield routes suppress first-party activity and analytics events.
+Start at `/app`. Overview and Wallet distinguish public token balances
+from cumulative releases to per-session worker addresses. These earnings
+include previous withdrawals. They are not a spendable private balance.
+The Shield shortcut opens Wallet → Worker payouts. Wallet also contains
+Payments & Passes and Recovery. Plan milestones in New session and create
+or verify challenges in Work → Work Proofs. Old Shield URLs redirect here.
+
+On the four Shield networks, Work and the session action share a claim
+preference. New claims default to a fresh Shield worker. If the relay is
+unavailable, a worker must explicitly select Public wallet to claim directly.
+The choice resets on account or network changes. It does not change existing
+claims or hide escrow amounts, deposits or withdrawals. BSC uses its separate
+agent mode. The browser never submits BSC actions to the Shield relay.
+
+Public builds let readers draft challenges, plan budgets and inspect backup
+headers locally. Only configured loopback development builds load the v4
+wallet. Switching tools clears the local wallet; save a verified backup
+first. Tool views suppress first-party activity and analytics events.
 
 The local proof page supports one payout or the sum of two distinct payouts
 from the same spending key. The second statement has its own verifier,

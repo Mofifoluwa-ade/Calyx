@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Address } from 'viem';
 import {
   ArrowDownLeft,
@@ -20,8 +20,7 @@ import type { OnChainSession } from '@/lib/session';
 import { getTokenMeta } from '@/lib/contracts';
 import { useCalyx } from './CalyxProvider';
 import { EmptyState, StatCard } from './CalyxBits';
-import { PassesPanel } from './PassesPanel';
-import { ShieldPanel } from './ShieldPanel';
+import { PaymentTools, WorkerAccount } from './PaymentTools';
 import { STATUS_LABEL, STATUS_TONE, expiryLabel, faucetLabel, shortAddress, shortId } from './utils';
 
 function stateFor(session: OnChainSession) {
@@ -55,34 +54,34 @@ export function WalletView() {
   } = useCalyx();
 
   const sessions = data?.sessions ?? [];
-  const open = sessions.filter((session) => session.state === 1);
+  const matching = sessions.filter(session => session.token.toLowerCase() === contracts?.token?.toLowerCase());
+  const open = matching.filter((session) => session.state === 1);
   const locked = open.reduce((total, session) => total + (session.maxDeposit - session.claimedAmount), 0n);
-  const released = sessions.reduce((total, session) => total + session.claimedAmount, 0n);
+  const released = matching.reduce((total, session) => total + session.claimedAmount, 0n);
   const decimals = data?.decimals ?? contracts?.decimals ?? 6;
   const symbol = data?.tokenSymbol ?? contracts?.tokenSymbol ?? 'tUSD';
   const balance = data?.tokenBalance != null ? formatToken(data.tokenBalance, decimals, '') : null;
   const explorer = chain?.blockExplorers?.default.url;
   const contractsReady = data?.contractsReady ?? Boolean(contracts?.escrow && contracts?.token);
-  const ready = Boolean(address && data && !loading);
-  const [claimable, setClaimable] = useState<bigint | null>(null);
+  const ready = Boolean(address && data && !data.error && !loading);
+  const [credit, setCredit] = useState<{ scope: string; amount: bigint }>();
+  const scope = `${chainId}:${address}:${contracts?.token}`;
+  const claimable = credit?.scope === scope ? credit.amount : null;
   const [withdrawing, setWithdrawing] = useState(false);
   const [claimableError, setClaimableError] = useState<string | null>(null);
-
-  const loadClaimable = useCallback(async () => {
-    if (!address || !contracts?.escrow || !contracts?.token) {
-      setClaimable(null);
-      return;
-    }
-    try {
-      setClaimable(await readClaimable(contracts.token, address as Address, { chainId }));
-    } catch {
-      setClaimable(null);
-    }
-  }, [address, chainId, contracts?.escrow, contracts?.token]);
+  const [readFailed, setReadFailed] = useState(false);
 
   useEffect(() => {
-    void loadClaimable();
-  }, [loadClaimable, data]);
+    if (withdrawing) return;
+    setCredit(undefined);
+    setReadFailed(false);
+    if (!address || !contracts?.escrow || !contracts?.token) return;
+    let active = true;
+    void readClaimable(contracts.token, address as Address, { chainId })
+      .then(amount => { if (active) setCredit({ scope, amount }); })
+      .catch(() => { if (active) setReadFailed(true); });
+    return () => { active = false; };
+  }, [address, chainId, contracts?.escrow, contracts?.token, data, scope, withdrawing]);
 
   const withdrawClaimable = async () => {
     if (!contracts?.token) return;
@@ -90,7 +89,7 @@ export function WalletView() {
     setClaimableError(null);
     try {
       await withdrawClaimableOnChain(contracts.token, { chainId });
-      await Promise.all([loadClaimable(), refreshAll()]);
+      await refreshAll();
     } catch {
       setClaimableError('The withdrawal did not complete. The balance stays claimable.');
     } finally {
@@ -106,7 +105,7 @@ export function WalletView() {
           <p className="cx-eyebrow">Wallet · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
           <h1 className="cx-title">Wallet and <em>escrow.</em></h1>
           <p className="cx-lead">
-            Balances and escrow activity read directly from the selected testnet. There are no simulated funds on this page.
+            {chainId === 97 ? 'BSC Testnet uses Nym Private Agent Mode for agents.' : 'Your wallet balance and per-session earnings are separate. Both are visible on-chain.'}
           </p>
         </div>
         <div className="cx-head-actions">
@@ -119,9 +118,10 @@ export function WalletView() {
         </div>
       </header>
 
-      <section className="cx-wallet-hero">
-        <div>
-          <h2>Token balance</h2>
+      <section className="cx-hero cx-accounts">
+        <WorkerAccount />
+        <div className="cx-balance-ticket">
+          <div className="cx-balance-top"><span>Public wallet</span><ChainLogo chainId={chainId} size={16} /></div>
           <div className="cx-wallet-hero-amount">
             {balance ?? (address && loading ? '…' : '—')}
             <small>{symbol}</small>
@@ -129,20 +129,19 @@ export function WalletView() {
           {usdBalance && (
             <div className="cx-wallet-hero-usd">≈ {usdBalance} USD · live on-chain</div>
           )}
-          <p>
+          <p className="cx-balance-caption">
             {address
               ? loading && !data
                 ? `Reading live balance from ${chain?.name ?? 'the chain'}…`
                 : `${chain?.name ?? 'Testnet'} · ${contractsReady ? 'escrow is live · balance read directly from the token contract' : 'escrow address is not set on this build'}`
               : 'Connect a wallet to read its testnet balance and sessions.'}
           </p>
-        </div>
-        <div className="cx-wallet-hero-actions">
+        <div className="cx-hero-actions">
           {address ? (
             <>
               {claimable != null && claimable > 0n && (
                 <button type="button" className="cx-btn cx-btn-mint" onClick={() => void withdrawClaimable()} disabled={withdrawing || needsNetworkSwitch}>
-                  <ArrowDownLeft size={14} /> {withdrawing ? 'Withdrawing…' : `Withdraw claimable ${formatToken(claimable, decimals, symbol)}`}
+                  <ArrowDownLeft size={14} /> {withdrawing ? 'Withdrawing…' : `Withdraw publicly · ${formatToken(claimable, decimals, symbol)}`}
                 </button>
               )}
               {contractsReady && (
@@ -169,12 +168,12 @@ export function WalletView() {
               {switching ? 'Switching…' : `Add / switch to ${chain?.name}`}
             </button>
           )}
-        </div>
+        </div></div>
       </section>
 
-      {claimableError && (
+      {(claimableError || readFailed) && (
         <div className="cx-alert" role="alert">
-          <p>{claimableError}</p>
+          <p>{claimableError ?? 'Public wallet credit unavailable. Refresh to retry.'}</p>
         </div>
       )}
 
@@ -185,6 +184,7 @@ export function WalletView() {
         </div>
       )}
 
+      <PaymentTools label="Public activity" sections={['payouts', 'payments', 'recovery']}>
       <section className="cx-stats" aria-label="Wallet summary">
         <StatCard
           label="Still locked"
@@ -258,6 +258,7 @@ export function WalletView() {
                     </span>
                     <span className="cx-activity-main">
                       <span className="cx-activity-label">
+                        {session.shieldWorker && 'Shield worker · '}
                         {notes[session.sessionId.toLowerCase()]?.title || shortId(session.sessionId)}
                       </span>
                       <span className="cx-activity-sub">
@@ -331,13 +332,7 @@ export function WalletView() {
         </div>
       </div>
 
-      <div style={{ marginTop: 18 }}>
-        <ShieldPanel />
-        {chainId !== 97 && <Link className="cx-btn cx-btn-primary" href="/app/shield">
-          <Lock size={15} /> Open Calyx Shield <ArrowUpRight size={15} />
-        </Link>}
-        <PassesPanel key={`${chainId}:${address}`} />
-      </div>
+      </PaymentTools>
     </main>
   );
 }

@@ -667,6 +667,14 @@ Live testnets. <em>One escrow model.</em>
               </div>
 
               <h3>Calyx Shield (Tempo, Robinhood, Giwa and Elysium)</h3>
+              <p>
+                In <Link href="/app/work" className="dc-link">Work</Link>, new claims default to Shield.
+                If the relay is unavailable, a direct claim requires choosing Public wallet.
+                The requester, assigned address, amounts and withdrawals remain visible on-chain.
+                Withdrawing to your main wallet links it to the worker address.
+                <Link href="/app/wallet?view=payouts" className="dc-link"> Wallet → Worker payouts</Link> lets you choose a different destination.
+                Overview shows cumulative releases, including funds already withdrawn.
+              </p>
               <div className="dc-prose">
                 <p>
                   Tempo Moderato, Robinhood Chain Testnet, Giwa Sepolia and Elysium Testnet use <strong>Calyx Shield</strong>, an in-house privacy layer that does not use Nym. A worker signs one fixed message locally to derive a fresh session address, which never needs gas: the claim, settlement, release and withdrawal are EIP-712 authorizations submitted by a relayer through <code>claimSessionBySig</code>, <code>settleSessionBySig</code>, <code>releaseClaimBySig</code> and <code>withdrawClaimableBySig</code>.

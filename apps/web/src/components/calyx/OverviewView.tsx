@@ -17,6 +17,7 @@ import { ChainLogo } from '@/components/ChainLogo';
 import type { OnChainSession } from '@/lib/session';
 import { getTokenMeta } from '@/lib/contracts';
 import { useCalyx } from './CalyxProvider';
+import { WorkerAccount } from './PaymentTools';
 import { EmptyState, SessionTicket, StatCard } from './CalyxBits';
 import {
   STATUS_LABEL,
@@ -52,10 +53,10 @@ function WalletSessionRow({
   return (
     <Link href={`/app/work/${session.sessionId}?chain=${chainId}`} className="cx-activity-row">
       <span className="cx-activity-icon" aria-hidden="true">
-        <Lock size={15} />
+        {session.shieldWorker ? <ShieldCheck size={15} /> : <Lock size={15} />}
       </span>
       <span className="cx-activity-main">
-        <span className="cx-activity-label">{shortId(session.sessionId)}</span>
+        <span className="cx-activity-label">{session.shieldWorker && 'Shield worker · '}{shortId(session.sessionId)}</span>
         <span className="cx-activity-sub">
           <span className={`cx-pill ${STATUS_TONE[state.status]}`}>{state.label}</span>
           <span>{expiryLabel({ expiry: '', expiryTimestamp: session.expiryTimestamp.toString() })}</span>
@@ -91,12 +92,13 @@ export function OverviewView() {
 
   const sessions = data?.sessions ?? [];
   const openSessions = sessions.filter((session) => session.state === 1);
-  const locked = openSessions.reduce(
+  const matchingToken = (session: OnChainSession) => session.token.toLowerCase() === contracts?.token?.toLowerCase();
+  const locked = openSessions.filter(matchingToken).reduce(
     (total, session) => total + (session.maxDeposit - session.claimedAmount),
     0n,
   );
-  const released = sessions.reduce((total, session) => total + session.claimedAmount, 0n);
-  const summaryReady = Boolean(address && data && !loading);
+  const released = sessions.filter(matchingToken).reduce((total, session) => total + session.claimedAmount, 0n);
+  const summaryReady = Boolean(address && data && !data.error && !loading);
   const decimals = data?.decimals ?? contracts?.decimals ?? 6;
   const symbol = data?.tokenSymbol ?? contracts?.tokenSymbol ?? 'tUSD';
   const balance = summaryReady && data?.tokenBalance != null
@@ -115,19 +117,17 @@ export function OverviewView() {
 
   return (
     <main className="cx-page">
-      <section className="cx-hero">
-        <div className="cx-hero-copy">
+      <section className="cx-hero cx-accounts">
+        {chainId !== 97 ? <WorkerAccount home /> : <div className="cx-hero-copy">
           <span className="cx-hero-kicker">
             <ShieldCheck size={12} />
-            <span className="cx-chain-inline">{address ? <><ChainLogo chainId={chainId} size={12} /> {chain?.name ?? 'Testnet'} · live escrow</> : 'Testnet escrow sessions'}</span>
+            <span className="cx-chain-inline">BSC Testnet · Nym Private Agent Mode</span>
           </span>
           <h1 className="cx-hero-title">
             {address ? <>Your work, <em>accounted for.</em></> : <>Escrow for agent work, <em>without the guesswork.</em></>}
           </h1>
           <p className="cx-hero-lead">
-            {address
-              ? 'The budget you locked, what is still held, and what has already been released — read live from the chain, not from sample cards.'
-              : 'Reserve a work budget, let an agent claim the session, and settle when the work lands. Connect a wallet to read live sessions on this testnet.'}
+            Nym protects agent traffic. Browser escrow, wallet addresses and payment amounts are public on BSC Testnet.
           </p>
           <div className="cx-hero-actions">
             <Link href="/app/new" className="cx-btn cx-btn-primary">
@@ -142,11 +142,11 @@ export function OverviewView() {
               </button>
             )}
           </div>
-        </div>
+        </div>}
 
         <div className="cx-balance-ticket">
           <div className="cx-balance-top">
-            <span>Available balance</span>
+            <span>Public wallet</span>
             <span>{symbol}</span>
           </div>
           <div className="cx-balance-amount">
@@ -154,6 +154,12 @@ export function OverviewView() {
             <span className="cx-balance-symbol">{symbol}</span>
           </div>
           <span className="cx-balance-caption">{balanceCaption}</span>
+          {chainId !== 97 && <div className="cx-hero-actions">
+            {!address ? <button className="cx-btn cx-btn-primary" onClick={() => void connect()} disabled={connecting}>
+              <Wallet size={15} /> {connecting ? 'Connecting…' : 'Connect wallet'}
+            </button> : <Link className="cx-btn cx-btn-primary" href="/app/wallet">Manage funds</Link>}
+            <Link className="cx-btn cx-btn-ghost" href="/app/new"><Plus size={14} /> New session</Link>
+          </div>}
           <div className="cx-balance-meta">
             <span><Lock size={11} /> {summaryReady ? `${openSessions.length} open` : '— open'}</span>
             <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={12} /> {chain?.name ?? 'Testnet'}</span>
@@ -215,7 +221,7 @@ export function OverviewView() {
           <div className="cx-panel-head">
             <div>
               <p className="cx-eyebrow">Sessions</p>
-              <h2>Your escrow</h2>
+              <h2>Public escrow activity</h2>
               <p>Budgets you opened, and work you claimed.</p>
             </div>
             <Link href="/app/wallet" className="cx-btn cx-btn-ghost cx-btn-sm">

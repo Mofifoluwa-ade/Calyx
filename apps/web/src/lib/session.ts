@@ -39,6 +39,7 @@ export type OpenSessionResult = {
 };
 
 export type OnChainSession = {
+  shieldWorker?: boolean;
   sessionId: Hex;
   requester: Address;
   worker: Address;
@@ -234,8 +235,9 @@ export async function loadDashboardData(opts?: {
         const requester = raw[1];
         const worker = raw[2];
         const requesterMatches = requester.toLowerCase() === address!.toLowerCase();
-        let workerMatches = worker.toLowerCase() === address!.toLowerCase();
-        if (!workerMatches && !requesterMatches && opts?.shieldSessionSeed && !/^0x0{40}$/i.test(worker)) {
+        const workerMatches = worker.toLowerCase() === address!.toLowerCase();
+        let shieldWorker = false;
+        if (!workerMatches && chainId !== 97 && opts?.shieldSessionSeed && !/^0x0{40}$/i.test(worker)) {
           try {
             const derived = privateKeyToAccount(
               deriveSessionWorkerKey({
@@ -245,16 +247,17 @@ export async function loadDashboardData(opts?: {
                 sessionId: raw[0],
               }),
             ).address;
-            workerMatches = worker.toLowerCase() === derived.toLowerCase();
+            shieldWorker = worker.toLowerCase() === derived.toLowerCase();
           } catch {
-            workerMatches = false;
+            shieldWorker = false;
           }
         }
-        if (!requesterMatches && !workerMatches) {
+        if (!requesterMatches && !workerMatches && !shieldWorker) {
           return null;
         }
         return {
           sessionId: raw[0],
+          shieldWorker,
           requester,
           worker,
           token: raw[3],

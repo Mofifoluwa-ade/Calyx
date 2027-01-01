@@ -20,6 +20,21 @@ type WorkerSession = {
   worker: Address;
 };
 
+export function useWorkerSessions() {
+  const { shieldKeys, contracts, chainId, data } = useCalyx();
+  return useMemo<WorkerSession[]>(() => {
+    if (chainId === 97 || !shieldKeys || !contracts?.escrow) return [];
+    const out: WorkerSession[] = [];
+    for (const session of data?.sessions ?? []) {
+      const worker = shieldSessionWorkerAddress(shieldKeys, {
+        chainId, escrow: contracts.escrow, sessionId: session.sessionId,
+      });
+      if (worker && session.worker.toLowerCase() === worker.toLowerCase()) out.push({ session, worker });
+    }
+    return out;
+  }, [chainId, contracts?.escrow, data?.sessions, shieldKeys]);
+}
+
 /**
  * Calyx Shield wallet panel: unlock signature-derived keys for this tab,
  * show the stealth meta-address, and withdraw claimable balances earned by
@@ -41,7 +56,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
   const [copied, setCopied] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [recipient, setRecipient] = useState('');
-  const [balances, setBalances] = useState<Record<string, bigint>>({});
+  const [balances, setBalances] = useState<Record<string, bigint | null>>({});
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -52,29 +67,14 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
   );
 
   useEffect(() => {
-    setRecipient(address ?? '');
-  }, [address]);
+    setRecipient('');
+  }, [address, chainId, shieldKeys]);
 
-  const sessions = useMemo(() => data?.sessions ?? [], [data?.sessions]);
-  const workerSessions = useMemo<WorkerSession[]>(() => {
-    if (!shieldKeys || !contracts?.escrow) return [];
-    const out: WorkerSession[] = [];
-    for (const session of sessions) {
-      const worker = shieldSessionWorkerAddress(shieldKeys, {
-        chainId,
-        escrow: contracts.escrow,
-        sessionId: session.sessionId,
-      });
-      if (worker && session.worker.toLowerCase() === worker.toLowerCase()) {
-        out.push({ session, worker });
-      }
-    }
-    return out;
-  }, [chainId, contracts?.escrow, sessions, shieldKeys]);
+  const workerSessions = useWorkerSessions();
 
   useEffect(() => {
     let active = true;
-    if (!shieldKeys || workerSessions.length === 0) {
+    if (compact || !relayConfigured || !shieldKeys || workerSessions.length === 0) {
       setBalances({});
       return () => {
         active = false;
@@ -87,7 +87,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
             const amount = await readClaimable(session.token, worker, { chainId });
             return [session.sessionId, amount] as const;
           } catch {
-            return [session.sessionId, 0n] as const;
+            return [session.sessionId, null] as const;
           }
         }),
       );
@@ -96,7 +96,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
     return () => {
       active = false;
     };
-  }, [chainId, shieldKeys, workerSessions]);
+  }, [chainId, shieldKeys, workerSessions, compact, relayConfigured]);
 
   const copyMeta = async () => {
     if (!metaUri) return;
@@ -121,8 +121,8 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
 
   const withdraw = async (item: WorkerSession) => {
     if (!shieldKeys || !contracts?.escrow || !contracts?.token) return;
-    const to = (recipient.trim() || address || '') as Address;
-    if (!to || !isAddress(to)) {
+    const to = recipient.trim() as Address;
+    if (!to || !isAddress(to) || !BigInt(to)) {
       setLocalError('Enter a valid recipient address. Use a fresh address you do not reuse for better exit privacy.');
       return;
     }
@@ -131,6 +131,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
       return;
     }
     setLocalError(null);
+    if (!window.confirm(`Withdraw from ${item.worker} to ${to}? The amount and both addresses will be public.`)) return;
     setWithdrawingId(item.session.sessionId);
     try {
       const result = await withdrawClaimableWithShield({
@@ -155,11 +156,10 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
       <div className="cx-panel-head">
         <div>
           <p className="cx-eyebrow">Calyx Shield</p>
-          <h2>Shield keys and worker payouts</h2>
+          <h2>{compact ? 'Worker keys' : 'Worker payouts'}</h2>
           <p>
-            Sign the same message twice to check that your wallet derives repeatable Shield keys. Each session gets a fresh
-            worker address that never needs gas; when the relay is configured, signed actions are submitted
-            through OHTTP and the relayer. Unconfigured builds use direct wallet paths for public escrow actions.
+            Shield uses a different worker address for each session. Escrow amounts and withdrawals are public.
+            Unlocking checks two signatures and finds your worker addresses in this tab.
           </p>
         </div>
         <span className="cx-tag" style={{ flexShrink: 0 }}>
@@ -207,7 +207,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
               <span className="cx-kv-value">
                 {relayConfigured
                   ? 'OHTTP relay + gateway configured. Worker actions are signed locally and submitted by the relayer.'
-                  : 'Not configured. Set both NEXT_PUBLIC_CALYX_SHIELD_RELAY_URL and NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_ORIGIN to enable claim, release and withdrawal BySig actions.'}
+                  : 'Relay unavailable. You can see past releases, but cannot check remaining worker credit or withdraw here.'}
               </span>
             </div>
           </div>
@@ -232,18 +232,18 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
               <p className="cx-eyebrow">Shield worker sessions</p>
               {workerSessions.length === 0 ? (
                 <p style={{ margin: '6px 0 0', color: 'var(--cx-muted)', fontSize: 11, lineHeight: 1.55 }}>
-                  No sessions are assigned to a Shield worker yet. Claim a session with Shield from the work
-                  board and its payout credit will appear here after the requester settles.
+                  {!data || data.error ? 'Worker history unavailable. Refresh to retry.' :
+                    'No matching workers in the loaded history. After a Shield claim, check here for payouts.'}
                 </p>
               ) : (
                 <>
                   <label style={{ display: 'block', marginBottom: 10, color: 'var(--cx-muted)', fontSize: 10, fontWeight: 700 }}>
-                    Withdraw recipient
+                    Public withdrawal address · using your connected wallet links it to this worker
                     <input
                       type="text"
                       value={recipient}
                       onChange={(event) => setRecipient(event.target.value)}
-                      placeholder={address ?? '0x…'}
+                      placeholder="Enter a fresh 0x address"
                       spellCheck={false}
                       className="cx-mono"
                       style={{
@@ -261,7 +261,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
                   </label>
                   <div className="cx-activity">
                     {workerSessions.map(({ session, worker }) => {
-                      const amount = balances[session.sessionId] ?? 0n;
+                      const amount = balances[session.sessionId];
                       const meta = getTokenMeta(chainId, session.token);
                       const decimals = meta?.decimals ?? data?.decimals ?? contracts?.decimals ?? 6;
                       const symbol = meta?.symbol ?? data?.tokenSymbol ?? contracts?.tokenSymbol ?? '';
@@ -279,13 +279,13 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
                             <span className="cx-activity-sub">
                               <span>Worker {shortAddress(worker)}</span>
                               <span>·</span>
-                              <span>{amount > 0n ? `${formatToken(amount, decimals, symbol)} claimable` : 'Nothing claimable yet'}</span>
+                              <span>{amount == null ? (!relayConfigured || amount === null ? 'Balance unavailable' : 'Reading…') : amount > 0n ? `${formatToken(amount, decimals, symbol)} claimable` : 'Nothing claimable yet'}</span>
                             </span>
                           </span>
                           <button
                             type="button"
                             className="cx-btn cx-btn-primary cx-btn-sm"
-                            disabled={amount === 0n || withdrawingId !== null || !relayConfigured}
+                            disabled={!amount || withdrawingId !== null || !relayConfigured}
                             onClick={() => void withdraw({ session, worker })}
                             title={
                               !relayConfigured

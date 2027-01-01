@@ -1,5 +1,4 @@
-import { notFound } from 'next/navigation';
-import { ShieldView } from '@/components/calyx/ShieldView';
+import { notFound, redirect } from 'next/navigation';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -8,5 +7,10 @@ export function generateStaticParams() {
 
 export default function Page({ params: { section } }: { params: { section: string } }) {
   if (section !== 'payments' && section !== 'escrow' && section !== 'proofs' && section !== 'recovery') notFound();
-  return <ShieldView section={section} />;
+  redirect({
+    payments: '/app/wallet?view=payments',
+    recovery: '/app/wallet?view=recovery',
+    escrow: '/app/new?view=milestones',
+    proofs: '/app/work?view=proofs',
+  }[section]);
 }
