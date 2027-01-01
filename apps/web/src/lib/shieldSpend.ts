@@ -6,7 +6,7 @@ import { poseidon8 } from '@usecalyx/shield-sdk/sparkPoseidon';
 import { fieldToHex } from '@usecalyx/shield-sdk/sparkField';
 import { readSparkSnapshot } from '@usecalyx/shield-sdk/sparkIndex';
 import { prepareSparkOutput, scanSparkWallet, sparkRecipient, sparkTree } from '@usecalyx/shield-sdk/sparkWallet';
-import { verifySparkRecipient, workDelivery, type SignedRecipient, type SparkKeys } from '@usecalyx/shield-sdk/sparkKeys';
+import { paymentFromRequest, verifySparkRecipient, workDelivery, type PaymentRequest, type SignedRecipient, type SparkKeys } from '@usecalyx/shield-sdk/sparkKeys';
 
 const abi = parseAbi([
   'function approvedCount() view returns (uint256)',
@@ -26,7 +26,7 @@ const abi = parseAbi([
 ]);
 
 type Action =
-  | { type: 'payment'; recipient: SignedRecipient; signer: Address; amount: bigint }
+  | { type: 'payment'; recipient: PaymentRequest; signer: Address; amount: bigint }
   | { type: 'Gift' | 'Work Payment' | 'Payout'; recipient: SignedRecipient; signer: Address; amount: bigint;
       id: bigint; refund: Address; deadline: bigint }
   | { type: 'acknowledge'; requester: Address; amount: bigint; deadline: bigint; id: bigint; kind: bigint }
@@ -83,7 +83,24 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
   signal.throwIfAborted();
   return {
     recipient: self,
-    signedRecipient: keys.recipient,
+    async signedRecipient(id: bigint) {
+      signal.throwIfAborted();
+      const card = await keys.recipient(id);
+      signal.throwIfAborted();
+      return card;
+    },
+    async paymentRequest(id: bigint, amount: bigint) {
+      signal.throwIfAborted();
+      const request = await keys.paymentRequest(id, amount);
+      signal.throwIfAborted();
+      return request;
+    },
+    async backup(password: string) {
+      signal.throwIfAborted();
+      const file = await keys.backup(password);
+      signal.throwIfAborted();
+      return file;
+    },
     approvedCount,
     available: scan.available, awaitingApproval: scan.awaitingApproval, locked: scan.locked,
     exitCandidates: snapshot.maturity ? scan.exitCandidates.map(({ input, index }) =>
@@ -143,16 +160,20 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
         }
       }
       let funding: SparkFunding | undefined;
-      const recipientId = 'signer' in action ? await verifySparkRecipient(config, action.recipient, action.signer) : 0n;
       if ('refund' in action) {
+        const recipientId = await verifySparkRecipient(config, action.recipient, action.signer);
         if (action.deadline <= now || action.refund === zeroAddress) throw Error('Invalid refund terms.');
         if (action.recipient.id !== action.id) throw Error('Wrong recipient ID.');
         const lock = await client.readContract({ address: config.pool, abi,
           functionName: action.type === 'Gift' ? 'gifts' : 'escrow' });
         funding = { lock, lockId: recipientId, amount, kind: action.type === 'Gift' ? 0n : action.type === 'Work Payment' ? 1n : 2n };
       }
-      const first = withdraw ? null :
+      const first = withdraw ? null : action.type === 'payment' ?
+        await paymentFromRequest(config, action.recipient, action.signer, amount) :
         prepareSparkOutput(config, action.type === 'redeem' || ack ? self : action.recipient, amount, funding);
+      if (action.type === 'payment' && snapshot.deliveries.some(d => d.leaf === first?.delivery.leaf)) {
+        throw Error('Payment request already used.');
+      }
       const second = change ? prepareSparkOutput(config, self, change) : null;
       const messages = [first, second].flatMap(o => o ? [o.delivery.ciphertext] : []);
       const refund = 'refund' in action ? action.refund : zeroAddress;
@@ -188,7 +209,7 @@ export async function proveLocalSpend(config: SparkPool, context: ProofContextIn
   if (config.chainId !== 31337 || context.reader.toLowerCase() !== config.pool.toLowerCase()) throw Error('Unsupported pool.');
   signal.throwIfAborted();
   checkSparkWitness(config, publicInputs, witness, funding);
-  const circuit = { id: 'spend', version: '4-groth16-dev-1' };
+  const circuit = { id: 'spend', version: '4-groth16-dev-2' };
   const { chainId, pool } = config;
   const digest = BigInt(proofContextHash({ ...context, chainId, pool, circuit, publicInputs }));
   const scope = sparkScope(config);
@@ -222,10 +243,10 @@ export async function proveLocalSpend(config: SparkPool, context: ProofContextIn
           ]));
         } catch { fail(); }
       };
-      worker.postMessage({ input, expected: Object.values(fields) });
+      worker.postMessage({ input, expected: Object.values(fields), profile: 'calyx-groth16-dev@2' });
     });
     cancel.throwIfAborted();
-    return createProofEnvelope({ proofSystem: { id: 'calyx-groth16-dev', version: '1' }, circuit,
+    return createProofEnvelope({ proofSystem: { id: 'calyx-groth16-dev', version: '2' }, circuit,
       chainId, pool, context, noteVersion: 4, publicInputs, proof });
   } finally {
     worker.terminate();

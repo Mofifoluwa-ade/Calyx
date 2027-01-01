@@ -43,6 +43,12 @@ test('v4 reference: fund 100, pay 60, retain 40, recipient withdraws 59 with fee
 });
 
 test('v4 reference rejects wrong scope, paths, hidden index, missing outputs and inflation', () => {
+  for (const slot of [0, 1]) {
+    const output = { ...witness.outputs[slot], kind: 3n };
+    const words = transfer.with(3 + slot, fieldToHex(sparkNote(scope, output).leaf));
+    assert.throws(() => checkSparkWitness(config, words,
+      { ...witness, outputs: witness.outputs.with(slot, output) }), /output kind/);
+  }
   for (const changed of [{ chainId: 42431 }, { token: config.pool }, { pool: config.token }]) {
     assert.throws(() => checkSparkWitness({ ...config, ...changed }, transfer, witness), /owner/);
   }

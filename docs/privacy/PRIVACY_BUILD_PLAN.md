@@ -50,7 +50,7 @@ disabled.
 | Versioned proof envelope | **Implemented + tested** | Fixed cross-language vectors; SDK expiry cap of one hour | Deployed v2 verifier call does not receive `contextHash`; local v3 passes `contextHash` via `IShieldContextVerifier` with a mock verifier; local v4 binds context-hash limbs in the Groth16 circuit |
 | Transparent ZKBoo spike | **Demo spike only** | Forge + SDK tests; 137 reps, 113,984-byte proof, ~3.2M Foundry verify gas | Not a Spend proof, not registered |
 | Dev Groth16 `Spend(24)` | **Dev baseline only** | Circuit/verifier tests | Single-party setup; not registered; not used for value |
-| V4 Groth16, custody, screening and browser worker | **Local only, chain 31337** | [Operator handoff](SHIELD_V4_HANDOFF.md), [proof measurements](../../packages/shield-circuits/v4/groth16/README.md); ten-proof custody run including Chrome payment and worker acknowledgement | Independent ceremony, operators, live reviewer, public profile, app rollout and migration outstanding; ordinary delivery, legacy key scope and output-kind bounds remain deploy gates |
+| V4 Groth16, custody, screening and browser worker | **Local only, chain 31337** | [Operator handoff](SHIELD_V4_HANDOFF.md), [proof measurements](../../packages/shield-circuits/v4/groth16/README.md); signed payment requests and encrypted recovery | Independent ceremony, operators, live reviewer, public profile, app rollout and migration outstanding; arbitrary ciphertext correctness and legacy key scope remain open |
 | WHIR v4 research profile | **Local research only** | 16 Noir constraint checks, native WHIR proofs and seven real proofs verified in Solidity on Anvil | About 17.25–17.40M verification gas over 3 transactions (profile 4); soundness regime and aggregation open. No public pool has a registered verifier. |
 | Hosted two-operator OHTTP relay/gateway | **Missing** | Code + Anvil E2E exist | No public endpoint or separate operators; configured `/app` fails closed |
 | Note migration operation | **Missing** | Version tags exist | No v1/v2/v3 migration flow |
@@ -190,7 +190,7 @@ tree is abstract and cannot hold tokens. The SDK scanner consumes a complete
 confirmed snapshot, checks roots and decrypts matching outputs locally.
 Live event indexing, ASP policy and chain reorg handling remain integration work.
 
-**Selected practical path — direct Groth16.** The v4 Spend relation is compiled with Circom 2.2.2 (`--O2`: 24,526 constraints, 20 public inputs) for `CalyxShieldedPoolV4` with separate Gift and Work Payment registries. The profile is `calyx-groth16-dev@1` / `spend@4-groth16-dev-1`, envelope v1/note v4. It uses a disposable development key only (roughly 100-bit classical security target on BN254; no post-quantum guarantee). Ten local proofs cover payment, recovery, withdrawal, Gift redemption, Work Payment acknowledgement, release/refund, released-payout protection and mature exit. No public deployment.
+**Selected practical path — direct Groth16.** The v4 Spend relation is compiled with Circom 2.2.2 (`--O2`: 24,530 constraints, 20 public inputs) for `CalyxShieldedPoolV4` with separate Gift and Work Payment registries. The profile is `calyx-groth16-dev@2` / `spend@4-groth16-dev-2`, envelope v1/note v4. It uses a disposable development key only (roughly 100-bit classical security target on BN254; no post-quantum guarantee). Both output slots enforce the supported kinds. No public deployment.
 
 `packages/shield-circuits/v4` also contains a separate Noir circuit for ownership,
 depth-24 pool and ASP paths, mature exits, two output slots, fees, withdrawal,
@@ -254,7 +254,7 @@ gates before freezing it:
 6. `contextHash` included in the verified statement/Fiat-Shamir transcript;
 7. lock record and deposit leaf index binding;
 8. encrypted delivery/recipient key binding, per-pool/chain EIP-712 domain and
-   viewing-key scope, and output-one kind range checks before public use.
+   viewing-key scope, and independent review of dev-2 output-kind checks before public use.
 
 Prepare the [independent setup and hosting handoff](SHIELD_V4_HANDOFF.md).
 Require a verified phase 2 transcript and new public pins before deployment.

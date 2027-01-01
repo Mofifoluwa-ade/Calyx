@@ -4,10 +4,11 @@ import { createReadStream, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { wasmSha256 } from './pins.mjs';
 export function buildWorker({ zkey, vkey }) {
   if (![zkey, vkey].every(pin => /^[a-f0-9]{64}$/.test(pin))) throw Error('Invalid worker pins');
   return readFileSync(new URL('./worker.template.js', import.meta.url), 'utf8')
-    .replace('__ZKEY__', zkey).replace('__VKEY__', vkey);
+    .replace('__ZKEY__', zkey).replace('__VKEY__', vkey).replace('__WASM__', wasmSha256);
 }
 export async function measureBrowser(runDir, nodeModules, pins, expected) {
   const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -40,7 +41,7 @@ export async function measureBrowser(runDir, nodeModules, pins, expected) {
       const worker = new Worker('/shield/worker.js');
       worker.onerror = () => reject(Error('Worker failed'));
       worker.onmessage = ({ data }) => data.error ? reject(Error(data.error)) : resolve(data);
-      worker.postMessage({ input, expected: ${JSON.stringify(expected)} });
+      worker.postMessage({ input, expected: ${JSON.stringify(expected)}, profile: 'calyx-groth16-dev@2' });
     });
     const ms = Math.round(performance.now() - t0);
     const memory = performance.memory ? {

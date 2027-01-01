@@ -148,7 +148,9 @@ BNB Smart Chain Testnet keeps Nym Private Agent Mode for agent network metadata.
 
 The [local v4 wallet and custody implementation](SHIELD_V4_HANDOFF.md) requires explicit approval for ordinary spends. Each reviewer has one vote lasting an hour. A quorum activates a snapshot for one day. The pool bounds the count by the historical tree size, enforces a minimum deposit and verifies proofs before updating custody state. The wallet checks the bitmap, root and count and requires at least two approved leaves. Both may belong to one person.
 
-Local v4 uses a fresh secret for each deployment. A Work Payment requires a signed worker receipt and proof of locked-note ownership before requester release. The receipt exposes the nullifier, linking acknowledgement and settlement. Released Work Payments stay reserved for the worker after the deadline. Unredeemed Gifts and unreleased work can refund at expiry. A delayed public withdrawal lets holders of unlocked notes and released payouts exit if screening stops. Insertion reveals the leaf index. V4 cannot redeem legacy notes. Ordinary delivery correctness, legacy key scope, output kind bounds, independent setup, hosted OHTTP and external review remain open.
+Local v4 uses a fresh secret for each deployment and supports encrypted recovery files. For ordinary payments the recipient signs a note they have already decrypted. Share the request privately: it reveals the opening. The circuit checks both output kinds but cannot guarantee arbitrary ciphertext delivery outside the wallet.
+
+A Work Payment requires a signed worker receipt and proof of locked-note ownership before requester release. The receipt exposes the nullifier, linking acknowledgement and settlement. Released Work Payments stay reserved for the worker after the deadline. Unredeemed Gifts and unreleased work can refund at expiry. A delayed public withdrawal lets holders of unlocked notes and released payouts exit if screening stops. Insertion reveals the leaf index. V4 cannot redeem legacy notes. Legacy key scope, independent setup, hosted OHTTP and external review remain open.
 
 ### 3.5 Disclosure
 
@@ -194,7 +196,7 @@ What is **not** live yet despite earlier design notes:
 | Transparent ZKBoo spike | **Demo spike only** | Tiny demo circuit, measured; not a Spend proof, not registered |
 | Dev Groth16 Spend(24) circuit | **Dev baseline only** | Testnet-only single-party setup; not registered on pool |
 | Local v4 Groth16 custody / Passes | **Local prototype, chain 31337** | Disposable setup; threshold reviewer quorum with fresh-vote renewal, minimum deposit, verify-before-mutate, separate Gift and Work Payment registries, released-payout protection and sparse mature exits; not deployable |
-| Work Proofs / scoped disclosure | **Not implemented** | Snapshot-not-hold semantics documented in §2.4 |
+| Work Proofs / scoped disclosure | **Partial, local only** | Single-note disclosure and signed settlement receipts identify a specific position. Private aggregate Work Proofs remain proposed. |
 | ASP membership tree / screening / timelock rollout | **Not implemented live** | Deployed v2 powers are immediate/append-only; local v3 adds timelocks/root TTL/mature exits, and local v4 adds explicit reviewer-quorum snapshots with one-day approval expiry, but both are undeployed and lack production screening policy or appeals |
 | Note migration operation | **Not implemented** | Version tags and vault noteVersion metadata exist; migration path is roadmap |
 | Mainnet | **Disabled** | Testnet-only |
@@ -294,7 +296,7 @@ This does **not** hold for the deployed deposit API, even with a perfect Spend v
 | Transparent ZKBoo demo verifier | `forge test --match-path test/TransparentHashVerifier.t.sol`: 6 passed; SDK ZKBoo tests | Demo circuit only; not a Spend proof. 137 reps, 113,984 bytes, 3,198,866 logged verify gas (7,934,996 total test gas), ~449 ms JS prove |
 | Proof-envelope context vector | `forge test --match-path test/ProofEnvelope.t.sol`: 1 passed; SDK tests assert the same vector | Tested; deployed v2 proof binding gap in Proposition 6; local v3 context seam mock-only |
 | OHTTP relay/gateway/relayer end-to-end | Anvil E2E: voucher signature → worker `settleSessionBySig` through OHTTP relay/gateway/relayer, claim, withdraw, replay/foreign-escrow rejection; relay tests 12 passed (including key rotation, log-filter validation and response caps) | Tested locally |
-| Shield SDK, web and relay | 55 SDK tests, 6 web tests and 12 relay tests passed | Includes legacy vault recovery, scoped keys, envelope parsing, concurrent relay submissions and large RPC responses |
+| Shield SDK, web and relay | 58 SDK tests, 6 web tests and 12 relay tests passed | Includes legacy vault recovery, scoped keys, envelope parsing, concurrent relay submissions and large RPC responses |
 | Local v4 Groth16 custody | Ten real-proof cases passed on Anvil, including a Chrome worker payment and worker acknowledgement | Disposable setup; no public profile or deployment |
 | Audit follow-up | Reviewer vote expiry, snapshot verification, relay reservations, v3 chain restriction and stale verifier removal | Remaining gates listed in the threat model and handoff |
 | Browser `/app` | `tsc --noEmit` and `next build` passed locally | No hosted browser E2E |

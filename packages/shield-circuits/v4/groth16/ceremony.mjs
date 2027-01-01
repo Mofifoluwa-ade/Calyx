@@ -16,7 +16,7 @@ function toolVersion(name) {
 }
 
 const tauDigest = '982372c867d229c236091f767e703253249a9b432c1710b4f326306bfa2428a17b06240359606cfe4d580b10a5a1f63fbed499527069c18ae17060472969ae6e';
-const circuitDigest = '7927482fdd1fc3b74fe115e838baa66eb5339af069a562faa355b09182f95de8';
+import { r1csSha256 as circuitDigest, initialSha256 } from './pins.mjs';
 async function digest(path, algorithm = 'sha256') {
   const hash = createHash(algorithm);
   for await (const chunk of createReadStream(path)) hash.update(chunk);
@@ -42,6 +42,7 @@ async function main([command, r1cs, tau, directory, previous, expected, contribu
   let contribution;
   if (command === 'init') {
     await zKey.newZKey(r1cs, tau, out);
+    assert.equal(await digest(out), initialSha256, 'Unexpected initial transcript');
   } else if (command === 'contribute') {
     const entropy = randomBytes(64);
     try {

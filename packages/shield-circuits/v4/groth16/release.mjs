@@ -12,10 +12,8 @@ import { powersOfTau, zKey } from 'snarkjs';
 const require = createRequire(import.meta.url);
 const snark = join(dirname(require.resolve('snarkjs')), '..');
 const sha = data => createHash('sha256').update(data).digest('hex');
-const r1cs = '7927482fdd1fc3b74fe115e838baa66eb5339af069a562faa355b09182f95de8';
-const wasm = '293b68fe7be690fbbf9cb98984f37f3b1a56e6a839a1cdf7a426e3b51dc3b623';
+import { r1csSha256 as r1cs, wasmSha256 as wasm, initialSha256 as initial } from './pins.mjs';
 const tau = '982372c867d229c236091f767e703253249a9b432c1710b4f326306bfa2428a17b06240359606cfe4d580b10a5a1f63fbed499527069c18ae17060472969ae6e';
-const initial = '9259d3f64209d496e372550a38ac7c5b5a5ebaacaee2383b93ae684573307503';
 const files = ['spend.r1cs', 'spend.wasm', 'spend.zkey', 'vkey.json', 'Groth16Verifier.sol',
   'verifier.runtime', 'snarkjs.min.js', 'worker.js'];
 

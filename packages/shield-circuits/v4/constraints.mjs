@@ -70,3 +70,16 @@ for (const [i, part] of ['wrapper', 'lock id', 'budget', 'kind'].entries()) {
   await execute(`changed ${part}`, { ...funding, funding: funding.funding.with(i, funding.funding[i] + 1n) }, fundWitness, false);
 }
 await execute('unregistered lock', { ...funding, funding: [0n, 0n, 0n, 0n] }, fundWitness, false);
+
+// Groth16 dev-2 only. Recompute the advertised commitment so rejection
+// cannot be explained by an inconsistent output leaf.
+if (check) {
+  for (const slot of [0, 1]) {
+    for (const kind of [0n, 1n, 2n, 3n, 1n << 200n]) {
+      const output = { ...unlocked, kind, blinding: 29n };
+      const statement = funding.statement.with(3, 0n).with(3 + slot, sparkNote(scope, output).leaf);
+      await execute(`slot ${slot} kind ${kind}`, publicFields(config, statement.map(fieldToHex), hash),
+        { ...fundWitness, outputs: [null, null].with(slot, output) }, kind <= 2n);
+    }
+  }
+}

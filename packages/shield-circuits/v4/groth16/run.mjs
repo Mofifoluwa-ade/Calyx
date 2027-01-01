@@ -14,6 +14,7 @@ import { scenario } from '../evm/run.mjs';
 import { artifact, onAnvil } from '../evm/anvil.mjs';
 import { circomInput } from './input.mjs';
 import { measureBrowser } from './browser.mjs';
+import { r1csSha256, wasmSha256, initialSha256, initialVkeySha256, initialRuntimeKeccak } from './pins.mjs';
 
 const repo = fileURLToPath(new URL('../../../../', import.meta.url));
 const modules = join(repo, 'node_modules');
@@ -21,8 +22,8 @@ const base = 'packages/shield-circuits/v4';
 mkdirSync(join(repo, base, 'target'), { recursive: true });
 const dir = mkdtempSync(join(repo, base, 'target/groth-dev-'));
 const file = name => join(dir, name);
-const circuit = { id: 'spend', version: '4-groth16-dev-1' };
-const proofSystem = { id: 'calyx-groth16-dev', version: '1' };
+const circuit = { id: 'spend', version: '4-groth16-dev-2' };
+const proofSystem = { id: 'calyx-groth16-dev', version: '2' };
 const wasm = file('spend_js/spend.wasm');
 const r1cs = file('spend.r1cs');
 const zkey = file('spend_final.zkey');
@@ -39,8 +40,8 @@ async function setup() {
     run(process.env.CIRCOM || 'circom', [`${base}/groth16/spend.circom`, '--O2', '--wasm', '--r1cs',
       '-l', 'node_modules', '-o', dir.slice(repo.length)]);
   }
-  assert.equal(hash(r1cs), '7927482fdd1fc3b74fe115e838baa66eb5339af069a562faa355b09182f95de8');
-  assert.equal(hash(wasm), '293b68fe7be690fbbf9cb98984f37f3b1a56e6a839a1cdf7a426e3b51dc3b623');
+  assert.equal(hash(r1cs), r1csSha256);
+  assert.equal(hash(wasm), wasmSha256);
   if (process.argv.includes('--constraints')) {
     process.env.CALYX_TEST_WASM = wasm;
     await import('../constraints.mjs');
@@ -84,6 +85,10 @@ via_ir = true
   run('forge', ['build', 'test/GrothLedger.sol', 'src/privacy/CalyxShieldedPoolV4.sol', '-q'], join(repo, 'contracts'));
   const generated = JSON.parse(readFileSync(file('out/Groth16Verifier.sol/Groth16Verifier.json')));
   const pin = keccak256(generated.deployedBytecode.object);
+  if (hash(zkey) === initialSha256) {
+    assert.equal(hash(file('spend_vkey.json')), initialVkeySha256);
+    assert.equal(pin, initialRuntimeKeccak);
+  }
   console.log({ pin, vk: hash(file('spend_vkey.json')), zkey: hash(zkey) });
   assert.ok(!custody || !process.argv.includes('--queued'));
   const modes = process.argv.includes('--queued') ? [false, true] : [false];

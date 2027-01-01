@@ -1,6 +1,6 @@
 # Shield v4 operator handoff
 
-31 December 2026 · local development only
+1 January 2027 · local development only
 
 The v2 pools on Tempo Moderato (42431), Robinhood Chain Testnet (46630),
 Giwa Sepolia (91342) and Elysium Testnet (99801) have no registered Spend
@@ -77,7 +77,9 @@ independent reviewer operations.
    tuple from both unlocked accounts; the pool activates it only after both
    votes. Uncheck recovery and rescan with that bitmap. Review again after new
     leaves appear. Have the recipient sign a fresh positive ID below 2^92.
-    Exchange signed JSON and confirm the signer over a separate authenticated
+    For an ordinary payment, specify the exact amount when signing. For
+    Gift, Work Payment or Payout, leave the amount blank when signing.
+    Exchange signed JSON privately and confirm the signer over a separate authenticated
     channel. Use the same ID for funding. Record the public position index.
     Rescan after every transaction.
 3. For work, review the newly funded leaf. The worker selects Acknowledge
@@ -196,7 +198,13 @@ working tree:
 with chain, pool and token scope. Spend, view and per-ID receipt keys use
 different labels. Never derive this secret from a legacy wallet signature.
 Keep the secret and deployment coordinates together in private storage.
-The wallet has no hosted recovery. Losing the secret can lose the balance.
+The local wallet can download a versioned encrypted recovery file. Use a
+unique passphrase (12 characters minimum) and test restoration against the
+same deployment before depositing. The file contains a public scope and an
+authenticated encrypted secret (scrypt N=65536, r=8, p=1; ChaCha20-Poly1305).
+The file does not archive chain history. Restoration requires pool events.
+There is no hosted recovery. Losing both the secret and access to its
+backup can lose the balance.
 Existing v1 wallet keys and encrypted Pass backups retain their old recovery
 path. For old local v4 notes, use the original wallet and pool to exit or
 transfer before switching keys. There is no automatic conversion or v2 spend.
@@ -206,6 +214,17 @@ and lock terms. It reveals the opening, including owner and blinding, to the
 reviewer. It proves neither ownership nor current unspent status.
 
 The signed card binds scope, ID, owner, viewing public key and signer.
+For payments the recipient creates a fresh encrypted output, decrypts it,
+checks the opening against the leaf and signs both leaf and ciphertext.
+The sender verifies the signature and agreed amount and uses that exact
+output in the proof. Never post the request publicly: it contains the amount
+and blinding and links the recipient to the public leaf. A request is not
+proof of payment; confirm the delivery from the canonical pool history.
+The pool rejects repeated leaves across deposits and spends. If an opening
+leaks, a third party could fund the same leaf first. Check the wallet and
+request a fresh note if needed. The pool cannot enforce use of the wallet
+or prove that arbitrary ciphertext was decrypted.
+
 The work lock ID packs the ID above the 160-bit signer. `work:ack:v1` uses
 the existing Spend relation with a separate purpose. The worker wallet
 decrypts and checks the note and agreed terms before signing the delivery
@@ -214,6 +233,20 @@ consuming the note. Acknowledgement publishes the nullifier and links it to
 the position and later spend. It cannot disable the unreleased refund.
 The card's owner and viewing public key are stable within a deployment;
 do not assume separate IDs hide links from counterparties.
+
+### Settlement receipts (local SDK)
+
+After a proof consumes a released Work Payment or Payout, `settledWork(index)`
+commits to the delivery digest, full lock ID and nullifier. A refund, Gift,
+acknowledgement or release alone does not create that record. The holder of
+the per-ID receipt key can sign `settlementReceipt` for a reader address,
+fresh 32-byte nonce and expiry within one hour. The reader must supply its
+own expected challenge, clock and confirmed `settledWork(index)` from the
+trusted deployment to `verifySettlementReceipt`, then retire the nonce.
+Requesting one index can reveal interest to the RPC provider. The signature
+is transferable. This links a public payment to the signer; it does not hide
+its amount, establish real-world deliverable quality or prove current funds.
+General private Work Proofs and designated-verifier mode remain open.
 
 Residual deployment gates:
 
@@ -225,9 +258,9 @@ Residual deployment gates:
 * **Disclosure/key scope:** legacy EIP-712 derivation remains unscoped.
   A compromised local page can capture the v4 recovery secret. Never share
   a deployment viewing key. Production backup and migration remain open.
-* **Circuit kind bounds:** the circuit does not range-check output-one kind
-  for unlocked outputs. Production circuit review must add that bound before
-  any public profile.
+* **Circuit review:** dev-2 constrains both output kinds to 0, 1 or 2.
+  Input commitments retain the v4 encoding. Use the original profile for
+  old pools. The dev-1 rehearsal transcript cannot be used with dev-2.
 * **Residual operations:** relayer sponsorship has no fee-economics guard
   (use disposable test gas and per-worker limits only); reviewers, ceremony
   independence, hosted two-operator OHTTP, public profile pins, migration and

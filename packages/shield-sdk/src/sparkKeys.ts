@@ -1,4 +1,6 @@
 import { hkdf } from '@noble/hashes/hkdf';
+import { scryptAsync } from '@noble/hashes/scrypt';
+import { chacha20poly1305 } from '@noble/ciphers/chacha';
 import { sha256 } from '@noble/hashes/sha256';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { bytesToHex, encodeAbiParameters, hexToBytes, isAddress, keccak256, parseAbiParameters,
@@ -7,12 +9,46 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { BN254_FIELD } from './keys.js';
 import { sparkNote, sparkScope, type SparkPool, type SparkNote } from './sparkSpend.js';
 import { encryptNote, tryDecryptNote } from './notes.js';
-import { sparkRecipient } from './sparkWallet.js';
+import { prepareSparkOutput, sparkRecipient } from './sparkWallet.js';
 
 // A separate random recovery secret per deployment. Never use a wallet
 // signature, mnemonic, password or the v1 Shield session seed as this input.
 export function newSparkSecret(): Hex {
   return bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+}
+
+// Recovery version 1 fixes the KDF parameters; files cannot request extra work.
+const recoveryFormat = 'CalyxShield/v4/recovery/1';
+async function recoveryKey(password: string, salt: Hex) {
+  const normalized = password.normalize('NFC');
+  if ([...normalized.trim()].length < 12 || normalized.length > 1024) throw Error('Use a strong backup passphrase.');
+  return scryptAsync(normalized, hexToBytes(salt), { N: 65536, r: 8, p: 1, dkLen: 32 });
+}
+
+export async function backupSparkSecret(config: SparkPool, secret: Hex, password: string) {
+  const scope = sparkKeys(config, secret).scope.toString();
+  const salt = newSparkSecret();
+  const nonce = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(12)));
+  const key = await recoveryKey(password, salt);
+  try {
+    const cipher = chacha20poly1305(key, hexToBytes(nonce), new TextEncoder().encode(`${recoveryFormat}:${scope}`));
+    return JSON.stringify({ format: recoveryFormat, scope, salt, nonce, ciphertext: bytesToHex(cipher.encrypt(hexToBytes(secret))) });
+  } finally { key.fill(0); }
+}
+
+export async function restoreSparkSecret(config: SparkPool, text: string, password: string): Promise<Hex> {
+  if (text.length > 2048) throw Error('Oversized recovery file.');
+  const { format, scope, salt, nonce, ciphertext } = JSON.parse(text);
+  if (format !== recoveryFormat || scope !== sparkScope(config).toString() ||
+      typeof salt !== 'string' || !/^0x[a-f0-9]{64}$/.test(salt) ||
+      typeof nonce !== 'string' || !/^0x[a-f0-9]{24}$/.test(nonce) ||
+      typeof ciphertext !== 'string' || !/^0x[a-f0-9]{96}$/.test(ciphertext)) throw Error('Wrong deployment or recovery format.');
+  const key = await recoveryKey(password, salt as Hex);
+  try {
+    const cipher = chacha20poly1305(key, hexToBytes(nonce as Hex), new TextEncoder().encode(`${recoveryFormat}:${scope}`));
+    const plain = cipher.decrypt(hexToBytes(ciphertext as Hex));
+    try { return bytesToHex(plain); } finally { plain.fill(0); }
+  } finally { key.fill(0); }
 }
 
 export function sparkKeys(config: SparkPool, secret: Hex) {
@@ -35,11 +71,26 @@ export function sparkKeys(config: SparkPool, secret: Hex) {
   }
   return {
     ...keys, scope,
+    backup: (password: string) => backupSparkSecret(config, secret, password),
     async recipient(id: bigint) {
       const account = signer(id);
       const card = { ...sparkRecipient(config, keys), id, signer: account.address };
       const signature = await account.signMessage({ message: { raw: recipientDigest(card) } });
       return { ...card, signature };
+    },
+    async paymentRequest(id: bigint, amount: bigint) {
+      const account = signer(id);
+      const recipient = sparkRecipient(config, keys);
+      const card = { ...recipient, id, signer: account.address };
+      const output = prepareSparkOutput(config, recipient, amount);
+      const { leaf, ciphertext } = output.delivery;
+      const plain = tryDecryptNote(ciphertext, keys.noteViewingKey);
+      if (!plain || plain.token !== BigInt(config.token) || sparkNote(scope, plain).leaf !== leaf) {
+        throw Error('Unable to recover requested note.');
+      }
+      const signature = await account.signMessage({ message: { raw: recipientDigest(card) } });
+      const authorization = await account.signMessage({ message: { raw: paymentDigest(card, leaf, ciphertext) } });
+      return { ...card, signature, amount, blinding: output.note.blinding, ciphertext, authorization };
     },
     async acknowledge(lockId: bigint, delivery: Hex, context: Hex) {
       const account = signer(lockId >> 160n);
@@ -47,6 +98,12 @@ export function sparkKeys(config: SparkPool, secret: Hex) {
       const digest = keccak256(encodeAbiParameters(parseAbiParameters('bytes32,uint256,address,bytes32,bytes32'),
         [keccak256(stringToHex('CalyxWorkReceipt@1')), BigInt(config.chainId), config.pool, delivery, context]));
       return account.signMessage({ message: { raw: digest } });
+    },
+    async settlementReceipt(statement: SettlementStatement, challenge: ReceiptChallenge, now: bigint) {
+      const account = signer(statement.lockId >> 160n);
+      if (BigInt.asUintN(160, statement.lockId) !== BigInt(account.address)) throw Error('Wrong receipt signer.');
+      const raw = settlementDigest(config, statement, challenge, now);
+      return account.signMessage({ message: { raw } });
     },
   };
 }
@@ -69,6 +126,26 @@ export function readSparkDisclosure(config: SparkPool, record: ReturnType<typeof
   return note;
 }
 export type SignedRecipient = Awaited<ReturnType<SparkKeys['recipient']>>;
+export type PaymentRequest = Awaited<ReturnType<SparkKeys['paymentRequest']>>;
+function paymentDigest(card: Omit<SignedRecipient, 'signature'>, leaf: bigint, ciphertext: Hex) {
+  return keccak256(encodeAbiParameters(parseAbiParameters('bytes32,bytes32,uint256,bytes32'),
+    [keccak256(stringToHex('CalyxPaymentRequest@1')), recipientDigest(card), leaf, keccak256(ciphertext)]));
+}
+
+/** Exchange privately: the request contains the opening but no spending key. */
+export async function paymentFromRequest(config: SparkPool, request: PaymentRequest,
+  signer: Address, amount: bigint) {
+  const card = { ...request };
+  await verifySparkRecipient(config, card, signer);
+  if (amount !== card.amount || !/^0x[0-9a-fA-F]{442}$/.test(card.ciphertext)) throw Error('Wrong payment terms.');
+  const note = { ownerKey: card.ownerKey, amount, blinding: card.blinding, kind: 0n };
+  const { commitment, leaf } = sparkNote(card.scope, note);
+  const digest = paymentDigest(card, leaf, card.ciphertext);
+  if (!await verifyMessage({ address: signer, message: { raw: digest }, signature: card.authorization })) {
+    throw Error('Invalid payment authorization.');
+  }
+  return { note, commitment, delivery: { version: 4 as const, leaf, ciphertext: card.ciphertext } };
+}
 function recipientDigest(card: Omit<SignedRecipient, 'signature'>) {
   return keccak256(encodeAbiParameters(parseAbiParameters('bytes32,uint256,uint256,uint256,bytes,address'),
     [keccak256(stringToHex('CalyxRecipient@1')), card.scope, card.id, card.ownerKey, card.viewingKey, card.signer]));
@@ -89,4 +166,45 @@ export function workDelivery(index: bigint, leaf: bigint, ciphertext: Hex, lockI
   amount: bigint, kind: bigint, deadline: bigint, requester: Address) {
   return keccak256(encodeAbiParameters(parseAbiParameters('uint256,uint256,bytes32,uint256,uint128,uint256,uint64,address'),
     [index, leaf, keccak256(ciphertext), lockId, amount, kind, deadline, requester]));
+}
+
+export interface SettlementStatement {
+  index: bigint;
+  lockId: bigint;
+  delivery: Hex;
+  nullifier: Hex;
+}
+
+export interface ReceiptChallenge {
+  reader: Address;
+  nonce: Hex;
+  expiry: bigint;
+}
+
+function settlementCommitment(s: SettlementStatement) {
+  return keccak256(encodeAbiParameters(parseAbiParameters('bytes32,uint256,bytes32'),
+    [s.delivery, s.lockId, s.nullifier]));
+}
+
+function settlementDigest(config: SparkPool, s: SettlementStatement, c: ReceiptChallenge, now: bigint) {
+  if (config.chainId !== 31337 || now < 0n || c.expiry <= now || c.expiry > now + 3600n ||
+      !isAddress(c.reader) || !BigInt(c.reader) || !/^0x[0-9a-fA-F]{64}$/.test(c.nonce) || !BigInt(c.nonce) ||
+      s.index < 0n || s.index >= 1n << 24n || s.lockId >> 160n === 0n || s.lockId >= 1n << 252n) {
+    throw Error('Invalid settlement challenge.');
+  }
+  return keccak256(encodeAbiParameters(parseAbiParameters('bytes32,uint256,uint256,bytes32,address,bytes32,uint64'),
+    [keccak256(stringToHex('CalyxSettledWork@1')), sparkScope(config), s.index, settlementCommitment(s),
+      c.reader, c.nonce, c.expiry]));
+}
+
+/** Reader supplies a fresh challenge, its own clock and settledWork(index) from
+ * a confirmed trusted pool. Consume the nonce once, after successful verification.
+ * This signed receipt is transferable and identifies a public work position. */
+export async function verifySettlementReceipt(config: SparkPool, statement: SettlementStatement, challenge: ReceiptChallenge,
+  now: bigint, confirmedCommitment: Hex, signature: Hex) {
+  if (confirmedCommitment !== settlementCommitment(statement)) throw Error('Unconfirmed settlement.');
+  const address = toHex(BigInt.asUintN(160, statement.lockId), { size: 20 });
+  const raw = settlementDigest(config, statement, challenge, now);
+  if (!await verifyMessage({ address, message: { raw }, signature })) throw Error('Wrong settlement receipt.');
+  return address;
 }

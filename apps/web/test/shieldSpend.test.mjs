@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, parseAbiParameters, zeroHash } from 'viem';
 import { openLocalShieldWallet } from '../src/lib/shieldSpend.ts';
-import { sparkKeys } from '@usecalyx/shield-sdk/sparkKeys';
+import { sparkKeys, restoreSparkSecret } from '@usecalyx/shield-sdk/sparkKeys';
 import { tryDecryptNote } from '@usecalyx/shield-sdk/notes';
 import { sparkLeaf, sparkScope } from '@usecalyx/shield-sdk/sparkSpend';
 import { sparkTree } from '@usecalyx/shield-sdk/sparkWallet';
@@ -24,6 +24,9 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
   const open = c => openLocalShieldWallet(client, c, 1n, keys, [], ctrl.signal);
   for (const chainId of [97, 42431, 46630, 91342, 99801]) await assert.rejects(open({ ...config, chainId }), /verifier/);
   const wallet = await open(config);
+  const password = 'synthetic recovery test';
+  const restored = sparkKeys(config, await restoreSparkSecret(config, await wallet.backup(password), password));
+  assert.deepEqual(await wallet.signedRecipient(1n), await restored.recipient(1n));
   assert.equal(wallet.available, 0n);
   const { data, to } = wallet.deposit(23n);
   assert.equal(to, config.pool);
@@ -45,7 +48,7 @@ test('wallet prepares recoverable encrypted deposits locally and refuses public 
     },
     getLogs: async () => [{ address: config.pool, blockNumber: 1n, eventName: 'Delivery',
       args: { index: 0n, leaf, ciphertext: args[2] } }],
-  }, config, 1n, keys, 'exit-only', ctrl.signal);
+  }, config, 1n, restored, 'exit-only', ctrl.signal);
   assert.equal(recovery.available, 0n);
   assert.deepEqual(recovery.exitCandidates, [{ index: 0, amount: 23n, locked: false, inserted: false }]);
   const insert = decodeFunctionData({ abi: parseAbi(['function mature(uint256,uint256[24])']),

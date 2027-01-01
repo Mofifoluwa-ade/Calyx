@@ -4,12 +4,13 @@
 const WORKER_PINS = {
   zkey: '__ZKEY__',
   vkey: '__VKEY__',
-  profile: 'calyx-groth16-dev@1',
+  profile: 'calyx-groth16-dev@2',
   snarkjs: '3bf5b5123047ed9187baa7d4c11285019f09fbed88a28693984ed9dd0508466a',
-  wasm: '293b68fe7be690fbbf9cb98984f37f3b1a56e6a839a1cdf7a426e3b51dc3b623',
+  wasm: '__WASM__',
 };
-self.onmessage = async ({ data: { input, expected } }) => {
+self.onmessage = async ({ data: { input, expected, profile } }) => {
   try {
+    if (profile !== WORKER_PINS.profile) throw Error();
     async function load(name, sha256) {
       if (!/^[0-9a-f]{64}$/.test(sha256)) throw Error();
       const response = await fetch(`/shield/${name}`, {

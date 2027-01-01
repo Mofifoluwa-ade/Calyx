@@ -35,8 +35,8 @@ contract GrothLedger is TestLedger {
     }
 
     function verify(ProofEnvelopeLib.ProofEnvelope calldata e, Terms calldata t, bytes memory params) internal override {
-        require(e.proofSystemId == keccak256("calyx-groth16-dev") && e.proofSystemVersion == keccak256("1"));
-        require(e.circuitId == keccak256("spend") && e.circuitVersion == keccak256("4-groth16-dev-1"));
+        require(e.proofSystemId == keccak256("calyx-groth16-dev") && e.proofSystemVersion == keccak256("2"));
+        require(e.circuitId == keccak256("spend") && e.circuitVersion == keccak256("4-groth16-dev-2"));
         require(e.proof.length == 256 && pending[0] == 0);
         (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) =
             abi.decode(e.proof, (uint256[2], uint256[2][2], uint256[2]));

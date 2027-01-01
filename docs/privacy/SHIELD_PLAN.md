@@ -63,7 +63,7 @@ Onchain per chain
 
 ## 4. Proof system and envelopes
 
-- The legacy dev Groth16 `Spend(24)` baseline is single-party and must never hold value. The selected practical path is direct Groth16 over BN254 for the v4 Spend relation (`spend@4-groth16-dev-1` locally only; roughly 100-bit classical security target, no post-quantum guarantee).
+- The legacy dev Groth16 `Spend(24)` baseline is single-party and must never hold value. The selected practical path is direct Groth16 over BN254 for the v4 Spend relation (`spend@4-groth16-dev-2` locally only; roughly 100-bit classical security target, no post-quantum guarantee).
 - Public Groth16 use requires an independent circuit-specific phase 2 ceremony on top of the verified public Powers of Tau phase 1, published transcript/receipts, a new reviewed profile and new pins. Local disposable keys are never registerable.
 - WHIR remains a separate research path with open soundness-regime and cost questions; the ZKBoo demo spike is not a Spend proof. A future quantum-resistant pool is deferred.
 - Every proof is a versioned `ProofEnvelope`: envelope version, proof-system id/version, circuit id/version, chain id, pool, context hash, public inputs, proof bytes, note version.

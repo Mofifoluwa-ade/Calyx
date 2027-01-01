@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { encodeAbiParameters, keccak256, toHex } from 'viem';
-import { newSparkSecret, sparkKeys, verifySparkRecipient, workDelivery } from '@usecalyx/shield-sdk/sparkKeys';
+import { newSparkSecret, sparkKeys, verifySparkRecipient, workDelivery, paymentFromRequest, restoreSparkSecret,
+  verifySettlementReceipt } from '@usecalyx/shield-sdk/sparkKeys';
 import { createProofEnvelope } from '../../../shield-sdk/dist/proofEnvelope.js';
 import { fieldToHex } from '../../../shield-sdk/dist/sparkField.js';
 import { readSparkSnapshot } from '../../../shield-sdk/dist/sparkIndex.js';
@@ -130,6 +131,9 @@ export async function scenario({ config, client, from, relayer, outsider, token,
     if (staged) {
       await stage(staged.verifier, proof.fx, staged.matrix.stages, relayer, () => pool.refuse('spend', args, sender), first);
     } else if (first) {
+      const stale = createProofEnvelope({ ...e, proofSystem: { ...e.proofSystem, version: '1' },
+        circuit: { ...e.circuit, version: '4-groth16-dev-1' } });
+      await pool.refuse('spend', poolArguments(stale, announcements), sender);
       await pool.refuse('spend', poolArguments({ ...e, proof: '0x' + '00'.repeat(256) }, announcements), sender);
       await pool.refuse('spend', poolArguments(e, announcements.toReversed()), sender);
     }
@@ -146,6 +150,7 @@ export async function scenario({ config, client, from, relayer, outsider, token,
         const fork = await client.request({ method: 'evm_snapshot' });
         await client.request({ method: 'evm_setNextBlockTimestamp', params: [expiry] });
         await pool.send('refund', [i], outsider);
+        assert.equal(await pool.read('settledWork', [i]), fieldToHex(0n));
         assert.equal(await token.read('balanceOf', [from]), lock.amount);
         assert.equal(await client.request({ method: 'evm_revert', params: [fork] }), true);
         const delivery = deliveries[lockedIndex];
@@ -168,6 +173,7 @@ export async function scenario({ config, client, from, relayer, outsider, token,
       await pool.refuse('release', [BigInt(lockedIndex)], relayer);
       await pool.send('release', [BigInt(lockedIndex)]);
       if (custody) {
+        assert.equal(await pool.read('settledWork', [BigInt(lockedIndex)]), fieldToHex(0n));
         await pool.refuse('release', [BigInt(lockedIndex)]);
         const fork = await client.request({ method: 'evm_snapshot' });
         await matureExit(lockedIndex);
@@ -182,6 +188,19 @@ export async function scenario({ config, client, from, relayer, outsider, token,
     if (!staged) console.log(`Groth16 call: ${pool.events(receipt, 'Verification')[0].gasUsed} gas`);
     await pool.refuse('spend', args, sender);
     const [event] = pool.events(receipt, 'Spent');
+    if (custody && lock?.kind === 1n) {
+      const index = BigInt(lockedIndex);
+      const statement = { index, lockId: lock.lockId, delivery: await pool.read('workDelivery', [index]), nullifier: event.nullifier };
+      const now = (await client.getBlock()).timestamp;
+      const challenge = { reader: outsider, nonce: newSparkSecret(), expiry: now + 300n };
+      const signature = await keys.settlementReceipt(statement, challenge, now);
+      const confirmed = await pool.read('settledWork', [index]);
+      await verifySettlementReceipt(config, statement, challenge, now, confirmed, signature);
+      await assert.rejects(verifySettlementReceipt(config, statement, { ...challenge, reader: from }, now, confirmed, signature));
+      await assert.rejects(verifySettlementReceipt(config, statement, challenge, challenge.expiry, confirmed, signature));
+      await assert.rejects(verifySettlementReceipt(config, statement, challenge, now, fieldToHex(0n), signature));
+      console.log('Reader-bound work settlement receipt passed.');
+    }
     assert.equal(event.nullifier, words[1]);
     spent.add(BigInt(event.nullifier));
     if (lock) lock.consumed = true;
@@ -204,9 +223,21 @@ export async function scenario({ config, client, from, relayer, outsider, token,
     console.log(`${action} accepted: ${receipt.gasUsed} settlement gas`);
   }
 
-  await spend(alice, [output(bob, 60n), output(alice, 40n)]);
+  const request = await bob.paymentRequest(12n, 60n);
+  const payment = await paymentFromRequest(config, request, (await bob.recipient(12n)).signer, 60n);
+  const backup = await bob.backup('synthetic backup only');
+  await spend(alice, [payment, output(alice, 40n)]);
+  if (custody) {
+    assert.equal(await pool.read('delivered', [payment.delivery.leaf]), true);
+    const fork = await client.request({ method: 'evm_snapshot' });
+    await token.send('mint', [from, 60n]);
+    await token.send('approve', [pool.address, 60n]);
+    await pool.refuse('depositWithDelivery', [60n, payment.commitment, payment.delivery.ciphertext]);
+    assert.equal(await token.read('balanceOf', [from]), 60n);
+    assert.equal(await client.request({ method: 'evm_revert', params: [fork] }), true);
+  }
   assert.equal(wallet(alice).available, 40n);
-  const recovered = sparkKeys(config, recovery);
+  const recovered = sparkKeys(config, await restoreSparkSecret(config, backup, 'synthetic backup only'));
   assert.equal(wallet(recovered).available, 60n);
   assert.equal(await token.read('balanceOf', [pool.address]), 100n);
   await spend(recovered, [null, null], { withdraw: 59n, fee: 1n });

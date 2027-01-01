@@ -142,7 +142,7 @@ the separate v4 proof experiment, see [the build plan](PRIVACY_BUILD_PLAN.md).
 | --- | --- |
 | `forge test` (contracts) | 146 passed, 0 failed, 1 opt-in native check skipped across 18 suites, including deployed pool-core (15), deployed CalyxPasses (8), chain-gated local-only v3 pool (15), v3 Passes (8), `CalyxPrivateEscrow` (12), proof envelope (1) and transparent ZKBoo spike verifier (6); all v3/escrow tests use `MockContextVerifier` only |
 | `@calyx/shield-circuits` | 6 passed (witness, proof, tampering, range check) |
-| `@usecalyx/shield-sdk` | 55 passed, including scoped v4 keys, one-note disclosure, legacy vault recovery, proof-envelope parsing, OHTTP and the internal ZKBoo demo |
+| `@usecalyx/shield-sdk` | 58 passed, including v4 recovery, signed payment requests, settlement receipts, one-note disclosure, legacy vault recovery, proof-envelope parsing, OHTTP and the internal ZKBoo demo |
 | `@calyx/shield-relay` | 12 passed, including an anvil end-to-end: claim → settle → withdraw through relay → gateway → relayer, four-chain config, key rotation and response caps |
 | `@calyx/agent-worker` | 18 passed. The shield CLI runs as a child process against anvil; the session address and the wallet each end with 0 ETH and 0 transactions sent |
 

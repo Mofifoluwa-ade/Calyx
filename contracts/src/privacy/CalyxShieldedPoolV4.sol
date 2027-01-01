@@ -93,12 +93,16 @@ contract CalyxShieldedPoolV4 is SparkTree {
     mapping(uint256 => CalyxPassesV4) public wrapperAt;
     mapping(uint256 => bytes32) public workDelivery;
     mapping(uint256 => bool) public acknowledged;
+    // Retain a settlement commitment only for proof-consumed work, never
+    // for Gifts, acknowledgement alone, requester release or refunds.
+    mapping(uint256 => bytes32) public settledWork;
     event Acknowledged(uint256 indexed index, bytes32 delivery);
     mapping(bytes32 => bool) public spent;
     mapping(uint256 => bool) public roots;
     mapping(uint256 => uint256) public rootSize;
     mapping(uint256 => uint256) public eligibleAt;
     mapping(uint256 => uint256) public leaves;
+    mapping(uint256 => bool) public delivered;
     mapping(uint256 => bool) public matureRoots;
     uint256 public matureRoot;
     bytes32 public approvedRoot;
@@ -206,6 +210,8 @@ contract CalyxShieldedPoolV4 is SparkTree {
 
     function deliver(uint256 index, uint256 leaf, bytes calldata ciphertext) private {
         require(ciphertext.length == 221);
+        require(!delivered[leaf], "duplicate delivery");
+        delivered[leaf] = true;
         leaves[index] = leaf;
         eligibleAt[index] = block.timestamp + 7 days;
         history = keccak256(abi.encode(history, uint256(1), index, leaf, keccak256(ciphertext)));
@@ -299,8 +305,8 @@ contract CalyxShieldedPoolV4 is SparkTree {
     }
 
     function verify(ProofEnvelopeLib.ProofEnvelope calldata e, Terms memory t, bytes memory params) private {
-        require(e.proofSystemId == keccak256("calyx-groth16-dev") && e.proofSystemVersion == keccak256("1"));
-        require(e.circuitId == keccak256("spend") && e.circuitVersion == keccak256("4-groth16-dev-1"));
+        require(e.proofSystemId == keccak256("calyx-groth16-dev") && e.proofSystemVersion == keccak256("2"));
+        require(e.circuitId == keccak256("spend") && e.circuitVersion == keccak256("4-groth16-dev-2"));
         require(e.proof.length == 256);
         (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) =
             abi.decode(e.proof, (uint256[2], uint256[2][2], uint256[2]));
@@ -372,6 +378,9 @@ contract CalyxShieldedPoolV4 is SparkTree {
         verify(e, t, params);
         if (w[9] != 0) {
             consumedWrapper.consume(consumedIndex, uint256(w[10]));
+            if (consumedWrapper == escrow) {
+                settledWork[consumedIndex] = keccak256(abi.encode(workDelivery[consumedIndex], w[10], w[1]));
+            }
             close(consumedIndex);
         }
         if (t.wrapper != address(0)) {

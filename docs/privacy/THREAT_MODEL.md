@@ -228,7 +228,7 @@ verifier**, and are not used by `/app`.
 `CalyxShieldedPoolV4` and its embedded Gift and Work Payment/Payout
 `CalyxPassesV4` registries are local prototypes, restricted by constructor to
 `block.chainid == 31337` with development-only proof labels
-(`calyx-groth16-dev@1` / `spend@4-groth16-dev-1`). The pool verifies a 20-signal
+(`calyx-groth16-dev@2` / `spend@4-groth16-dev-2`). The pool verifies a 20-signal
 Groth16 Spend statement, uses a nonzero minimum deposit, and requires a fixed
 reviewer set of 2–10 unique addresses with a threshold of at least two over
 an `(aspRoot, approvedPoolRoot, approvedCount)` snapshot; approval expires
@@ -251,8 +251,8 @@ receipt and proof of locked-note ownership. The nullifier is visible at
 acknowledgement and links settlement. The worker must check the agreed
 terms and the sender must authenticate the signer separately. Local v4
 uses a deployment-specific random secret and separate role keys; legacy
-EIP-712 derivation remains unscoped. The circuit does not range-check output-one kind for unlocked
-outputs. Public deployment also needs independent phase 2 contributions,
+EIP-712 derivation remains unscoped. The dev-2 circuit checks both output
+kinds, including unlocked change. Public deployment also needs independent phase 2 contributions,
 reviewed profile pins, designated reviewers and an operations policy.
 
 ## 6. Known gaps and blockers before privacy end-to-end
@@ -347,7 +347,7 @@ exists yet.
 Evidence, test counts and reproduction commands are in
 [WHITEPAPER.md](WHITEPAPER.md#7-evidence) and
 [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md#5-reproduction): the latest local
-run had 146 forge tests, 55 Shield SDK tests, 6 web library/storage/config tests
+run had 146 forge tests, 58 Shield SDK tests, 6 web library/storage/config tests
 and 12 relay/gateway/relayer tests passing, including the chain-gated undeployed
 v3 contract and vault tests. The 31 December source audit follow-up fixed
 reviewer quorum/deposit-floor/expiry-renewal and verify-before-mutate checks,

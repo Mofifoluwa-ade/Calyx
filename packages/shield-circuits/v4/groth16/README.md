@@ -1,6 +1,6 @@
 # Local Spend v4 Groth16 experiment
 
-Synthetic data only. `calyx-groth16-dev@1` / `spend@4-groth16-dev-1`
+Synthetic data only. `calyx-groth16-dev@2` / `spend@4-groth16-dev-2`
 uses envelope v1 and note v4. It is a separate classical BN254 experiment
 (roughly 100-bit classical security target; no independent assessment or
 post-quantum guarantee). Neither the disposable setup nor this test ledger
@@ -39,6 +39,21 @@ deliveries must stay out of the spendable balance. This measures latency
 and gas shifting; it does not batch multiple payments. The ledger uses
 test-controlled ASP roots and fixed wrapper identities. No production
 custody, screening, escrow dispute flow or live browser integration.
+
+### Development profile 2
+
+Circom 2.2.2 `--O2` produces 24,530 constraints, 24,499 wires and the same
+20 public inputs. Both output kinds must be in {0, 1, 2}. Input encoding,
+note v4, proof envelope v1 and the BN254 assumptions are unchanged. The
+constraint suite recomputes the leaf for each positive and negative case.
+See `pins.mjs` for the new build hashes. Discard old dev-1 keys and worker
+files for new deployments. The earlier rehearsal cannot seed this relation.
+
+The seven-proof immediate-insertion test ledger passed on Anvil with the
+dev-2 initial key. Verifier runtime was 4,080 bytes, calls used 319,762–319,763
+gas, and the payment used 3,601,781 gas including verification. `pins.mjs`
+also records the corresponding verification key and runtime digests. These
+are reproducibility checks for a disposable setup only.
 
 ### Event recovery
 
@@ -84,7 +99,15 @@ with outputs. The experiment did not reach a sub-1M complete payment.
 
 ### Custody integration
 
-The current `--browser --custody` run passed ten real-proof cases, including
+On 1 January 2027 the dev-2 ten-proof custody run passed. Chrome generated
+the payment proof in 45.120 s (one sample), costing 3,787,133 gas on Anvil.
+The pool runtime was 18,529 bytes. Verification used 320,048–320,049 gas.
+The run checked signed payment requests, encrypted recovery, duplicate leaf
+rejection, work acknowledgement, reader-bound settlement receipts, refunds,
+rollback recovery and delayed exits. Only the payment proof used Chrome.
+The remaining measurements below refer to dev-1.
+
+The dev-1 `--browser --custody` run passed ten real-proof cases, including
 the new `work:ack:v1` proof, rejection of invalid and repeated receipts,
 and a refund when no receipt arrived. Chrome generated the payment proof in
 18.412 s (3,742,399 gas including verification). The pool is 18,167 bytes
@@ -154,7 +177,7 @@ artifacts is for Anvil only; never publish or register them.
 ### Preparing an independent ceremony
 
 The offline checker is preparation only. No independent ceremony has run.
-The current circuit still needs review and output-kind bounds. Any changed
+The current circuit still needs independent review. Any changed
 relation needs new pins, profile, setup and full proof runs.
 
 Run `node release.mjs policy.json "$TRUSTED_POLICY_SHA256" "$BUNDLE"` offline

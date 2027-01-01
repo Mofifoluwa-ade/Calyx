@@ -181,7 +181,7 @@ const builtRows = [
     'Dev baseline only',
     'Testnet-only single-party setup; not registered on any pool.',
   ],
-  ['Work Proofs / scoped disclosure', 'Not implemented', 'Snapshot-not-hold semantics documented.'],
+  ['Work Proofs / scoped disclosure', 'Partial, local only', 'The SDK supports one-note disclosure and a signed receipt for a specific settled work position. Private aggregate proofs remain proposed.'],
   [
     'ASP tree, screening, timelock rollout',
     'Not implemented live',
@@ -228,7 +228,7 @@ const evidenceRows = [
   ],
   [
     'Shield SDK and wallet storage',
-    '55 SDK tests, 6 web library/storage/config tests and 12 relay tests passed',
+    '58 SDK tests, 6 web library/storage/config tests and 12 relay tests passed',
     'Tested locally; bounds, padding, finality/floor wallet checks, v2 Pass records and relay quotas/caps',
   ],
   [
@@ -239,7 +239,7 @@ const evidenceRows = [
   [
     'Audit follow-up (31 Dec source review)',
     'Local reviewer quorum and vote expiry, verification before state changes, legacy vault recovery, worker key digests, OHTTP limits and relay quotas',
-    'Open: ordinary delivery correctness, legacy key isolation, output kind bounds, ceremony independence, hosted OHTTP and external audit',
+    'Open: arbitrary ciphertext correctness, legacy key isolation, ceremony independence, hosted OHTTP and external audit',
   ],
   ['Browser /app build', 'tsc --noEmit and next build passed locally', 'No hosted browser E2E'],
   [

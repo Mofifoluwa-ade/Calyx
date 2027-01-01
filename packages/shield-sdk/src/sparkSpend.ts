@@ -147,6 +147,7 @@ export function checkSparkWitness(config: SparkPool, words: readonly Hex[], witn
       if (expected !== 0n) throw new Error('Missing output note.');
       continue;
     }
+    if (output.kind < 0n || output.kind > 2n) throw new Error('Unsupported output kind.');
     const { leaf, lock: outputLock, lockId: outputId } = sparkNote(scope, output);
     if (i === 0 && funding) {
       if (outputLock !== address(funding.lock) || outputId !== funding.lockId ||

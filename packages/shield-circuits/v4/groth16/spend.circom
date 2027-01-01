@@ -330,7 +330,11 @@ template SpendV4() {
     component outputOwnerZero[2];
     component outputBlindZero[2];
     component outputLeaf[2];
+    signal kindProduct[2];
     for (var i = 0; i < 2; i++) {
+        // New outputs use only the defined kinds. Keep older inputs spendable.
+        kindProduct[i] <== kinds[i + 1] * (kinds[i + 1] - 1);
+        kindProduct[i] * (kinds[i + 1] - 2) === 0;
         outputAmountZero[i] = IsZero();
         outputAmountZero[i].in <== amounts[i + 1];
 
