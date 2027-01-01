@@ -9,7 +9,7 @@
     "prebuild": "npm run build:sdks",
     "build": "next build",
     "pretest": "npm run build:sdks",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs && tsx --test src/lib/activityStore.test.ts",
     "start": "next start",
     "lint": "next lint"
   },
@@ -32,6 +32,7 @@
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.1",
+    "tsx": "^4.19.2",
     "typescript": "^5.4.0"
   }
 }

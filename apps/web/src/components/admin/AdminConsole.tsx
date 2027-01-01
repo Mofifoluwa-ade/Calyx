@@ -14,13 +14,20 @@ import {
   type PublicClient,
 } from 'viem';
 import {
+  Activity,
   AlertTriangle,
+  BadgeCheck,
   Check,
+  Coins,
   Download,
   ExternalLink,
+  LayoutDashboard,
+  ListChecks,
   Loader2,
   LogOut,
+  Percent,
   RefreshCw,
+  ScrollText,
   ShieldCheck,
   Trash2,
   Wallet,
@@ -39,12 +46,13 @@ import {
 } from '@/lib/contracts';
 import { verifiedDeployment } from '@/lib/deployments';
 import type { ActivityEventType, ActivitySnapshot } from '@/lib/activityTypes';
-import type { MarketFeed } from '@/lib/market';
+import type { MarketFeed, MarketStatus } from '@/lib/market';
 import {
   connectInstalledWallet,
   getWalletProvider,
 } from '@/lib/wallets';
 import { STATUS_LABEL, STATUS_TONE, shortAddress, shortId, walletErrorMessage } from '@/components/calyx/utils';
+import { DailyActivityChart } from '@/components/admin/DailyActivityChart';
 
 type KnownToken = { address: Address; symbol: string };
 
@@ -90,6 +98,27 @@ type AuditEntry = {
 
 const AUDIT_KEY = 'calyx.admin.audit';
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
+
+type AdminSection = 'overview' | 'activity' | 'fees' | 'tokens' | 'verifiers' | 'sessions' | 'audit';
+
+const ADMIN_SECTIONS: Array<{ id: AdminSection; label: string; hint: string; icon: typeof LayoutDashboard }> = [
+  { id: 'overview', label: 'Overview', hint: 'Network health', icon: LayoutDashboard },
+  { id: 'activity', label: 'Live activity', hint: 'Who is on the site', icon: Activity },
+  { id: 'fees', label: 'Fees', hint: 'Protocol fee and recipient', icon: Percent },
+  { id: 'tokens', label: 'Tokens', hint: 'Allowlist and payment memo', icon: Coins },
+  { id: 'verifiers', label: 'Verifiers', hint: 'Verification nodes', icon: BadgeCheck },
+  { id: 'sessions', label: 'Sessions', hint: 'Escrow work on this network', icon: ListChecks },
+  { id: 'audit', label: 'Audit log', hint: 'Actions from this browser', icon: ScrollText },
+];
+
+const SESSION_FILTERS: Array<{ id: 'all' | MarketStatus; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'open', label: 'Open' },
+  { id: 'claimed', label: 'Claimed' },
+  { id: 'expired', label: 'Expired' },
+  { id: 'settled', label: 'Settled' },
+  { id: 'refunded', label: 'Refunded' },
+];
 
 function isAddress(value: string): value is Address {
   return ADDRESS_RE.test(value.trim());
@@ -306,6 +335,8 @@ export function AdminConsole() {
   const [txError, setTxError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [section, setSection] = useState<AdminSection>('overview');
+  const [sessionFilter, setSessionFilter] = useState<'all' | MarketStatus>('all');
   const overviewRequest = useRef(0);
 
   const chain = getChain(chainId);
@@ -685,16 +716,22 @@ export function AdminConsole() {
   const knownTokenRows = overview?.tokens ?? [];
   const dailyActivity = siteActivity?.daily ?? [];
   const todayActivityKey = dailyActivity[dailyActivity.length - 1]?.date;
-  const maxDailyVisitors = Math.max(1, ...dailyActivity.map((day) => day.visitors));
-  const maxDailyPageviews = Math.max(1, ...dailyActivity.map((day) => day.pageviews));
-  const maxDailyWallets = Math.max(1, ...dailyActivity.map((day) => day.walletConnections));
-  const maxDailyActions = Math.max(1, ...dailyActivity.map((day) => day.sessionActions));
   const explorer = chain?.blockExplorers?.default.url;
+  const sessions = feed?.sessions ?? [];
+  const visibleSessions = sessionFilter === 'all' ? sessions : sessions.filter((session) => session.state === sessionFilter);
+  const openSessions = sessions.filter((session) => session.state === 'open' || session.state === 'claimed').length;
+  const parsedFeeBps = Number(feeBpsInput);
+  const feePreview = Number.isInteger(parsedFeeBps) ? `${(parsedFeeBps / 100).toFixed(2)}%` : '—';
+  const currentSection = ADMIN_SECTIONS.find((item) => item.id === section) ?? ADMIN_SECTIONS[0];
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [section]);
 
   if (checkingSession) {
     return (
       <div className="adm-root adm-gate-root">
-        <div className="adm-loading">
+        <div className="adm-loading" role="status">
           <Loader2 size={20} className="adm-spin" />
           <span>Checking admin session…</span>
         </div>
@@ -717,11 +754,11 @@ export function AdminConsole() {
         </header>
         <main className="adm-gate">
           <section className="adm-gate-card">
-            <p className="adm-eyebrow">Restricted console</p>
-            <h1>Calyx <em>Admin</em></h1>
+            <p className="adm-kicker">Restricted console</p>
+            <h1>Sign in to <em>admin</em></h1>
             <p className="adm-lede">
-              Wallet-authenticated control room for the live testnet escrow deployments. Sign in with the
-              contract owner wallet to manage token allowlists, fees and verifier status.
+              This owner console manages live testnet escrow deployments. Connect the contract owner wallet,
+              then sign a free one-time message. No gas is spent and this page never holds a private key.
             </p>
 
             {authError && (
@@ -732,14 +769,14 @@ export function AdminConsole() {
             )}
 
             <ol className="adm-gate-steps">
-              <li className={walletAddress ? 'done' : ''}>
+              <li className={walletAddress ? 'done' : 'current'}>
                 <span className="adm-step-num">{walletAddress ? <Check size={14} /> : '1'}</span>
                 <div>
-                  <strong>Connect your admin wallet</strong>
+                  <strong>Connect the owner wallet</strong>
                   <p>
                     {walletAddress
                       ? <>Connected as <code>{shortAddress(walletAddress)}</code>.</>
-                      : 'Use the verified contract owner wallet.'}
+                      : 'Use the verified contract owner wallet for these deployments.'}
                   </p>
                   {!walletAddress && (
                     <button
@@ -754,11 +791,11 @@ export function AdminConsole() {
                   )}
                 </div>
               </li>
-              <li className={authedAddress ? 'done' : ''}>
+              <li className={walletAddress ? 'current' : ''}>
                 <span className="adm-step-num">2</span>
                 <div>
                   <strong>Sign the one-time message</strong>
-                  <p>Free signature, no gas and no transaction. The server verifies it and sets an 8-hour HttpOnly session.</p>
+                  <p>The server checks the signature and starts an 8-hour session. Privileged writes still require the owner wallet on-chain.</p>
                   <button
                     type="button"
                     className="adm-btn adm-btn-primary"
@@ -774,7 +811,7 @@ export function AdminConsole() {
 
             <p className="adm-fine">
               Only the verified contract owner wallet (<code>0x0ECD…ce4e</code>) is authorized. Every privileged
-              action is also enforced on-chain by <code>onlyOwner</code>; this page never holds a private key.
+              action is also enforced on-chain. Reads of public network data become available after sign-in.
             </p>
           </section>
         </main>
@@ -787,808 +824,1041 @@ export function AdminConsole() {
 
   return (
     <div className="adm-root">
-      <header className="adm-header">
-        <div className="adm-header-left">
-          <Link href="/app" className="adm-brand" aria-label="Back to Calyx app">
-            <CalyxMark size={34} tone="mint" />
+      <a className="adm-skip" href="#adm-main">Skip to content</a>
+      <aside className="adm-rail" aria-label="Admin sections">
+        <Link href="/app" className="adm-brand" aria-label="Back to Calyx app">
+          <CalyxMark size={34} tone="mint" />
+          <span className="adm-brand-word">
+            <strong>calyx</strong>
+            <span>admin</span>
+          </span>
+        </Link>
+        <p className="adm-rail-kicker">Owner console</p>
+        <nav className="adm-nav">
+          {ADMIN_SECTIONS.map((item) => {
+            const Icon = item.icon;
+            const active = item.id === section;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={active ? 'adm-nav-btn active' : 'adm-nav-btn'}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setSection(item.id)}
+              >
+                <Icon size={16} />
+                <span>
+                  <strong>{item.label}</strong>
+                  <small>{item.hint}</small>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+        <div className="adm-rail-foot">
+          <Link href="/app" className="adm-rail-link">Open app</Link>
+          <span>Testnet only</span>
+        </div>
+      </aside>
+
+      <div className="adm-shell">
+        <header className="adm-header">
+          <Link href="/app" className="adm-brand adm-mobile-brand" aria-label="Back to Calyx app">
+            <CalyxMark size={32} tone="mint" />
             <span className="adm-brand-word">
               <strong>calyx</strong>
               <span>admin</span>
             </span>
           </Link>
-          <span className="adm-header-badge">Owner console</span>
-        </div>
-        <div className="adm-header-right">
-          <ThemeToggle />
-          {walletAddress ? (
-            <span className={walletMatchesAdmin ? 'adm-wallet-pill ok' : 'adm-wallet-pill warn'} title={walletAddress}>
-              <span className="adm-dot" />
-              {shortAddress(walletAddress)}
-            </span>
-          ) : (
-            <button
-              type="button"
-              className="adm-btn adm-btn-soft adm-btn-sm"
-              onClick={() => void connectWallet()}
-              disabled={connecting}
-            >
-              {connecting ? <Loader2 size={13} className="adm-spin" /> : <Wallet size={13} />}
-              {connecting ? 'Connecting…' : 'Connect owner wallet'}
+          <div className="adm-header-copy">
+            <p className="adm-kicker">{currentSection.hint}</p>
+            <h1>{currentSection.label === 'Overview' ? <>Network <em>overview</em></> : currentSection.label}</h1>
+          </div>
+          <div className="adm-header-right">
+            <ThemeToggle />
+            <button type="button" className="adm-btn adm-btn-soft adm-btn-sm" onClick={refresh} disabled={overviewLoading || feedLoading}>
+              <RefreshCw size={14} className={overviewLoading || feedLoading ? 'adm-spin' : ''} />
+              Refresh
             </button>
-          )}
-          <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={() => void signOut()}>
-            <LogOut size={13} /> Sign out
-          </button>
-        </div>
-      </header>
-
-      <main className="adm-main">
-        <section className="adm-hero">
-          <div>
-            <p className="adm-eyebrow">Owner console</p>
-            <h1>Calyx <em>Admin</em></h1>
-            <p className="adm-lede">
-              Manage allowlisted tokens, protocol fees and verifier status across the four live testnets.
-              Reads use public RPC; writes are signed by your wallet and enforced on-chain.
-            </p>
+            {walletAddress ? (
+              <span className={walletMatchesAdmin ? 'adm-wallet-pill ok' : 'adm-wallet-pill warn'} title={walletAddress}>
+                <span className="adm-dot" />
+                {shortAddress(walletAddress)}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="adm-btn adm-btn-soft adm-btn-sm"
+                onClick={() => void connectWallet()}
+                disabled={connecting}
+              >
+                {connecting ? <Loader2 size={13} className="adm-spin" /> : <Wallet size={13} />}
+                {connecting ? 'Connecting…' : 'Connect owner wallet'}
+              </button>
+            )}
+            <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={() => void signOut()}>
+              <LogOut size={13} /> Sign out
+            </button>
           </div>
-          <button type="button" className="adm-btn adm-btn-soft" onClick={refresh} disabled={overviewLoading || feedLoading}>
-            <RefreshCw size={14} className={overviewLoading || feedLoading ? 'adm-spin' : ''} />
-            Refresh
-          </button>
-        </section>
+        </header>
 
-        <div className="adm-who">
-          <span>Signed in as <code>{authedAddress}</code></span>
-          {sessionExpiresAt && <span>Session expires {new Date(sessionExpiresAt).toLocaleTimeString()}</span>}
-        </div>
-
-        {authError && (
-          <div className="adm-alert" role="alert">
-            <AlertTriangle size={15} />
-            <p>{authError}</p>
-            <button type="button" onClick={() => setAuthError(null)}>Dismiss</button>
-          </div>
-        )}
-        {txError && (
-          <div className="adm-alert" role="alert">
-            <AlertTriangle size={15} />
-            <p>{txError}</p>
-            <button type="button" onClick={() => setTxError(null)}>Dismiss</button>
-          </div>
-        )}
-        {notice && (
-          <div className="adm-success" role="status">
-            <Check size={15} />
-            <p>{notice}</p>
-            <button type="button" onClick={() => setNotice(null)}>Dismiss</button>
-          </div>
-        )}
-
-        <nav className="adm-tabs" aria-label="Admin network">
-          {SUPPORTED_CHAINS.map((item) => (
+        <div className="adm-mobile-nav" role="navigation" aria-label="Admin sections">
+          {ADMIN_SECTIONS.map((item) => (
             <button
               key={item.id}
               type="button"
-              className={item.id === chainId ? 'adm-tab active' : 'adm-tab'}
-              onClick={() => {
-                setChainId(item.id);
-                setTxError(null);
-                setNotice(null);
-                setCustomTokenInput('');
-                setCustomTokenMemo(false);
-              }}
+              className={item.id === section ? 'adm-chip active' : 'adm-chip'}
+              aria-current={item.id === section ? 'page' : undefined}
+              onClick={() => setSection(item.id)}
             >
-              <span className="adm-tab-name"><ChainLogo chainId={item.id} size={16} /> {item.name}</span>
-              <small>{item.id}</small>
+              {item.label}
             </button>
           ))}
-        </nav>
+        </div>
 
-        {!walletMatchesAdmin && (
-          <div className="adm-banner">
-            <ShieldCheck size={15} />
-            <p>
-              {walletAddress
-                ? <>The connected wallet <code>{shortAddress(walletAddress)}</code> does not match the signed-in admin. Connect the admin wallet to send transactions.</>
-                : <>Connect and sign in with the contract owner wallet to send admin transactions. Reads are available now.</>}
-            </p>
-            {!walletAddress && (
-              <button type="button" className="adm-btn adm-btn-primary adm-btn-sm" onClick={() => void connectWallet()} disabled={connecting}>
-                <Wallet size={13} /> Connect
-              </button>
-            )}
-          </div>
-        )}
-
-        {walletMatchesAdmin && overview && !walletIsOwner && (
-          <div className="adm-banner">
-            <AlertTriangle size={15} />
-            <p>
-              Connected wallet <code>{shortAddress(walletAddress!)}</code> is not the contract owner on {chain?.name}
-              {' '}(<code>{shortAddress(overview.owner)}</code>). Only the owner can write to this deployment.
-            </p>
-          </div>
-        )}
-
-        <section className="adm-card adm-live-card" aria-label="Live site activity">
-          <div className="adm-card-head">
+        <main id="adm-main" className="adm-main">
+          <div className="adm-toolbar">
+            {section !== 'activity' && section !== 'audit' ? (
             <div>
-              <h2>
-                Site &amp; activity
-                <span className="adm-live-pill"><span className="adm-live-dot" /> Live</span>
-              </h2>
-              <p>
-                Privacy-minimal presence and recent actions across the public site and app. Visitor ids rotate daily,
-                no wallet addresses are collected, and browsers that send Do Not Track or Global Privacy Control are not
-                counted. Admin pages are excluded.
-                {siteActivity ? ` Updated ${new Date(siteActivity.generatedAt).toLocaleTimeString()} · refreshes every 15s.` : ' Loading…'}
-              </p>
+              <p className="adm-kicker">Network</p>
+              <div className="adm-networks" role="group" aria-label="Admin network">
+                {SUPPORTED_CHAINS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={item.id === chainId ? 'adm-network active' : 'adm-network'}
+                    aria-pressed={item.id === chainId}
+                    onClick={() => {
+                      setChainId(item.id);
+                      setTxError(null);
+                      setNotice(null);
+                      setCustomTokenInput('');
+                      setCustomTokenMemo(false);
+                      setSessionFilter('all');
+                    }}
+                  >
+                    <ChainLogo chainId={item.id} size={16} />
+                    <span>{item.name}</span>
+                    <small>{item.id}</small>
+                  </button>
+                ))}
+              </div>
             </div>
-            <button
-              type="button"
-              className="adm-btn adm-btn-ghost adm-btn-sm"
-              onClick={() => setSiteActivityVersion((value) => value + 1)}
-              disabled={siteActivityLoading}
-            >
-              <RefreshCw size={13} className={siteActivityLoading ? 'adm-spin' : ''} /> Refresh
-            </button>
+            ) : (
+              <p className="adm-scope-note">
+                {section === 'activity'
+                  ? 'Live activity covers the whole public site, not a single testnet.'
+                  : 'The audit log is stored in this browser and can include actions from any network.'}
+              </p>
+            )}
+            <div className="adm-session-meta">
+              <span>Signed in as <code>{shortAddress(authedAddress)}</code></span>
+              {sessionExpiresAt && <span>Session expires {new Date(sessionExpiresAt).toLocaleTimeString()}</span>}
+            </div>
           </div>
 
-          {siteActivityError && (
+          {authError && (
             <div className="adm-alert" role="alert">
               <AlertTriangle size={15} />
-              <p>{siteActivityError}</p>
+              <p>{authError}</p>
+              <button type="button" onClick={() => setAuthError(null)}>Dismiss</button>
+            </div>
+          )}
+          {txError && (
+            <div className="adm-alert" role="alert">
+              <AlertTriangle size={15} />
+              <p>{txError}</p>
+              <button type="button" onClick={() => setTxError(null)}>Dismiss</button>
+            </div>
+          )}
+          {notice && (
+            <div className="adm-success" role="status">
+              <Check size={15} />
+              <p>{notice}</p>
+              <button type="button" onClick={() => setNotice(null)}>Dismiss</button>
             </div>
           )}
 
-          {siteActivityLoading && !siteActivity ? (
-            <div className="adm-loading-card">
-              <Loader2 size={18} className="adm-spin" />
-              <span>Reading live site activity…</span>
-            </div>
-          ) : siteActivity ? (
-            <>
-              <div className="adm-live-stats">
-                <article>
-                  <span>Online now</span>
-                  <strong>{siteActivity.stats.online}</strong>
-                  <small>Last 75 seconds</small>
-                </article>
-                <article>
-                  <span>Wallets online</span>
-                  <strong>{siteActivity.stats.onlineWallets}</strong>
-                  <small>Connected · on site now</small>
-                </article>
-                <article>
-                  <span>Visitors · 24h</span>
-                  <strong>{siteActivity.stats.uniqueVisitors24h}</strong>
-                  <small>Unique browsers</small>
-                </article>
-                <article>
-                  <span>Pageviews · today</span>
-                  <strong>{siteActivity.stats.pageviewsToday}</strong>
-                  <small>UTC day · all routes</small>
-                </article>
-                <article>
-                  <span>Wallet connects · today</span>
-                  <strong>{siteActivity.stats.walletConnectionsToday}</strong>
-                  <small>Connect actions</small>
-                </article>
-                <article>
-                  <span>Session actions · today</span>
-                  <strong>{siteActivity.stats.sessionActionsToday}</strong>
-                  <small>Open · claim · settle · refund</small>
-                </article>
-              </div>
-
-              <div className="adm-live-grid">
-                <div>
-                  <h3 className="adm-subtitle">On the site now <span>{siteActivity.online}</span></h3>
-                  {siteActivity.visitors.length === 0 ? (
-                    <p className="adm-empty">
-                      No visitors are on the site right now. Open the site in another tab, browser or device to see live presence.
-                    </p>
-                  ) : (
-                    <ul className="adm-visitors">
-                      {siteActivity.visitors.map((visitor) => (
-                        <li key={visitor.id}>
-                          <span className="adm-presence-dot" aria-hidden="true" />
-                          <div>
-                            <strong><code>{visitor.path}</code></strong>
-                            <small>
-                              Visitor {visitor.id.slice(0, 8)}
-                              {visitor.walletConnected ? ' · wallet connected' : ''}
-                              {visitor.chainId ? ` · ${getChain(visitor.chainId)?.name ?? `chain ${visitor.chainId}`}` : ''}
-                            </small>
-                          </div>
-                          <span className="adm-ago">{timeAgo(visitor.lastSeen)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <div>
-                  <h3 className="adm-subtitle">Recent activity <span>{siteActivity.events.length}</span></h3>
-                  {siteActivity.events.length === 0 ? (
-                    <p className="adm-empty">No activity recorded yet on this server instance.</p>
-                  ) : (
-                    <ul className="adm-activity-feed">
-                      {siteActivity.events.map((event) => (
-                        <li key={event.id}>
-                          <span className={`adm-event-dot ${event.type}`} aria-hidden="true" />
-                          <div className="adm-event-body">
-                            <div>
-                              <strong>{ACTIVITY_LABELS[event.type] ?? event.type}</strong>
-                              <code className="adm-event-path">{event.path}</code>
-                            </div>
-                            <small>
-                              {timeAgo(event.timestamp)}
-                              {event.chainId ? <> · {getChain(event.chainId)?.name ?? `chain ${event.chainId}`}</> : ''}
-                              {event.ref ? <> · <code>{shortId(event.ref)}</code></> : ''}
-                              {event.label ? <> · {event.label}</> : ''}
-                            </small>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-
-              <div className="adm-daily">
-                <h3 className="adm-subtitle">Daily comparison <span>last 7 days · UTC</span></h3>
-                <div className="adm-table-wrap">
-                  <table className="adm-table adm-daily-table">
-                    <thead>
-                      <tr>
-                        <th>Day</th>
-                        <th>Visitors</th>
-                        <th>Pageviews</th>
-                        <th>Wallet connects</th>
-                        <th>Session actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...dailyActivity].reverse().map((day) => {
-                        const isToday = day.date === todayActivityKey;
-                        const label = isToday
-                          ? 'Today'
-                          : new Date(`${day.date}T00:00:00Z`).toLocaleDateString(undefined, {
-                              weekday: 'short',
-                              month: 'short',
-                              day: 'numeric',
-                              timeZone: 'UTC',
-                            });
-                        return (
-                          <tr key={day.date} className={isToday ? 'adm-day-today' : undefined}>
-                            <td>
-                              <strong>{label}</strong>
-                              <small>{day.date}</small>
-                            </td>
-                            <td>
-                              <div className="adm-day-metric">
-                                <strong>{day.visitors}</strong>
-                                <span className="adm-day-track"><i style={{ width: `${Math.round((day.visitors / maxDailyVisitors) * 100)}%` }} /></span>
-                              </div>
-                            </td>
-                            <td>
-                              <div className="adm-day-metric">
-                                <strong>{day.pageviews}</strong>
-                                <span className="adm-day-track"><i style={{ width: `${Math.round((day.pageviews / maxDailyPageviews) * 100)}%` }} /></span>
-                              </div>
-                            </td>
-                            <td>
-                              <div className="adm-day-metric">
-                                <strong>{day.walletConnections}</strong>
-                                <span className="adm-day-track"><i style={{ width: `${Math.round((day.walletConnections / maxDailyWallets) * 100)}%` }} /></span>
-                              </div>
-                            </td>
-                            <td>
-                              <div className="adm-day-metric">
-                                <strong>{day.sessionActions}</strong>
-                                <span className="adm-day-track"><i style={{ width: `${Math.round((day.sessionActions / maxDailyActions) * 100)}%` }} /></span>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <p className="adm-live-note">
-                <strong>{siteActivity.storage.label}.</strong>{' '}
-                {siteActivity.storage.persistent
-                  ? 'Visitor counts and daily history persist across restarts so you can compare days.'
-                  : 'Connect Vercel KV or Upstash Redis (KV_REST_API_URL + KV_REST_API_TOKEN or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) on Vercel to persist visitors and daily history across cold starts.'}{' '}
-                Presence uses a random browser id and excludes admin pages; wallet and on-chain session history below stays persistent on-chain.
+          {!walletMatchesAdmin && (
+            <div className="adm-banner">
+              <ShieldCheck size={15} />
+              <p>
+                {walletAddress
+                  ? <>The connected wallet <code>{shortAddress(walletAddress)}</code> does not match the signed-in admin. Connect the admin wallet to send transactions.</>
+                  : <>Connect the contract owner wallet to send admin transactions. You can still read this network now.</>}
               </p>
-            </>
-          ) : null}
-        </section>
+              {!walletAddress && (
+                <button type="button" className="adm-btn adm-btn-primary adm-btn-sm" onClick={() => void connectWallet()} disabled={connecting}>
+                  <Wallet size={13} /> Connect
+                </button>
+              )}
+            </div>
+          )}
 
-        {overviewError && (
-          <div className="adm-alert" role="alert">
-            <AlertTriangle size={15} />
-            <p>{overviewError}</p>
-            <button type="button" onClick={() => void loadOverview(chainId)}>Try again</button>
-          </div>
-        )}
+          {walletMatchesAdmin && overview && !walletIsOwner && (
+            <div className="adm-banner">
+              <AlertTriangle size={15} />
+              <p>
+                Connected wallet <code>{shortAddress(walletAddress!)}</code> is not the contract owner on {chain?.name}
+                {' '}(<code>{shortAddress(overview.owner)}</code>). Only the owner can write to this deployment.
+              </p>
+            </div>
+          )}
 
-        {overviewLoading && !overview && (
-          <div className="adm-loading-card">
-            <Loader2 size={18} className="adm-spin" />
-            <span>Reading {chain?.name ?? 'network'} contracts…</span>
-          </div>
-        )}
-
-        {overview && (
-          <>
-            <section className="adm-stats" aria-label="Deployment overview">
-              <article className="adm-stat">
-                <span>Network</span>
-                <strong className="adm-chain-inline"><ChainLogo chainId={chainId} size={17} /> {chain?.name}</strong>
-                <small>Chain ID {chain?.id} · {contracts?.tokenSymbol ?? '—'}</small>
-              </article>
-              <article className="adm-stat">
-                <span>Contract owner</span>
-                <strong><AddressLink chain={chain} address={overview.owner} /></strong>
-                <small>{walletIsOwner ? 'This wallet can write' : 'Owner only writes'}</small>
-              </article>
-              <article className="adm-stat">
-                <span>Escrow</span>
-                <strong><AddressLink chain={chain} address={overview.escrowAddress} /></strong>
-                <small>
-                  {explorer && (
-                    <a className="adm-inline-link" href={`${explorer.replace(/\/$/, '')}/address/${overview.escrowAddress}`} target="_blank" rel="noreferrer">
-                      Open explorer <ExternalLink size={11} />
-                    </a>
-                  )}
-                </small>
-              </article>
-              <article className="adm-stat">
-                <span>Protocol fee</span>
-                <strong>{overview.protocolFeeBps} bps</strong>
-                <small>{(overview.protocolFeeBps / 100).toFixed(2)}% of settled amount · max 10%</small>
-              </article>
-              <article className="adm-stat">
-                <span>Escrow balance</span>
-                <strong>{formatAmount(overview.escrowBalance, overview.tokenDecimals)} {overview.tokenSymbol}</strong>
-                <small>Held for open sessions</small>
-              </article>
-              <article className="adm-stat">
-                <span>Sessions / verifiers</span>
-                <strong>{overview.sessionCount.toString()} <em>/</em> {overview.verifierCount}</strong>
-                <small>All-time sessions · registered verifiers</small>
-              </article>
-            </section>
-
-            <div className="adm-grid-2">
-              <section className="adm-card">
-                <div className="adm-card-head">
-                  <div>
-                    <h2>Protocol fees</h2>
-                    <p>Update the fee taken from settled sessions and where it is sent.</p>
-                  </div>
+          {section === 'overview' && (
+            <>
+              {overviewError && (
+                <div className="adm-alert" role="alert">
+                  <AlertTriangle size={15} />
+                  <p>{overviewError}</p>
+                  <button type="button" onClick={() => void loadOverview(chainId)}>Try again</button>
                 </div>
-                <form
-                  className="adm-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const parsed = Number(feeBpsInput);
-                    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 1000) {
-                      setTxError('Protocol fee must be a whole number between 0 and 1000 bps (0–10%).');
-                      return;
-                    }
-                    void sendAdminTx({
-                      key: 'fee-bps',
-                      label: 'Update protocol fee',
-                      detail: `${parsed} bps`,
-                      address: overview.escrowAddress,
-                      abi: calyxEscrowAbi,
-                      functionName: 'setProtocolFeeBps',
-                      args: [parsed],
-                    });
-                  }}
-                >
-                  <label className="adm-field">
-                    <span>Protocol fee (bps)</span>
-                    <div className="adm-field-row">
-                      <input
-                        type="number"
-                        min={0}
-                        max={1000}
-                        step={1}
-                        value={feeBpsInput}
-                        onChange={(event) => setFeeBpsInput(event.target.value)}
-                        disabled={!canWrite || busy}
-                      />
-                      <button
-                        type="submit"
-                        className="adm-btn adm-btn-primary"
-                        disabled={!canWrite || busy || feeBpsInput.trim() === String(overview.protocolFeeBps)}
-                      >
-                        {pendingAction === 'fee-bps' ? <Loader2 size={14} className="adm-spin" /> : null}
-                        Update fee
-                      </button>
-                    </div>
-                    <small>Current: {overview.protocolFeeBps} bps ({(overview.protocolFeeBps / 100).toFixed(2)}%). Max 1000 bps.</small>
-                  </label>
-                </form>
-                <form
-                  className="adm-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!isAddress(feeRecipientInput)) {
-                      setTxError('Enter a valid fee recipient address.');
-                      return;
-                    }
-                    void sendAdminTx({
-                      key: 'fee-recipient',
-                      label: 'Update fee recipient',
-                      detail: feeRecipientInput.trim(),
-                      address: overview.escrowAddress,
-                      abi: calyxEscrowAbi,
-                      functionName: 'setFeeRecipient',
-                      args: [feeRecipientInput.trim()],
-                    });
-                  }}
-                >
-                  <label className="adm-field">
-                    <span>Fee recipient</span>
-                    <div className="adm-field-row">
-                      <input
-                        type="text"
-                        value={feeRecipientInput}
-                        onChange={(event) => setFeeRecipientInput(event.target.value)}
-                        placeholder="0x…"
-                        spellCheck={false}
-                        disabled={!canWrite || busy}
-                      />
-                      <button
-                        type="submit"
-                        className="adm-btn adm-btn-primary"
-                        disabled={!canWrite || busy || !isAddress(feeRecipientInput) || feeRecipientInput.trim().toLowerCase() === overview.feeRecipient.toLowerCase()}
-                      >
-                        {pendingAction === 'fee-recipient' ? <Loader2 size={14} className="adm-spin" /> : null}
-                        Update recipient
-                      </button>
-                    </div>
-                    <small>Current: <code>{overview.feeRecipient}</code></small>
-                  </label>
-                </form>
-              </section>
+              )}
+
+              {overviewLoading && !overview ? (
+                <div className="adm-loading-card" role="status">
+                  <Loader2 size={18} className="adm-spin" />
+                  <span>Reading {chain?.name ?? 'network'} contracts…</span>
+                </div>
+              ) : overview ? (
+                <>
+                  <section className="adm-kpis" aria-label="Key numbers">
+                    <article className="adm-kpi">
+                      <span>Held in escrow</span>
+                      <strong>{formatAmount(overview.escrowBalance, overview.tokenDecimals)}</strong>
+                      <small>{overview.tokenSymbol} locked for open work</small>
+                    </article>
+                    <article className="adm-kpi">
+                      <span>Active sessions</span>
+                      <strong>{feedLoading && !feed ? '—' : openSessions}</strong>
+                      <small>{overview.sessionCount.toString()} sessions recorded on this network</small>
+                    </article>
+                    <article className="adm-kpi">
+                      <span>Protocol fee</span>
+                      <strong>{(overview.protocolFeeBps / 100).toFixed(2)}%</strong>
+                      <small>{overview.protocolFeeBps} basis points of each settlement</small>
+                    </article>
+                    <article className="adm-kpi">
+                      <span>Online now</span>
+                      <strong>{siteActivity ? siteActivity.stats.online : '—'}</strong>
+                      <small>Visitors in the last 75 seconds</small>
+                    </article>
+                  </section>
+
+                  <div className="adm-grid-2">
+                    <section className="adm-card">
+                      <div className="adm-card-head">
+                        <div>
+                          <p className="adm-kicker">Deployment</p>
+                          <h2>{chain?.name}</h2>
+                          <p>Public contract details for the selected testnet.</p>
+                        </div>
+                      </div>
+                      <dl className="adm-dl">
+                        <div>
+                          <dt>Chain ID</dt>
+                          <dd><code>{chain?.id}</code> · {contracts?.tokenSymbol ?? '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>Contract owner</dt>
+                          <dd>
+                            <AddressLink chain={chain} address={overview.owner} />
+                            <small>{walletIsOwner ? 'This wallet can write' : 'Owner wallet required for writes'}</small>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Escrow contract</dt>
+                          <dd>
+                            <AddressLink chain={chain} address={overview.escrowAddress} />
+                            {explorer && (
+                              <a className="adm-inline-link" href={`${explorer.replace(/\/$/, '')}/address/${overview.escrowAddress}`} target="_blank" rel="noreferrer">
+                                Open explorer <ExternalLink size={11} />
+                              </a>
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Fee recipient</dt>
+                          <dd><AddressLink chain={chain} address={overview.feeRecipient} /></dd>
+                        </div>
+                        <div>
+                          <dt>Verifiers</dt>
+                          <dd>{overview.verifierCount} registered</dd>
+                        </div>
+                      </dl>
+                    </section>
+
+                    <section className="adm-card">
+                      <div className="adm-card-head">
+                        <div>
+                          <p className="adm-kicker">Common tasks</p>
+                          <h2>What do you need to <em>do?</em></h2>
+                          <p>Jump straight to the action. Writes stay disabled until the owner wallet is connected.</p>
+                        </div>
+                      </div>
+                      <div className="adm-quick">
+                        <button type="button" onClick={() => setSection('fees')}>
+                          <Percent size={16} />
+                          <span>
+                            <strong>Update the protocol fee</strong>
+                            <small>Currently {(overview.protocolFeeBps / 100).toFixed(2)}%</small>
+                          </span>
+                        </button>
+                        <button type="button" onClick={() => setSection('tokens')}>
+                          <Coins size={16} />
+                          <span>
+                            <strong>Manage allowed tokens</strong>
+                            <small>{overview.tokens.filter((token) => token.supported).length} allowlisted</small>
+                          </span>
+                        </button>
+                        <button type="button" onClick={() => setSection('verifiers')}>
+                          <BadgeCheck size={16} />
+                          <span>
+                            <strong>Review verifiers</strong>
+                            <small>{overview.verifiers.filter((item) => item.isActive).length} active</small>
+                          </span>
+                        </button>
+                        <button type="button" onClick={() => setSection('sessions')}>
+                          <ListChecks size={16} />
+                          <span>
+                            <strong>Inspect sessions</strong>
+                            <small>{sessions.length} in the live feed</small>
+                          </span>
+                        </button>
+                      </div>
+                    </section>
+                  </div>
+                </>
+              ) : null}
 
               <section className="adm-card">
                 <div className="adm-card-head">
                   <div>
-                    <h2>Verifiers</h2>
-                    <p>
-                      Registered verification nodes. Toggle their active status; {overview.verifierAddress ? 'new verifiers self-register on-chain.' : 'no registry is configured on this network.'}
-                    </p>
+                    <p className="adm-kicker">Latest work</p>
+                    <h2>Recent sessions</h2>
+                    <p>A short list from {chain?.name ?? 'this network'}. Open the Sessions section for the full table and CSV export.</p>
                   </div>
-                  <span className="adm-count">{overview.verifierCount}</span>
+                  <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={() => setSection('sessions')}>
+                    View all
+                  </button>
                 </div>
-                {!overview.verifierAddress ? (
-                  <p className="adm-empty">No VerifierRegistry address is configured for {chain?.name}.</p>
-                ) : overview.verifiers.length === 0 ? (
-                  <p className="adm-empty">No verifiers registered yet.</p>
+                {feedError && <div className="adm-alert" role="alert"><AlertTriangle size={15} /><p>{feedError}</p></div>}
+                {feedLoading && !feed ? (
+                  <div className="adm-loading-card" role="status">
+                    <Loader2 size={18} className="adm-spin" />
+                    <span>Reading sessions…</span>
+                  </div>
+                ) : sessions.length === 0 ? (
+                  <p className="adm-empty">No sessions on {chain?.name} yet. New work will appear here after a requester reserves a budget.</p>
                 ) : (
-                  <ul className="adm-verifiers">
-                    {overview.verifiers.map((verifier) => {
-                      const key = `verifier-${verifier.address}-${!verifier.isActive}`;
-                      return (
-                        <li key={verifier.address}>
-                          <div className="adm-verifier-copy">
-                            <div>
-                              <code>{shortAddress(verifier.address)}</code>
-                              <span className={verifier.isActive ? 'adm-status on' : 'adm-status off'}>
-                                {verifier.isActive ? 'Active' : 'Paused'}
-                              </span>
-                            </div>
-                            <p>{verifier.capabilityURI || 'No capability URI'}</p>
-                            <small>
-                              {verifier.endpointUrl || 'No endpoint'} · {verifier.totalVerificationsExecuted.toString()} verifications
-                            </small>
-                          </div>
-                          <button
-                            type="button"
-                            className={verifier.isActive ? 'adm-btn adm-btn-ghost adm-btn-sm' : 'adm-btn adm-btn-primary adm-btn-sm'}
-                            disabled={!canWrite || busy}
-                            onClick={() => void sendAdminTx({
-                              key,
-                              label: verifier.isActive ? 'Deactivate verifier' : 'Activate verifier',
-                              detail: verifier.address,
-                              address: overview.verifierAddress!,
-                              abi: verifierRegistryAbi,
-                              functionName: 'setVerifierStatus',
-                              args: [verifier.address, !verifier.isActive],
-                            })}
-                          >
-                            {pendingAction === key ? <Loader2 size={13} className="adm-spin" /> : null}
-                            {verifier.isActive ? 'Deactivate' : 'Activate'}
-                          </button>
-                        </li>
-                      );
-                    })}
+                  <ul className="adm-session-list">
+                    {sessions.slice(0, 4).map((session) => (
+                      <li key={session.sessionId}>
+                        <div>
+                          <Link className="adm-inline-link" href={`/app/work/${session.sessionId}`}>
+                            <code>{shortId(session.sessionId)}</code>
+                          </Link>
+                          <small>{session.budget} {session.tokenSymbol} reserved · {session.released} released</small>
+                        </div>
+                        <span className={`adm-state ${STATUS_TONE[session.state]}`}>{STATUS_LABEL[session.state]}</span>
+                      </li>
+                    ))}
                   </ul>
                 )}
               </section>
-            </div>
+            </>
+          )}
 
-            <section className="adm-card">
+          {section === 'activity' && (
+            <section className="adm-card adm-live-card" aria-label="Live site activity">
               <div className="adm-card-head">
                 <div>
-                  <h2>Token allowlist</h2>
-                  <p>Only allowlisted tokens can be used to open sessions. Changes apply to new sessions immediately.</p>
+                  <p className="adm-kicker">Public site</p>
+                  <h2>
+                    Live activity
+                    <span className="adm-live-pill"><span className="adm-live-dot" /> Live</span>
+                  </h2>
+                  <p>
+                    Privacy-minimal presence across the public site and app. Visitor ids rotate daily, wallet addresses are not collected,
+                    and browsers that send Do Not Track or Global Privacy Control are not counted. Admin pages are excluded.
+                    {siteActivity ? ` Updated ${new Date(siteActivity.generatedAt).toLocaleTimeString()} · refreshes every 15s.` : ' Loading…'}
+                  </p>
                 </div>
-                <span className="adm-count">{overview.tokens.filter((token) => token.supported).length}/{overview.tokens.length}</span>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-ghost adm-btn-sm"
+                  onClick={() => setSiteActivityVersion((value) => value + 1)}
+                  disabled={siteActivityLoading}
+                >
+                  <RefreshCw size={13} className={siteActivityLoading ? 'adm-spin' : ''} /> Refresh
+                </button>
               </div>
-              <div className="adm-table-wrap">
-                <table className="adm-table adm-token-table">
-                  <thead>
-                    <tr>
-                      <th>Token</th>
-                      <th>Address</th>
-                      <th>Status</th>
-                      <th>Memo</th>
-                      <th aria-label="Actions" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {knownTokenRows.map((token) => {
-                      const tokenKey = token.address.toLowerCase();
-                      const memoDraft = tokenMemoDraft[tokenKey] ?? token.memoSupport;
-                      const changingMemo = token.supported && memoDraft !== token.memoSupport;
-                      const key = changingMemo
-                        ? `token-memo-${token.address}-${memoDraft}`
-                        : `token-${token.address}-${!token.supported}`;
-                      const allowMemo = token.supported ? memoDraft : memoDraft;
-                      return (
-                        <tr key={token.address}>
-                          <td><strong>{token.symbol}</strong></td>
-                          <td><code>{shortAddress(token.address)}</code></td>
-                          <td>
-                            <span className={token.supported ? 'adm-status on' : 'adm-status off'}>
-                              {token.supported ? 'Allowlisted' : 'Not allowlisted'}
-                            </span>
-                          </td>
-                          <td>
-                            <label className="adm-inline-check" title="Use TIP-20 transferWithMemo for this token">
-                              <input
-                                type="checkbox"
-                                checked={memoDraft}
-                                disabled={!canWrite || busy}
-                                onChange={(event) => setTokenMemoDraft((previous) => ({
-                                  ...previous,
-                                  [tokenKey]: event.target.checked,
-                                }))}
-                              />
-                              <span>{memoDraft ? 'TIP-20' : 'Plain'}</span>
-                            </label>
-                          </td>
-                          <td className="adm-table-actions">
+
+              {siteActivityError && (
+                <div className="adm-alert" role="alert">
+                  <AlertTriangle size={15} />
+                  <p>{siteActivityError}</p>
+                </div>
+              )}
+
+              {siteActivity && !siteActivity.storage.persistent && (
+                <div className="adm-banner" role="status">
+                  <AlertTriangle size={15} />
+                  <p>
+                    Live activity is not counting across the production site yet. Visits are stored in memory on whichever
+                    Vercel instance handled the request, and those instances do not share data. Connect Upstash Redis in the
+                    Vercel project, confirm <code>KV_REST_API_URL</code> and <code>KV_REST_API_TOKEN</code> are set, then
+                    redeploy. Until that is done, zeros here are not evidence that the site had no visitors.
+                  </p>
+                </div>
+              )}
+
+              {siteActivityLoading && !siteActivity ? (
+                <div className="adm-loading-card" role="status">
+                  <Loader2 size={18} className="adm-spin" />
+                  <span>Reading live site activity…</span>
+                </div>
+              ) : siteActivity ? (
+                <>
+                  <div className="adm-live-stats">
+                    <article>
+                      <span>Online now</span>
+                      <strong>{siteActivity.stats.online}</strong>
+                      <small>Last 75 seconds</small>
+                    </article>
+                    <article>
+                      <span>Wallets online</span>
+                      <strong>{siteActivity.stats.onlineWallets}</strong>
+                      <small>Connected · on site now</small>
+                    </article>
+                    <article>
+                      <span>Visitors · 24h</span>
+                      <strong>{siteActivity.stats.uniqueVisitors24h}</strong>
+                      <small>Unique browsers</small>
+                    </article>
+                    <article>
+                      <span>Pageviews · today</span>
+                      <strong>{siteActivity.stats.pageviewsToday}</strong>
+                      <small>UTC day · all routes</small>
+                    </article>
+                    <article>
+                      <span>Wallet connects · today</span>
+                      <strong>{siteActivity.stats.walletConnectionsToday}</strong>
+                      <small>Connect actions</small>
+                    </article>
+                    <article>
+                      <span>Session actions · today</span>
+                      <strong>{siteActivity.stats.sessionActionsToday}</strong>
+                      <small>Open · claim · settle · refund</small>
+                    </article>
+                  </div>
+
+                  <div className="adm-live-grid">
+                    <div>
+                      <h3 className="adm-subtitle">On the site now <span>{siteActivity.online}</span></h3>
+                      {siteActivity.visitors.length === 0 ? (
+                        <p className="adm-empty">
+                          {siteActivity.storage.persistent
+                            ? 'No visitors are on the site right now. Open the public site in another tab to see live presence.'
+                            : 'No visitors are visible on this server instance. After Redis is connected, live presence from every instance will show here.'}
+                        </p>
+                      ) : (
+                        <ul className="adm-visitors">
+                          {siteActivity.visitors.map((visitor) => (
+                            <li key={visitor.id}>
+                              <span className="adm-presence-dot" aria-hidden="true" />
+                              <div>
+                                <strong><code>{visitor.path}</code></strong>
+                                <small>
+                                  Visitor {visitor.id.slice(0, 8)}
+                                  {visitor.walletConnected ? ' · wallet connected' : ''}
+                                  {visitor.chainId ? ` · ${getChain(visitor.chainId)?.name ?? `chain ${visitor.chainId}`}` : ''}
+                                </small>
+                              </div>
+                              <span className="adm-ago">{timeAgo(visitor.lastSeen)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="adm-subtitle">Recent activity <span>{siteActivity.events.length}</span></h3>
+                      {siteActivity.events.length === 0 ? (
+                        <p className="adm-empty">
+                          {siteActivity.storage.persistent
+                            ? 'No activity recorded yet. Counts will appear here after visitors browse the public site.'
+                            : 'No activity is visible on this server instance. Connect Redis so visits handled by other instances are counted too.'}
+                        </p>
+                      ) : (
+                        <ul className="adm-activity-feed">
+                          {siteActivity.events.map((event) => (
+                            <li key={event.id}>
+                              <span className={`adm-event-dot ${event.type}`} aria-hidden="true" />
+                              <div className="adm-event-body">
+                                <div>
+                                  <strong>{ACTIVITY_LABELS[event.type] ?? event.type}</strong>
+                                  <code className="adm-event-path">{event.path}</code>
+                                </div>
+                                <small>
+                                  {timeAgo(event.timestamp)}
+                                  {event.chainId ? <> · {getChain(event.chainId)?.name ?? `chain ${event.chainId}`}</> : ''}
+                                  {event.ref ? <> · <code>{shortId(event.ref)}</code></> : ''}
+                                  {event.label ? <> · {event.label}</> : ''}
+                                </small>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="adm-daily">
+                    <h3 className="adm-subtitle">Daily comparison <span>UTC · up to 30 days</span></h3>
+                    <DailyActivityChart
+                      daily={dailyActivity}
+                      todayKey={todayActivityKey}
+                      emptyMessage={
+                        siteActivity.storage.persistent
+                          ? undefined
+                          : 'Daily history cannot be kept until Redis is connected. Zeros here do not mean the site had no visitors.'
+                      }
+                    />
+                  </div>
+
+                  <p className="adm-live-note">
+                    <strong>{siteActivity.storage.label}.</strong>{' '}
+                    {siteActivity.storage.persistent
+                      ? 'Visitor counts and daily history persist across restarts so you can compare days.'
+                      : siteActivity.storage.hint}{' '}
+                    Presence uses a random browser id and excludes admin pages. Wallet and on-chain session history stays on-chain.
+                  </p>
+                </>
+              ) : (
+                <p className="adm-empty">Live activity is unavailable right now. Refresh to try again.</p>
+              )}
+            </section>
+          )}
+
+          {section === 'fees' && (
+            <>
+              {overviewError && (
+                <div className="adm-alert" role="alert">
+                  <AlertTriangle size={15} />
+                  <p>{overviewError}</p>
+                  <button type="button" onClick={() => void loadOverview(chainId)}>Try again</button>
+                </div>
+              )}
+              {overviewLoading && !overview ? (
+                <div className="adm-loading-card" role="status">
+                  <Loader2 size={18} className="adm-spin" />
+                  <span>Reading {chain?.name ?? 'network'} contracts…</span>
+                </div>
+              ) : overview ? (
+                <section className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <p className="adm-kicker">Protocol economics</p>
+                      <h2>Fees on <em>{chain?.name}</em></h2>
+                      <p>The fee is taken from the newly settled amount. Existing sessions keep the fee snapshotted when they opened. Maximum is 10%.</p>
+                    </div>
+                  </div>
+                  <div className="adm-kpis adm-kpis-compact">
+                    <article className="adm-kpi">
+                      <span>Current fee</span>
+                      <strong>{(overview.protocolFeeBps / 100).toFixed(2)}%</strong>
+                      <small>{overview.protocolFeeBps} basis points</small>
+                    </article>
+                    <article className="adm-kpi">
+                      <span>Fee recipient</span>
+                      <strong className="adm-kpi-addr"><AddressLink chain={chain} address={overview.feeRecipient} /></strong>
+                      <small>Receives the protocol fee</small>
+                    </article>
+                  </div>
+                  <form
+                    className="adm-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const parsed = Number(feeBpsInput);
+                      if (!Number.isInteger(parsed) || parsed < 0 || parsed > 1000) {
+                        setTxError('Protocol fee must be a whole number between 0 and 1000 bps (0–10%).');
+                        return;
+                      }
+                      void sendAdminTx({
+                        key: 'fee-bps',
+                        label: 'Update protocol fee',
+                        detail: `${parsed} bps`,
+                        address: overview.escrowAddress,
+                        abi: calyxEscrowAbi,
+                        functionName: 'setProtocolFeeBps',
+                        args: [parsed],
+                      });
+                    }}
+                  >
+                    <label className="adm-field">
+                      <span>New protocol fee</span>
+                      <div className="adm-field-row">
+                        <input
+                          type="number"
+                          min={0}
+                          max={1000}
+                          step={1}
+                          value={feeBpsInput}
+                          onChange={(event) => setFeeBpsInput(event.target.value)}
+                          disabled={!canWrite || busy}
+                          aria-describedby="adm-fee-help"
+                        />
+                        <button
+                          type="submit"
+                          className="adm-btn adm-btn-primary"
+                          disabled={!canWrite || busy || feeBpsInput.trim() === String(overview.protocolFeeBps)}
+                        >
+                          {pendingAction === 'fee-bps' ? <Loader2 size={14} className="adm-spin" /> : null}
+                          Update fee
+                        </button>
+                      </div>
+                      <small id="adm-fee-help">Enter basis points. 150 = 1.50%. Preview: {feePreview}. Current: {overview.protocolFeeBps} ({(overview.protocolFeeBps / 100).toFixed(2)}%).</small>
+                    </label>
+                  </form>
+                  <form
+                    className="adm-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!isAddress(feeRecipientInput)) {
+                        setTxError('Enter a valid fee recipient address.');
+                        return;
+                      }
+                      void sendAdminTx({
+                        key: 'fee-recipient',
+                        label: 'Update fee recipient',
+                        detail: feeRecipientInput.trim(),
+                        address: overview.escrowAddress,
+                        abi: calyxEscrowAbi,
+                        functionName: 'setFeeRecipient',
+                        args: [feeRecipientInput.trim()],
+                      });
+                    }}
+                  >
+                    <label className="adm-field">
+                      <span>Fee recipient address</span>
+                      <div className="adm-field-row">
+                        <input
+                          type="text"
+                          value={feeRecipientInput}
+                          onChange={(event) => setFeeRecipientInput(event.target.value)}
+                          placeholder="0x…"
+                          spellCheck={false}
+                          disabled={!canWrite || busy}
+                        />
+                        <button
+                          type="submit"
+                          className="adm-btn adm-btn-primary"
+                          disabled={!canWrite || busy || !isAddress(feeRecipientInput) || feeRecipientInput.trim().toLowerCase() === overview.feeRecipient.toLowerCase()}
+                        >
+                          {pendingAction === 'fee-recipient' ? <Loader2 size={14} className="adm-spin" /> : null}
+                          Update recipient
+                        </button>
+                      </div>
+                      <small>Current: <code>{overview.feeRecipient}</code></small>
+                    </label>
+                  </form>
+                </section>
+              ) : (
+                <p className="adm-empty">Fee settings will appear after the network details load.</p>
+              )}
+            </>
+          )}
+
+          {section === 'tokens' && (
+            <>
+              {overviewError && (
+                <div className="adm-alert" role="alert">
+                  <AlertTriangle size={15} />
+                  <p>{overviewError}</p>
+                  <button type="button" onClick={() => void loadOverview(chainId)}>Try again</button>
+                </div>
+              )}
+              {overviewLoading && !overview ? (
+                <div className="adm-loading-card" role="status">
+                  <Loader2 size={18} className="adm-spin" />
+                  <span>Reading {chain?.name ?? 'network'} contracts…</span>
+                </div>
+              ) : overview ? (
+                <section className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <p className="adm-kicker">Session currency</p>
+                      <h2>Token allowlist</h2>
+                      <p>Only allowlisted tokens can open sessions. Changes apply to new sessions immediately and do not rewrite sessions that already exist.</p>
+                    </div>
+                    <span className="adm-count">{overview.tokens.filter((token) => token.supported).length}/{overview.tokens.length} allowed</span>
+                  </div>
+                  {knownTokenRows.length === 0 ? (
+                    <p className="adm-empty">No known tokens are configured for {chain?.name}. You can still allowlist a custom token address below.</p>
+                  ) : (
+                    <div className="adm-table-wrap">
+                      <table className="adm-table adm-token-table">
+                        <thead>
+                          <tr>
+                            <th>Token</th>
+                            <th>Address</th>
+                            <th>Status</th>
+                            <th>Payment memo</th>
+                            <th aria-label="Actions" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {knownTokenRows.map((token) => {
+                            const tokenKey = token.address.toLowerCase();
+                            const memoDraft = tokenMemoDraft[tokenKey] ?? token.memoSupport;
+                            const changingMemo = token.supported && memoDraft !== token.memoSupport;
+                            const key = changingMemo
+                              ? `token-memo-${token.address}-${memoDraft}`
+                              : `token-${token.address}-${!token.supported}`;
+                            const allowMemo = memoDraft;
+                            return (
+                              <tr key={token.address}>
+                                <td><strong>{token.symbol}</strong></td>
+                                <td><code title={token.address}>{shortAddress(token.address)}</code></td>
+                                <td>
+                                  <span className={token.supported ? 'adm-status on' : 'adm-status off'}>
+                                    {token.supported ? 'Allowlisted' : 'Not allowlisted'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <label className="adm-inline-check" title="Use TIP-20 transferWithMemo for this token">
+                                    <input
+                                      type="checkbox"
+                                      checked={memoDraft}
+                                      disabled={!canWrite || busy}
+                                      onChange={(event) => setTokenMemoDraft((previous) => ({
+                                        ...previous,
+                                        [tokenKey]: event.target.checked,
+                                      }))}
+                                    />
+                                    <span>{memoDraft ? 'Memo on' : 'Plain transfer'}</span>
+                                  </label>
+                                </td>
+                                <td className="adm-table-actions">
+                                  <button
+                                    type="button"
+                                    className={token.supported && !changingMemo ? 'adm-btn adm-btn-ghost adm-btn-sm' : 'adm-btn adm-btn-primary adm-btn-sm'}
+                                    disabled={!canWrite || busy}
+                                    onClick={() => void sendAdminTx({
+                                      key,
+                                      label: !token.supported
+                                        ? 'Allowlist token'
+                                        : changingMemo
+                                          ? 'Update token memo setting'
+                                          : 'Revoke token',
+                                      detail: `${token.symbol} (${token.address}) · ${token.supported && !changingMemo ? 'revoke' : allowMemo ? 'TIP-20 memo' : 'plain transfer'}`,
+                                      address: overview.escrowAddress,
+                                      abi: calyxEscrowAbi,
+                                      functionName: 'setSupportedToken',
+                                      args: token.supported && !changingMemo
+                                        ? [token.address, false, false]
+                                        : [token.address, true, allowMemo],
+                                    })}
+                                  >
+                                    {pendingAction === key ? <Loader2 size={13} className="adm-spin" /> : null}
+                                    {!token.supported ? 'Allowlist' : changingMemo ? 'Save memo' : 'Revoke'}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  <form
+                    className="adm-form adm-custom-token"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!isAddress(customTokenInput)) {
+                        setTxError('Enter a valid token contract address.');
+                        return;
+                      }
+                      const address = customTokenInput.trim() as Address;
+                      void sendAdminTx({
+                        key: `custom-token-${address}-true-${customTokenMemo}`,
+                        label: 'Allowlist custom token',
+                        detail: `${address} · ${customTokenMemo ? 'TIP-20 memo' : 'plain transfer'}`,
+                        address: overview.escrowAddress,
+                        abi: calyxEscrowAbi,
+                        functionName: 'setSupportedToken',
+                        args: [address, true, customTokenMemo],
+                      });
+                    }}
+                  >
+                    <label className="adm-field">
+                      <span>Add or revoke a custom token</span>
+                      <div className="adm-field-row">
+                        <input
+                          type="text"
+                          value={customTokenInput}
+                          onChange={(event) => setCustomTokenInput(event.target.value)}
+                          placeholder="0x token contract address"
+                          spellCheck={false}
+                          disabled={!canWrite || busy}
+                        />
+                        <button
+                          type="submit"
+                          className="adm-btn adm-btn-primary"
+                          disabled={!canWrite || busy || !isAddress(customTokenInput)}
+                        >
+                          {pendingAction === `custom-token-${customTokenInput.trim()}-true-${customTokenMemo}` ? <Loader2 size={14} className="adm-spin" /> : null}
+                          Allowlist
+                        </button>
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-ghost"
+                          disabled={!canWrite || busy || !isAddress(customTokenInput)}
+                          onClick={() => {
+                            const address = customTokenInput.trim() as Address;
+                            void sendAdminTx({
+                              key: `custom-token-${address}-false`,
+                              label: 'Revoke custom token',
+                              detail: address,
+                              address: overview.escrowAddress,
+                              abi: calyxEscrowAbi,
+                              functionName: 'setSupportedToken',
+                              args: [address, false, false],
+                            });
+                          }}
+                        >
+                          {pendingAction === `custom-token-${customTokenInput.trim()}-false` ? <Loader2 size={14} className="adm-spin" /> : null}
+                          Revoke
+                        </button>
+                      </div>
+                      <label className="adm-inline-check adm-custom-memo">
+                        <input
+                          type="checkbox"
+                          checked={customTokenMemo}
+                          disabled={!canWrite || busy}
+                          onChange={(event) => setCustomTokenMemo(event.target.checked)}
+                        />
+                        <span>This token supports payment memos (TIP-20 transferWithMemo)</span>
+                      </label>
+                      <small>Use the token contract address on {chain?.name}. Memo-enabled tokens get one transferWithMemo attempt with no plain-transfer retry. Revoking does not affect sessions that already exist.</small>
+                    </label>
+                  </form>
+                </section>
+              ) : (
+                <p className="adm-empty">Token settings will appear after the network details load.</p>
+              )}
+            </>
+          )}
+
+          {section === 'verifiers' && (
+            <>
+              {overviewError && (
+                <div className="adm-alert" role="alert">
+                  <AlertTriangle size={15} />
+                  <p>{overviewError}</p>
+                  <button type="button" onClick={() => void loadOverview(chainId)}>Try again</button>
+                </div>
+              )}
+              {overviewLoading && !overview ? (
+                <div className="adm-loading-card" role="status">
+                  <Loader2 size={18} className="adm-spin" />
+                  <span>Reading {chain?.name ?? 'network'} contracts…</span>
+                </div>
+              ) : overview ? (
+                <section className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <p className="adm-kicker">Verification nodes</p>
+                      <h2>Verifiers</h2>
+                      <p>
+                        Registered verification nodes. Toggle whether each node is active.
+                        {overview.verifierAddress ? ' New verifiers self-register on-chain and start paused.' : ' No registry is configured on this network.'}
+                      </p>
+                    </div>
+                    <span className="adm-count">{overview.verifierCount}</span>
+                  </div>
+                  {!overview.verifierAddress ? (
+                    <p className="adm-empty">No VerifierRegistry address is configured for {chain?.name}.</p>
+                  ) : overview.verifiers.length === 0 ? (
+                    <p className="adm-empty">No verifiers registered yet. Nodes appear here after they register on-chain.</p>
+                  ) : (
+                    <ul className="adm-verifiers">
+                      {overview.verifiers.map((verifier) => {
+                        const key = `verifier-${verifier.address}-${!verifier.isActive}`;
+                        return (
+                          <li key={verifier.address}>
+                            <div className="adm-verifier-copy">
+                              <div>
+                                <code title={verifier.address}>{shortAddress(verifier.address)}</code>
+                                <span className={verifier.isActive ? 'adm-status on' : 'adm-status off'}>
+                                  {verifier.isActive ? 'Active' : 'Paused'}
+                                </span>
+                              </div>
+                              <p>{verifier.capabilityURI || 'No capability URI'}</p>
+                              <small>
+                                {verifier.endpointUrl || 'No endpoint'} · {verifier.totalVerificationsExecuted.toString()} verifications
+                              </small>
+                            </div>
                             <button
                               type="button"
-                              className={token.supported && !changingMemo ? 'adm-btn adm-btn-ghost adm-btn-sm' : 'adm-btn adm-btn-primary adm-btn-sm'}
+                              className={verifier.isActive ? 'adm-btn adm-btn-ghost adm-btn-sm' : 'adm-btn adm-btn-primary adm-btn-sm'}
                               disabled={!canWrite || busy}
                               onClick={() => void sendAdminTx({
                                 key,
-                                label: !token.supported
-                                  ? 'Allowlist token'
-                                  : changingMemo
-                                    ? 'Update token memo setting'
-                                    : 'Revoke token',
-                                detail: `${token.symbol} (${token.address}) · ${token.supported && !changingMemo ? 'revoke' : allowMemo ? 'TIP-20 memo' : 'plain transfer'}`,
-                                address: overview.escrowAddress,
-                                abi: calyxEscrowAbi,
-                                functionName: 'setSupportedToken',
-                                args: token.supported && !changingMemo
-                                  ? [token.address, false, false]
-                                  : [token.address, true, allowMemo],
+                                label: verifier.isActive ? 'Deactivate verifier' : 'Activate verifier',
+                                detail: verifier.address,
+                                address: overview.verifierAddress!,
+                                abi: verifierRegistryAbi,
+                                functionName: 'setVerifierStatus',
+                                args: [verifier.address, !verifier.isActive],
                               })}
                             >
                               {pendingAction === key ? <Loader2 size={13} className="adm-spin" /> : null}
-                              {!token.supported ? 'Allowlist' : changingMemo ? 'Update memo' : 'Revoke'}
+                              {verifier.isActive ? 'Pause' : 'Activate'}
                             </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              ) : (
+                <p className="adm-empty">Verifier details will appear after the network details load.</p>
+              )}
+            </>
+          )}
+
+          {section === 'sessions' && (
+            <section className="adm-card">
+              <div className="adm-card-head">
+                <div>
+                  <p className="adm-kicker">Escrow work</p>
+                  <h2>Sessions on {chain?.name ?? 'this network'}</h2>
+                  <p>Live escrow sessions from the public feed. Open a session to inspect it in the app.</p>
+                </div>
+                <div className="adm-card-actions">
+                  <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={exportCsv} disabled={!feed?.sessions.length}>
+                    <Download size={13} /> Export CSV
+                  </button>
+                  <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={() => setFeedVersion((value) => value + 1)} disabled={feedLoading}>
+                    <RefreshCw size={13} className={feedLoading ? 'adm-spin' : ''} /> Refresh
+                  </button>
+                </div>
+              </div>
+              <div className="adm-filters" role="group" aria-label="Filter sessions by status">
+                {SESSION_FILTERS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={sessionFilter === item.id ? 'adm-chip active' : 'adm-chip'}
+                    aria-pressed={sessionFilter === item.id}
+                    onClick={() => setSessionFilter(item.id)}
+                  >
+                    {item.label}
+                    {item.id !== 'all' && feed ? ` ${sessions.filter((session) => session.state === item.id).length}` : ''}
+                  </button>
+                ))}
+              </div>
+              {feedError && <div className="adm-alert" role="alert"><AlertTriangle size={15} /><p>{feedError}</p></div>}
+              {feedLoading && !feed && (
+                <div className="adm-loading-card" role="status">
+                  <Loader2 size={18} className="adm-spin" />
+                  <span>Reading sessions…</span>
+                </div>
+              )}
+              {feed && sessions.length === 0 ? (
+                <p className="adm-empty">No sessions on {chain?.name} yet. They appear here after a requester reserves a budget.</p>
+              ) : feed && visibleSessions.length === 0 ? (
+                <p className="adm-empty">No {sessionFilter} sessions on {chain?.name}. Choose another status or switch networks.</p>
+              ) : feed && visibleSessions.length > 0 ? (
+                <div className="adm-table-wrap">
+                  <table className="adm-table">
+                    <thead>
+                      <tr>
+                        <th>Session</th>
+                        <th>Requester</th>
+                        <th>Worker</th>
+                        <th>Budget</th>
+                        <th>Released</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleSessions.map((session) => (
+                        <tr key={session.sessionId}>
+                          <td>
+                            <Link className="adm-inline-link" href={`/app/work/${session.sessionId}`}>
+                              <code>{shortId(session.sessionId)}</code> <ExternalLink size={11} />
+                            </Link>
+                          </td>
+                          <td><code title={session.requester}>{shortAddress(session.requester)}</code></td>
+                          <td>
+                            {session.worker
+                              ? <code title={session.worker}>{shortAddress(session.worker)}</code>
+                              : <span className="adm-muted">Unclaimed</span>}
+                          </td>
+                          <td className="adm-num">{session.budget} {session.tokenSymbol}</td>
+                          <td className="adm-num">{session.released} {session.tokenSymbol}</td>
+                          <td>
+                            <span className={`adm-state ${STATUS_TONE[session.state]}`}>{STATUS_LABEL[session.state]}</span>
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <form
-                className="adm-form adm-custom-token"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (!isAddress(customTokenInput)) {
-                    setTxError('Enter a valid token contract address.');
-                    return;
-                  }
-                  const address = customTokenInput.trim() as Address;
-                  void sendAdminTx({
-                    key: `custom-token-${address}-true-${customTokenMemo}`,
-                    label: 'Allowlist custom token',
-                    detail: `${address} · ${customTokenMemo ? 'TIP-20 memo' : 'plain transfer'}`,
-                    address: overview.escrowAddress,
-                    abi: calyxEscrowAbi,
-                    functionName: 'setSupportedToken',
-                    args: [address, true, customTokenMemo],
-                  });
-                }}
-              >
-                <label className="adm-field">
-                  <span>Custom token address</span>
-                  <div className="adm-field-row">
-                    <input
-                      type="text"
-                      value={customTokenInput}
-                      onChange={(event) => setCustomTokenInput(event.target.value)}
-                      placeholder="0x…"
-                      spellCheck={false}
-                      disabled={!canWrite || busy}
-                    />
-                    <button
-                      type="submit"
-                      className="adm-btn adm-btn-primary"
-                      disabled={!canWrite || busy || !isAddress(customTokenInput)}
-                    >
-                      {pendingAction === `custom-token-${customTokenInput.trim()}-true-${customTokenMemo}` ? <Loader2 size={14} className="adm-spin" /> : null}
-                      Allowlist
-                    </button>
-                    <button
-                      type="button"
-                      className="adm-btn adm-btn-ghost"
-                      disabled={!canWrite || busy || !isAddress(customTokenInput)}
-                      onClick={() => {
-                        const address = customTokenInput.trim() as Address;
-                        void sendAdminTx({
-                          key: `custom-token-${address}-false`,
-                          label: 'Revoke custom token',
-                          detail: address,
-                          address: overview.escrowAddress,
-                          abi: calyxEscrowAbi,
-                          functionName: 'setSupportedToken',
-                          args: [address, false, false],
-                        });
-                      }}
-                    >
-                      {pendingAction === `custom-token-${customTokenInput.trim()}-false` ? <Loader2 size={14} className="adm-spin" /> : null}
-                      Revoke
-                    </button>
-                  </div>
-                  <label className="adm-inline-check adm-custom-memo">
-                    <input
-                      type="checkbox"
-                      checked={customTokenMemo}
-                      disabled={!canWrite || busy}
-                      onChange={(event) => setCustomTokenMemo(event.target.checked)}
-                    />
-                    <span>Supports TIP-20 transferWithMemo</span>
-                  </label>
-                  <small>Use the token contract address on {chain?.name}. Memo-enabled tokens get one transferWithMemo attempt with no plain-transfer retry (audit H4). Revoking does not affect sessions that already exist.</small>
-                </label>
-              </form>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
             </section>
-          </>
-        )}
-
-        <section className="adm-card">
-          <div className="adm-card-head">
-            <div>
-              <h2>Sessions on {chain?.name ?? 'this network'}</h2>
-              <p>Live escrow sessions read from the public feed. Open any session in the app detail view.</p>
-            </div>
-            <div className="adm-card-actions">
-              <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={exportCsv} disabled={!feed?.sessions.length}>
-                <Download size={13} /> CSV
-              </button>
-              <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={() => setFeedVersion((value) => value + 1)} disabled={feedLoading}>
-                <RefreshCw size={13} className={feedLoading ? 'adm-spin' : ''} /> Refresh
-              </button>
-            </div>
-          </div>
-          {feedError && <div className="adm-alert" role="alert"><AlertTriangle size={15} /><p>{feedError}</p></div>}
-          {feedLoading && !feed && (
-            <div className="adm-loading-card">
-              <Loader2 size={18} className="adm-spin" />
-              <span>Reading sessions…</span>
-            </div>
           )}
-          {feed && feed.sessions.length === 0 ? (
-            <p className="adm-empty">No sessions on {chain?.name} yet.</p>
-          ) : feed && feed.sessions.length > 0 ? (
-            <div className="adm-table-wrap">
-              <table className="adm-table">
-                <thead>
-                  <tr>
-                    <th>Session</th>
-                    <th>Requester</th>
-                    <th>Worker</th>
-                    <th>Budget</th>
-                    <th>Released</th>
-                    <th>State</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {feed.sessions.map((session) => (
-                    <tr key={session.sessionId}>
-                      <td>
-                        <Link className="adm-inline-link" href={`/app/work/${session.sessionId}`}>
-                          <code>{shortId(session.sessionId)}</code> <ExternalLink size={11} />
-                        </Link>
-                      </td>
-                      <td><code title={session.requester}>{shortAddress(session.requester)}</code></td>
-                      <td>
-                        {session.worker
-                          ? <code title={session.worker}>{shortAddress(session.worker)}</code>
-                          : <span className="adm-muted">Unclaimed</span>}
-                      </td>
-                      <td>{session.budget} {session.tokenSymbol}</td>
-                      <td>{session.released} {session.tokenSymbol}</td>
-                      <td>
-                        <span className={`adm-state ${STATUS_TONE[session.state]}`}>{STATUS_LABEL[session.state]}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-        </section>
 
-        <section className="adm-card">
-          <div className="adm-card-head">
-            <div>
-              <h2>Admin audit log</h2>
-              <p>Stored locally in this browser; it is a helper trail, not an on-chain record. Confirmed transactions are verifiable on the explorer.</p>
-            </div>
-            <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={clearAudit} disabled={audit.length === 0}>
-              <Trash2 size={13} /> Clear
-            </button>
-          </div>
-          {audit.length === 0 ? (
-            <p className="adm-empty">No admin actions sent from this browser yet.</p>
-          ) : (
-            <ul className="adm-audit">
-              {audit.map((entry) => {
-                const entryChain = getChain(entry.chainId);
-                const txUrl = entry.txHash ? explorerTx(entryChain, entry.txHash) : null;
-                return (
-                  <li key={entry.id}>
-                    <div className="adm-audit-top">
-                      <strong>{entry.action}</strong>
-                      <span className={`adm-audit-status ${entry.status}`}>{entry.status}</span>
-                    </div>
-                    <p>{entry.detail}</p>
-                    <small>
-                      {new Date(entry.time).toLocaleString()} · {entry.chainName}
-                      {entry.txHash && (
-                        <>
-                          {' '}· {txUrl ? (
-                            <a className="adm-inline-link" href={txUrl} target="_blank" rel="noreferrer">
-                              <code>{shortHash(entry.txHash)}</code> <ExternalLink size={10} />
-                            </a>
-                          ) : <code>{shortHash(entry.txHash)}</code>}
-                        </>
-                      )}
-                    </small>
-                    {entry.error && <p className="adm-audit-error">{entry.error}</p>}
-                  </li>
-                );
-              })}
-            </ul>
+          {section === 'audit' && (
+            <section className="adm-card">
+              <div className="adm-card-head">
+                <div>
+                  <p className="adm-kicker">This browser</p>
+                  <h2>Admin audit log</h2>
+                  <p>A local trail of admin transactions sent from this browser. It is a helper, not an on-chain record. Confirmed transactions can be checked on the explorer.</p>
+                </div>
+                <button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={clearAudit} disabled={audit.length === 0}>
+                  <Trash2 size={13} /> Clear
+                </button>
+              </div>
+              {audit.length === 0 ? (
+                <p className="adm-empty">No admin actions sent from this browser yet. Fee, token, and verifier writes will show up here.</p>
+              ) : (
+                <ul className="adm-audit">
+                  {audit.map((entry) => {
+                    const entryChain = getChain(entry.chainId);
+                    const txUrl = entry.txHash ? explorerTx(entryChain, entry.txHash) : null;
+                    return (
+                      <li key={entry.id}>
+                        <div className="adm-audit-top">
+                          <strong>{entry.action}</strong>
+                          <span className={`adm-audit-status ${entry.status}`}>{entry.status}</span>
+                        </div>
+                        <p>{entry.detail}</p>
+                        <small>
+                          {new Date(entry.time).toLocaleString()} · {entry.chainName}
+                          {entry.txHash && (
+                            <>
+                              {' '}· {txUrl ? (
+                                <a className="adm-inline-link" href={txUrl} target="_blank" rel="noreferrer">
+                                  <code>{shortHash(entry.txHash)}</code> <ExternalLink size={10} />
+                                </a>
+                              ) : <code>{shortHash(entry.txHash)}</code>}
+                            </>
+                          )}
+                        </small>
+                        {entry.error && <p className="adm-audit-error">{entry.error}</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
           )}
-        </section>
-
-        <footer className="adm-foot">
-          <span>Calyx admin · testnet only</span>
-          <Link href="/app" className="adm-inline-link">Open app <ExternalLink size={11} /></Link>
-        </footer>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

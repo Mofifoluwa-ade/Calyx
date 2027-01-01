@@ -52,6 +52,8 @@ export type ActivityStorage = {
   mode: 'kv' | 'file' | 'memory';
   persistent: boolean;
   label: string;
+  /** Owner-facing explanation when counts cannot be trusted yet. */
+  hint?: string;
 };
 
 export type ActivitySnapshot = {

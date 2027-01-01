@@ -74,7 +74,15 @@ export async function GET(request: NextRequest) {
       { status: 401, headers: { 'cache-control': 'no-store' } },
     );
   }
-  return NextResponse.json(await getActivitySnapshot(), {
-    headers: { 'cache-control': 'no-store' },
-  });
+  try {
+    return NextResponse.json(await getActivitySnapshot(), {
+      headers: { 'cache-control': 'no-store' },
+    });
+  } catch (error) {
+    console.error('[calyx-activity] snapshot failed:', error);
+    return NextResponse.json(
+      { error: 'Could not read site activity from Redis. Check KV_REST_API_URL / KV_REST_API_TOKEN (or the UPSTASH_REDIS_REST_* pair) and redeploy.' },
+      { status: 503, headers: { 'cache-control': 'no-store' } },
+    );
+  }
 }

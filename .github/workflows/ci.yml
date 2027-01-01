@@ -37,7 +37,7 @@ jobs:
         run: npm test --workspace=@usecalyx/sdk
       - name: Build Shield SDK
         run: npm run build --workspace=@usecalyx/shield-sdk
-      - name: Test Shield web libraries
+      - name: Test Shield web libraries and activity store
         run: npm test --workspace=@calyx/web
       - name: Build web app
         run: npm run build --workspace=@calyx/web
