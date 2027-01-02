@@ -210,7 +210,10 @@ export async function generateGatewayKeyPair(keyId = 1): Promise<GatewayKeyPair>
 export async function gatewayKeyPairFromPrivate(privateKey: Uint8Array, keyId = 1): Promise<GatewayKeyPair> {
   if (privateKey.length !== 32) throw new Error('X25519 private keys are 32 bytes.');
   const { x25519 } = await import('@noble/curves/ed25519');
-  return { keyId, privateKey, publicKey: x25519.getPublicKey(privateKey) };
+  // Copy out of the caller's buffer. A small Node Buffer is a view over a shared
+  // pool, so its `.buffer` is not the 32-byte key.
+  const key = Uint8Array.from(privateKey);
+  return { keyId, privateKey: key, publicKey: x25519.getPublicKey(key) };
 }
 
 export class OhttpError extends Error {
@@ -236,16 +239,17 @@ export async function decapsulateRequest(keys: GatewayKeyPair, body: Uint8Array)
   ) {
     throw new OhttpError('Unsupported HPKE suite.', 422);
   }
+  // Uint8Array.from, not slice: Buffer.slice returns a view over shared memory.
   const hdr = body.slice(0, 7);
   const enc = body.slice(7, 7 + NENC);
   const ct = body.slice(7 + NENC);
   const hpke = suite();
-  const recipientKey = await hpke.kem.deserializePrivateKey(keys.privateKey.slice().buffer as ArrayBuffer);
+  const recipientKey = await hpke.kem.deserializePrivateKey(Uint8Array.from(keys.privateKey).buffer as ArrayBuffer);
   let recipient;
   let plain: Uint8Array;
   try {
-    recipient = await hpke.createRecipientContext({ recipientKey, enc: enc.slice().buffer as ArrayBuffer, info: concat(REQUEST_LABEL, Uint8Array.of(0), hdr) });
-    plain = new Uint8Array(await recipient.open(ct.slice().buffer as ArrayBuffer));
+    recipient = await hpke.createRecipientContext({ recipientKey, enc: Uint8Array.from(enc).buffer as ArrayBuffer, info: concat(REQUEST_LABEL, Uint8Array.of(0), hdr) });
+    plain = new Uint8Array(await recipient.open(Uint8Array.from(ct).buffer as ArrayBuffer));
   } catch {
     throw new OhttpError('Could not decrypt request.', 400);
   }

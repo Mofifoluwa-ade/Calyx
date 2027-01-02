@@ -17,7 +17,7 @@ import { getChain, DEFAULT_CHAIN } from './chains';
 import { getWalletProvider, setActiveProvider } from './wallets';
 import { ensureWalletChain } from './chainSwitch';
 import { trackActivity } from './activityClient';
-import { createShieldReadClient } from './shield';
+import { createShieldReadClient, shieldRelayConfigured } from './shield';
 import type { SettlementVoucher } from './settlementVoucher';
 
 export { connectInstalledWallet, disconnectWallet, getWalletProvider, subscribeActiveWallet } from './wallets';
@@ -38,8 +38,13 @@ export type OpenSessionResult = {
   taskSalt: Hex;
 };
 
+/** Escrow credit a worker can withdraw, and tokens already sent to its address. */
+export type WorkerFunds = { credit: bigint; held: bigint };
+
 export type OnChainSession = {
   shieldWorker?: boolean;
+  /** Shield sessions only. null when the balances could not be read. */
+  workerFunds?: WorkerFunds | null;
   sessionId: Hex;
   requester: Address;
   worker: Address;
@@ -222,6 +227,7 @@ export async function loadDashboardData(opts?: {
     }
 
     const sessions: OnChainSession[] = [];
+    const paidWorkers: { token: Address; worker: Address }[] = [];
     // Bound concurrent contract reads so large wallets do not overwhelm public RPC endpoints.
     for (let offset = 0; offset < sessionIds.length; offset += 20) {
       const batch = sessionIds.slice(offset, offset + 20);
@@ -236,6 +242,7 @@ export async function loadDashboardData(opts?: {
         const worker = raw[2];
         const requesterMatches = requester.toLowerCase() === address!.toLowerCase();
         const workerMatches = worker.toLowerCase() === address!.toLowerCase();
+        if (raw[5] > 0n) paidWorkers.push({ token: raw[3], worker });
         let shieldWorker = false;
         if (!workerMatches && chainId !== 97 && opts?.shieldSessionSeed && !/^0x0{40}$/i.test(worker)) {
           try {
@@ -271,6 +278,18 @@ export async function loadDashboardData(opts?: {
         } satisfies OnChainSession;
       }));
       for (const item of page) if (item) sessions.push(item);
+    }
+    // Ask about every paid worker in the loaded history, not only the derived
+    // ones. Otherwise this burst would tell the gateway and RPC provider which
+    // session addresses belong to one person.
+    if (opts?.shieldSessionSeed && chainId !== 97 && shieldRelayConfigured()) {
+      const funds = await readWorkerFunds(chainId, paidWorkers);
+      for (const session of sessions) {
+        if (!session.shieldWorker) continue;
+        session.workerFunds = session.claimedAmount === 0n
+          ? { credit: 0n, held: 0n }
+          : funds.get(workerFundsKey(session.token, session.worker)) ?? null;
+      }
     }
     base.sessions = sessions;
 
@@ -502,9 +521,24 @@ export async function settleSessionWithVoucherOnChain(
   return hash;
 }
 
+/**
+ * A direct settlement transfers to the worker's address. A Shield worker is a
+ * fresh address with no gas, so the payout would be stranded there. It never
+ * sends a transaction, while a public worker sent at least its claim.
+ */
+export async function workerCanReceiveDirectly(chainId: number, worker: Address): Promise<boolean> {
+  if (chainId === 97) return true;
+  const publicClient = await createShieldReadClient(chainId);
+  return (await publicClient.getTransactionCount({ address: worker })) > 0;
+}
+
 /** Requester signs a voucher for the full locked budget and settles the session directly. */
 export async function releaseSessionOnChain(sessionId: Hex, opts?: { chainId?: number }): Promise<Hex> {
   const chainId = opts?.chainId ?? DEFAULT_CHAIN.id;
+  const worker = (await readRawSession(sessionId, chainId))[2];
+  if (!(await workerCanReceiveDirectly(chainId, worker))) {
+    throw new Error('This worker address has never sent a transaction, so a direct payout could be stranded there. Send the worker a settlement voucher instead.');
+  }
   const voucher = await signFullSettlementVoucher(sessionId, { chainId });
   return settleSessionWithVoucherOnChain(voucher, { chainId });
 }
@@ -577,6 +611,37 @@ export async function readClaimable(
     functionName: 'claimable',
     args: [token, account],
   })) as bigint;
+}
+
+export function workerFundsKey(token: Address, worker: Address): string {
+  return `${token}:${worker}`.toLowerCase();
+}
+
+/** Reads escrow credit and token balance for each worker. Failed reads map to null. */
+export async function readWorkerFunds(
+  chainId: number,
+  workers: readonly { token: Address; worker: Address }[],
+): Promise<Map<string, WorkerFunds | null>> {
+  const escrow = getContracts(chainId)?.escrow;
+  if (!escrow) throw new Error('CalyxEscrow is not configured on this testnet.');
+  const unique = [...new Map(workers.map((item) => [workerFundsKey(item.token, item.worker), item])).entries()];
+  const out = new Map<string, WorkerFunds | null>();
+  if (!unique.length) return out;
+  const publicClient = await createShieldReadClient(chainId);
+  for (let offset = 0; offset < unique.length; offset += 50) {
+    await Promise.all(unique.slice(offset, offset + 50).map(async ([key, { token, worker }]) => {
+      try {
+        const [credit, held] = await Promise.all([
+          publicClient.readContract({ address: escrow, abi: calyxEscrowAbi, functionName: 'claimable', args: [token, worker] }),
+          publicClient.readContract({ address: token, abi: erc20Abi, functionName: 'balanceOf', args: [worker] }),
+        ]);
+        out.set(key, { credit: credit as bigint, held: held as bigint });
+      } catch {
+        out.set(key, null);
+      }
+    }));
+  }
+  return out;
 }
 
 /** Withdraw the pull-payment fallback balance for a token to the connected wallet. */

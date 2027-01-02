@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Check, Copy, KeyRound, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { isAddress, type Address } from 'viem';
-import { formatToken, readClaimable, type OnChainSession } from '@/lib/session';
+import { formatToken, type OnChainSession } from '@/lib/session';
 import { getTokenMeta } from '@/lib/contracts';
 import {
+  recoverWorkerTokens,
   shieldMetaAddressUri,
   shieldRelayConfigured,
   shieldSessionWorkerAddress,
@@ -50,13 +51,13 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
     unlockShield,
     lockShield,
     data,
+    loading,
     refreshAll,
     setNotice,
   } = useCalyx();
   const [copied, setCopied] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [recipient, setRecipient] = useState('');
-  const [balances, setBalances] = useState<Record<string, bigint | null>>({});
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -71,32 +72,6 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
   }, [address, chainId, shieldKeys]);
 
   const workerSessions = useWorkerSessions();
-
-  useEffect(() => {
-    let active = true;
-    if (compact || !relayConfigured || !shieldKeys || workerSessions.length === 0) {
-      setBalances({});
-      return () => {
-        active = false;
-      };
-    }
-    void (async () => {
-      const entries = await Promise.all(
-        workerSessions.map(async ({ session, worker }) => {
-          try {
-            const amount = await readClaimable(session.token, worker, { chainId });
-            return [session.sessionId, amount] as const;
-          } catch {
-            return [session.sessionId, null] as const;
-          }
-        }),
-      );
-      if (active) setBalances(Object.fromEntries(entries));
-    })();
-    return () => {
-      active = false;
-    };
-  }, [chainId, shieldKeys, workerSessions, compact, relayConfigured]);
 
   const copyMeta = async () => {
     if (!metaUri) return;
@@ -119,7 +94,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
     }
   };
 
-  const withdraw = async (item: WorkerSession) => {
+  const withdraw = async (item: WorkerSession, recover = false) => {
     if (!shieldKeys || !contracts?.escrow || !contracts?.token) return;
     const to = recipient.trim() as Address;
     if (!to || !isAddress(to) || !BigInt(to)) {
@@ -134,15 +109,16 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
     if (!window.confirm(`Withdraw from ${item.worker} to ${to}? The amount and both addresses will be public.`)) return;
     setWithdrawingId(item.session.sessionId);
     try {
-      const result = await withdrawClaimableWithShield({
+      const options = {
         keys: shieldKeys,
         chainId,
         escrow: contracts.escrow,
         token: item.session.token,
         sessionId: item.session.sessionId,
         to,
-      });
-      setNotice(`Shield withdrawal confirmed (${shortId(result.txHash)}).`);
+      };
+      const txHash = recover ? await recoverWorkerTokens(options) : (await withdrawClaimableWithShield(options)).txHash;
+      setNotice(`${recover ? 'Payout recovered' : 'Shield withdrawal confirmed'} (${shortId(txHash)}).`);
       await refreshAll();
     } catch (error) {
       setLocalError(walletErrorMessage(error));
@@ -232,7 +208,7 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
               <p className="cx-eyebrow">Shield worker sessions</p>
               {workerSessions.length === 0 ? (
                 <p style={{ margin: '6px 0 0', color: 'var(--cx-muted)', fontSize: 14, lineHeight: 1.55 }}>
-                  {!data || data.error ? 'Worker history unavailable. Refresh to retry.' :
+                  {loading ? 'Reading worker history…' : !data || data.error ? 'Worker history unavailable. Refresh to retry.' :
                     'No matching workers in the loaded history. After a Shield claim, check here for payouts.'}
                 </p>
               ) : (
@@ -261,7 +237,9 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
                   </label>
                   <div className="cx-activity">
                     {workerSessions.map(({ session, worker }) => {
-                      const amount = balances[session.sessionId];
+                      const amount = session.workerFunds?.credit;
+                      const held = session.workerFunds?.held ?? 0n;
+                      const recover = !amount && held > 0n;
                       const meta = getTokenMeta(chainId, session.token);
                       const decimals = meta?.decimals ?? data?.decimals ?? contracts?.decimals ?? 6;
                       const symbol = meta?.symbol ?? data?.tokenSymbol ?? contracts?.tokenSymbol ?? '';
@@ -279,23 +257,25 @@ export function ShieldPanel({ compact = false }: { compact?: boolean }) {
                             <span className="cx-activity-sub">
                               <span>Worker {shortAddress(worker)}</span>
                               <span>·</span>
-                              <span>{amount == null ? (!relayConfigured || amount === null ? 'Balance unavailable' : 'Reading…') : amount > 0n ? `${formatToken(amount, decimals, symbol)} claimable` : 'Nothing claimable yet'}</span>
+                              <span>{amount === undefined ? 'Balance unavailable' : amount > 0n ? `${formatToken(amount, decimals, symbol)} claimable` : recover ? `${formatToken(held, decimals, symbol)} paid straight to this address` : session.claimedAmount > 0n ? 'Nothing left to withdraw' : 'Nothing claimable yet'}</span>
                             </span>
                           </span>
                           <button
                             type="button"
                             className="cx-btn cx-btn-primary cx-btn-sm"
-                            disabled={!amount || withdrawingId !== null || !relayConfigured}
-                            onClick={() => void withdraw({ session, worker })}
+                            disabled={(!amount && !recover) || withdrawingId !== null || !relayConfigured}
+                            onClick={() => void withdraw({ session, worker }, recover)}
                             title={
                               !relayConfigured
                                 ? 'Shield relay is not configured on this build.'
+                                : recover
+                                  ? 'This payout skipped the escrow credit. Moving it needs a little gas at the worker address.'
                                 : amount === 0n
                                   ? 'The requester settles the session before this credit exists.'
                                   : 'Withdraw this Shield worker credit through the relayer.'
                             }
                           >
-                            {withdrawingId === session.sessionId ? 'Withdrawing…' : 'Withdraw'}
+                            {withdrawingId === session.sessionId ? (recover ? 'Recovering…' : 'Withdrawing…') : recover ? 'Recover' : 'Withdraw'}
                           </button>
                         </div>
                       );

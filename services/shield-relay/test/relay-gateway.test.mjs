@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createOhttpFetch, decodeKeyConfigList, generateGatewayKeyPair } from '@usecalyx/shield-sdk';
 import { chainsFromEnv, checkRpcCall, createGatewayHandler, createRelayHandler, SHIELD_CHAINS, WindowLimiter } from '../dist/index.js';
@@ -241,4 +243,58 @@ test('Anvil sponsorship is opt-in and exposes no extra RPC upstream', () => {
   assert.deepEqual(relay, [{ chainId: 31337, name: 'Local Shield', localV4: true,
     rpcUrl: 'http://127.0.0.1:8545', escrow: pool }]);
   assert.throws(() => chainsFromEnv({ CALYX_ANVIL_SHIELD_POOL: '0x' + '00'.repeat(20) }));
+});
+
+const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+
+async function startCli(command, env) {
+  // A free port picked first, because the CLI needs a fixed one.
+  const probe = createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+  const child = spawn(process.execPath, [cli, command], { env: { PATH: process.env.PATH, PORT: String(port), ...env }, stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  await new Promise((resolve, reject) => {
+    child.stderr.on('data', (chunk) => { stderr += chunk; if (stderr.includes('listening on')) resolve(); });
+    child.on('error', reject);
+    child.on('exit', () => reject(new Error(`${command} exited: ${stderr}`)));
+  });
+  return { url: `http://127.0.0.1:${port}`, close: () => child.kill() };
+}
+
+test('the documented keygen, gateway and relay commands serve a request, including after key rotation', async () => {
+  const keygen = (id) => JSON.parse(execFileSync(process.execPath, [cli, 'keygen'], { env: { PATH: process.env.PATH, CALYX_OHTTP_KEY_ID: String(id) }, stdio: ['ignore', 'pipe', 'ignore'] }));
+  const previous = keygen(1);
+  const current = keygen(2);
+  const rpc = await listen(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    res.end(JSON.stringify(JSON.parse(body).map(({ id }) => ({ jsonrpc: '2.0', id, result: '0xb626' }))));
+  });
+  const running = [rpc];
+  try {
+    const gateway = await startCli('gateway', {
+      CALYX_OHTTP_PRIVATE_KEY: current.CALYX_OHTTP_PRIVATE_KEY, CALYX_OHTTP_KEY_ID: '2',
+      CALYX_OHTTP_PREVIOUS_KEY: previous.CALYX_OHTTP_PRIVATE_KEY, CALYX_OHTTP_PREVIOUS_KEY_ID: '1',
+      CALYX_RELAY_TOKEN: 'tok', CALYX_SHIELD_CHAINS: '46630', CALYX_ROBINHOOD_RPC_URL: rpc.url,
+    });
+    running.push(gateway);
+    const relay = await startCli('relay', { CALYX_GATEWAY_URL: `${gateway.url}/gateway`, CALYX_RELAY_TOKEN: 'tok', CALYX_RELAY_PER_MINUTE: '2' });
+    running.push(relay);
+    const batch = [1, 2].map((id) => ({ jsonrpc: '2.0', id, method: 'eth_chainId', params: [] }));
+    const call = (keys) => createOhttpFetch({
+      relayUrl: `${relay.url}/ohttp`,
+      keyConfig: decodeKeyConfigList(Uint8Array.from(Buffer.from(keys.keyConfigList.slice(2), 'hex'))),
+      gatewayOrigin: 'https://gateway.calyx.invalid',
+    })('https://gateway.calyx.invalid/rpc/46630', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(batch) });
+    for (const keys of [current, previous]) {
+      const response = await call(keys);
+      assert.equal(response.status, 200);
+      assert.deepEqual((await response.json()).map(({ result }) => result), ['0xb626', '0xb626']);
+    }
+    await assert.rejects(() => call(current), /429|relay/i);
+  } finally {
+    for (const item of running) item.close();
+  }
 });

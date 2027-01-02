@@ -14,6 +14,9 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@fontsource/dm-mono": "^6.0.1",
+    "@fontsource/manrope": "^6.0.1",
+    "@fontsource/playfair-display": "^6.0.2",
     "@usecalyx/sdk": "0.1.0",
     "@usecalyx/shield-sdk": "0.1.0-alpha.1",
     "@vercel/analytics": "^2.0.1",

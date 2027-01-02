@@ -212,8 +212,8 @@ export default function WhitepaperPage() {
           <p id="roadmap">
             Before we open shielded payments to the public, we need independent contributions to the proof
             setup, screening and recovery procedures, a migration path, new deployments and an external audit.
-            Private escrow is still a prototype. Work Proofs, which would let a worker show a specific fact
-            about past work, are still in design.
+            Private escrow is still a prototype. Work Proofs, which let a worker show a minimum payout
+            without the exact amount, run in local tests only.
           </p>
         </section>
         <footer>

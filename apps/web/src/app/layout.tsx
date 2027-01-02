@@ -1,4 +1,15 @@
 import type { Metadata, Viewport } from 'next';
+// Bundled with the app, so pages never contact a font host.
+import '@fontsource/dm-mono/400.css';
+import '@fontsource/dm-mono/500.css';
+import '@fontsource/manrope/400.css';
+import '@fontsource/manrope/500.css';
+import '@fontsource/manrope/600.css';
+import '@fontsource/manrope/700.css';
+import '@fontsource/manrope/800.css';
+import '@fontsource/playfair-display/600.css';
+import '@fontsource/playfair-display/600-italic.css';
+import '@fontsource/playfair-display/700.css';
 import './globals.css';
 import './accessibility.css';
 import { SiteFrame } from '@/components/SiteFrame';
