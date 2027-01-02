@@ -119,7 +119,7 @@ export function WorkBoard() {
             <span>{counts.open} open, {counts.claimed} claimed</span>
           </p>
           <div className="cx-ticket-list">
-            {sessions.map((session) => {
+            {sessions.map((session, index) => {
               const note = notes[session.sessionId.toLowerCase()];
               return (
                 <SessionTicket
@@ -128,6 +128,7 @@ export function WorkBoard() {
                   title={note?.title}
                   description={note?.description}
                   chainId={chainId}
+                  index={index}
                 />
               );
             })}

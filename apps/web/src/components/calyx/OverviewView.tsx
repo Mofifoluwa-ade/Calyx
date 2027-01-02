@@ -245,7 +245,7 @@ export function OverviewView() {
           />
         ) : (
           <div className="cx-ticket-list">
-            {openWork.slice(0, 4).map((session) => {
+            {openWork.slice(0, 4).map((session, index) => {
               const note = notes[session.sessionId.toLowerCase()];
               return (
                 <SessionTicket
@@ -254,6 +254,7 @@ export function OverviewView() {
                   title={note?.title}
                   description={note?.description}
                   chainId={chainId}
+                  index={index}
                 />
               );
             })}

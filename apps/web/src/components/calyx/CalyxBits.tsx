@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { CalyxMark } from '@/components/CalyxBrand';
 import { useState } from 'react';
 import { Check, Copy, Inbox } from 'lucide-react';
 import type { MarketSessionJson } from '@/lib/market';
@@ -65,11 +66,14 @@ export function SessionTicket({
   title,
   description,
   chainId,
+  index,
 }: {
   session: MarketSessionJson;
   title?: string;
   description?: string;
   chainId: number;
+  /** Position in the list, printed on the stub. */
+  index: number;
 }) {
   const displayTitle = title || `Session ${shortId(session.sessionId)}`;
   const subtitle = description
@@ -79,11 +83,16 @@ export function SessionTicket({
 
   return (
     <Link href={`/app/work/${session.sessionId}?chain=${chainId}`} className="cx-slip cx-ticket">
+      <div className="cx-part cx-part-mark" aria-hidden="true">
+        <CalyxMark size={34} />
+        <small>{String(index + 1).padStart(2, '0')}</small>
+      </div>
+
       <div className="cx-part cx-part-body">
         <div className="cx-ticket-titleline">
           <StatusPill status={session.state} />
           {(session.state === 'open' || session.state === 'claimed') && (
-            <span className="cx-ticket-left" title={expiryLabel(session)}>{relativeExpiry(session)}</span>
+            <span className="cx-ticket-left">{relativeExpiry(session)}</span>
           )}
         </div>
         <h3 className="cx-ticket-title">{displayTitle}</h3>
@@ -91,6 +100,7 @@ export function SessionTicket({
         <div className="cx-ticket-meta">
           <span>From <span className="cx-mono">{shortAddress(session.requester)}</span></span>
           <span>{session.worker ? <>To <span className="cx-mono">{shortAddress(session.worker)}</span></> : 'No worker yet'}</span>
+          <span>{session.state === 'open' || session.state === 'claimed' ? 'Expires' : 'Expiry'} {expiryLabel(session)}</span>
         </div>
       </div>
 

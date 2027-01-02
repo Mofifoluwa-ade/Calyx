@@ -100,6 +100,28 @@ function Navigation({ variant }: { variant: 'rail' | 'tabs' }) {
   );
 }
 
+/** App / Work board / Session: every step but the last is a link back. */
+function Crumb({ view }: { view: string | null }) {
+  const pathname = usePathname();
+  const inSession = pathname.startsWith('/app/work/');
+  const current = inSession ? 'Session'
+    : isCurrent(SHIELD_HREF, pathname, view) ? 'Shield'
+    : pageNames[pathname];
+  return (
+    <nav className="cx-crumb" aria-label="Breadcrumb">
+      <ol>
+        <li><Link href="/app">App</Link></li>
+        {inSession && <li><Link href="/app/work">Work board</Link></li>}
+        {current && <li aria-current="page">{current}</li>}
+      </ol>
+    </nav>
+  );
+}
+
+function CurrentCrumb() {
+  return <Crumb view={useSearchParams().get('view')} />;
+}
+
 function WalletControl() {
   const { address, connect, connecting } = useCalyx();
 
@@ -137,7 +159,6 @@ function RefreshButton() {
 }
 
 export function CalyxShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
   const {
     chainId,
     shieldKeys,
@@ -161,10 +182,6 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [actionError, setActionError]);
 
-  const pageName = pathname.startsWith('/app/work/')
-    ? 'Session'
-    : pageNames[pathname] ?? 'App';
-
   return (
     <div className="cx-root">
       <aside className="cx-rail">
@@ -187,13 +204,18 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="cx-rail-bottom">
-          <p>Testnet only. Tokens here have no value.</p>
-          <div className="cx-rail-foot">
-            <Link href="/docs">Docs</Link>
-            <Link href="/whitepaper">Whitepaper</Link>
-            <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" aria-label="Calyx on GitHub">
-              <Github size={17} />
-            </a>
+          <div className="cx-slip is-deep cx-net-slip">
+            <div className="cx-part cx-part-top">
+              <p title="Tokens here have no value."><span className="cx-live-dot" /> Testnet only</p>
+              <NetworkSwitcher placement="up" align="left" />
+            </div>
+            <div className="cx-part cx-part-foot cx-rail-foot">
+              <Link href="/docs">Docs</Link>
+              <Link href="/whitepaper">Whitepaper</Link>
+              <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" aria-label="Calyx on GitHub">
+                <Github size={17} />
+              </a>
+            </div>
           </div>
         </div>
       </aside>
@@ -210,7 +232,9 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <header className="cx-topbar">
-          <span className="cx-crumb">{pageName}</span>
+          <Suspense fallback={<Crumb view={null} />}>
+            <CurrentCrumb />
+          </Suspense>
           <div className="cx-topbar-actions">
             {shieldKeys && (
               <button type="button" className="cx-btn cx-btn-quiet cx-btn-sm" onClick={lockShield}>
@@ -219,7 +243,6 @@ export function CalyxShell({ children }: { children: React.ReactNode }) {
             )}
             <ThemeToggle />
             <RefreshButton />
-            <NetworkSwitcher compact align="right" placement="down" />
             <WalletControl />
           </div>
         </header>
