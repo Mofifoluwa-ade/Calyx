@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
-export function ThemeToggle({ className = '' }: { className?: string }) {
+export function ThemeToggle({ className = '', showLabel = false }: { className?: string; showLabel?: boolean }) {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
@@ -47,6 +47,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
     >
       <Sun size={15} className="theme-icon theme-icon-sun" aria-hidden="true" />
       <Moon size={15} className="theme-icon theme-icon-moon" aria-hidden="true" />
+      {showLabel ? <span className="theme-label">{theme === 'dark' ? 'Light' : 'Dark'}</span> : null}
     </button>
   );
 }
