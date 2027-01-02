@@ -1,5 +1,8 @@
 import {
   createPublicClient,
+  createWalletClient,
+  erc20Abi as standardErc20Abi,
+  formatEther,
   http,
   isAddress,
   type Address,
@@ -405,15 +408,67 @@ export async function createShieldReadClient(chainId: number): Promise<PublicCli
   const chain = getChain(chainId);
   if (!chain?.testnet) throw new Error(`Calyx only supports configured testnets. Unsupported chain ${chainId}.`);
   // BSC browser escrow is public. Nym is separate and runs in the agent.
-  if (chainId === 97) return createPublicClient({ chain, transport: http() }) as PublicClient;
-  const config = readRelaySettings();
-  if (!config) return createPublicClient({ chain, transport: http() }) as PublicClient;
+  return createPublicClient({ chain, transport: await readTransport(chainId) }) as PublicClient;
+}
+
+async function readTransport(chainId: number) {
+  const config = chainId === 97 ? null : readRelaySettings();
+  if (!config) return http();
   const ohttpFetch = await getShieldFetch(config);
   const rpcUrl = new URL(`/rpc/${chainId}`, config.gatewayOrigin).toString();
-  return createPublicClient({
-    chain,
-    transport: http(rpcUrl, { fetchFn: ohttpFetch, batch: false }),
-  }) as PublicClient;
+  // One encrypted request carries up to 20 calls, the gateway's batch limit, so
+  // a long work history stays well inside the relay's per-client rate limit.
+  return http(rpcUrl, { fetchFn: ohttpFetch, batch: { batchSize: 20, wait: 16 } });
+}
+
+/**
+ * Moves tokens that were paid straight to a derived worker address. Anyone who
+ * holds a full-budget voucher can call `settleSession`, which transfers to the
+ * worker instead of crediting `claimable`, so the relayer cannot withdraw it.
+ * The worker key signs a normal transfer, which needs gas at that address.
+ */
+export async function recoverWorkerTokens(options: {
+  keys: ShieldKeys;
+  chainId: number;
+  escrow: Address;
+  token: Address;
+  sessionId: Hex;
+  to: Address;
+}): Promise<Hex> {
+  if (!isAddress(options.to) || !BigInt(options.to)) throw new Error('Recipient must be a valid EVM address.');
+  const chain = getChain(options.chainId);
+  if (!chain?.testnet) throw new Error('Calyx only supports configured testnets.');
+  // Tempo charges fees in stablecoins, so a full-balance transfer cannot pay for itself.
+  if (options.chainId === 42431) throw new Error('Recovery is not available on Tempo yet. The tokens stay at this worker address.');
+  const account = shieldSessionWorker(options.keys, options);
+  const publicClient = await createShieldReadClient(options.chainId);
+  const amount = (await publicClient.readContract({
+    address: options.token, abi: standardErc20Abi, functionName: 'balanceOf', args: [account.address],
+  })) as bigint;
+  if (amount === 0n) throw new Error('This worker address holds no tokens.');
+  const transfer = { address: options.token, abi: standardErc20Abi, functionName: 'transfer', args: [options.to, amount] } as const;
+  const [estimated, fees, gasBalance, nonce] = await Promise.all([
+    publicClient.estimateContractGas({ ...transfer, account: account.address }),
+    publicClient.estimateFeesPerGas(),
+    publicClient.getBalance({ address: account.address }),
+    publicClient.getTransactionCount({ address: account.address }),
+  ]);
+  const gas = (estimated * 12n) / 10n;
+  // Doubled to leave room for the data fee that rollups add.
+  const needed = gas * fees.maxFeePerGas * 2n;
+  if (gasBalance < needed) {
+    throw new Error(
+      `This worker address needs gas first. Send ${formatEther(needed)} ${chain.nativeCurrency.symbol} on ${chain.name} to ${account.address}, then recover again. The sender will be publicly linked to this worker.`,
+    );
+  }
+  const walletClient = createWalletClient({ account, chain, transport: await readTransport(options.chainId) });
+  const hash = await walletClient.writeContract({
+    ...transfer, type: 'eip1559', gas, nonce,
+    maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+  });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success') throw new Error('The recovery transfer reverted.');
+  return hash;
 }
 
 export { deriveShieldKeys };

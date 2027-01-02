@@ -7,8 +7,11 @@ import { isAddress, isHex, type Address, type Hex } from 'viem';
  * transported to the assigned worker (for example in the URL fragment of a
  * session page, which stays in the browser and is not sent to servers). The
  * worker signs the separate SettleAuthorization and the relayer submits
- * settleSessionBySig. The voucher alone cannot move funds: only the assigned
- * worker can authorize settlement.
+ * settleSessionBySig, which credits the worker's escrow balance.
+ *
+ * Treat a full-budget voucher as private. The escrow also lets anyone holding
+ * one call settleSession, which can only pay the assigned worker but transfers
+ * straight to its address. Only the worker can cash a smaller voucher.
  */
 export interface SettlementVoucher {
   version: 1;

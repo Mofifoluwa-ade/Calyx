@@ -25,10 +25,11 @@ import {
   cancelSessionOnChain,
   claimSessionOnChain,
   formatToken,
-  readClaimable,
+  readWorkerFunds,
   refundSessionOnChain,
   releaseClaimOnChain,
   releaseSessionOnChain,
+  workerCanReceiveDirectly,
   resetStaleClaimOnChain,
   settleSessionWithVoucherOnChain,
   signFullSettlementVoucher,
@@ -109,6 +110,8 @@ export function SessionDetailView() {
   const [readError, setReadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [shieldClaimable, setShieldClaimable] = useState<bigint | null | undefined>(null);
+  const [workerHeld, setWorkerHeld] = useState(0n);
+  const [directSettle, setDirectSettle] = useState<'checking' | 'ok' | 'unsafe' | 'unknown'>('checking');
   const [voucher, setVoucher] = useState<SettlementVoucher | null>(null);
   const [voucherLink, setVoucherLink] = useState('');
   const [voucherCopied, setVoucherCopied] = useState(false);
@@ -133,9 +136,14 @@ export function SessionDetailView() {
     setReadError(null);
     try {
       const body = await getMarketSession(chainId, id);
-      setSession(body.session ?? null);
-      setMissing(!body.session);
-      if (body.error) setReadError(body.error);
+      // A failed read is not proof that the session does not exist.
+      if (body.error) {
+        setReadError(body.error);
+        setSession((previous) => (previous?.sessionId.toLowerCase() === id.toLowerCase() ? previous : null));
+      } else {
+        setSession(body.session ?? null);
+      }
+      setMissing(!body.session && !body.error);
     } catch {
       setReadError('Could not read this session from the testnet.');
     } finally {
@@ -179,16 +187,22 @@ export function SessionDetailView() {
 
   useEffect(() => {
     let live = true;
-    if (!active || !isShieldWorker || !shieldWorkerAddress || !relayConfigured) {
+    // Read for any viewer. Reading only for the matching Shield worker would
+    // tell the gateway whose session this is.
+    setWorkerHeld(0n);
+    if (!active?.worker || BigInt(active.releasedRaw) === 0n || !relayConfigured) {
       setShieldClaimable(null);
       return () => {
         live = false;
       };
     }
     setShieldClaimable(null);
-    void readClaimable(active.token as Address, shieldWorkerAddress, { chainId })
-      .then((amount) => {
-        if (live) setShieldClaimable(amount);
+    void readWorkerFunds(chainId, [{ token: active.token as Address, worker: active.worker as Address }])
+      .then((result) => {
+        if (!live) return;
+        const funds = [...result.values()][0];
+        setShieldClaimable(funds?.credit);
+        setWorkerHeld(funds?.held ?? 0n);
       })
       .catch(() => {
         if (live) setShieldClaimable(undefined);
@@ -196,7 +210,18 @@ export function SessionDetailView() {
     return () => {
       live = false;
     };
-  }, [active, chainId, isShieldWorker, active?.releasedRaw, shieldWorkerAddress, relayConfigured]);
+  }, [active, chainId, relayConfigured]);
+
+  const settlingWorker = active?.state === 'claimed' && isRequester(active, address) ? active.worker : null;
+  useEffect(() => {
+    let live = true;
+    setDirectSettle('checking');
+    if (!settlingWorker) return () => { live = false; };
+    void workerCanReceiveDirectly(chainId, settlingWorker as Address)
+      .then((ok) => { if (live) setDirectSettle(ok ? 'ok' : 'unsafe'); })
+      .catch(() => { if (live) setDirectSettle('unknown'); });
+    return () => { live = false; };
+  }, [settlingWorker, chainId]);
 
   const steps = useMemo(() => {
     if (!active) return [];
@@ -329,7 +354,9 @@ export function SessionDetailView() {
         // Keep the prepared voucher message visible; no post-action refresh is needed.
       } else {
       setNotice(
-        kind === 'shieldSettle' || kind === 'settleVoucher'
+        kind === 'settleVoucher'
+          ? 'Session settled from the requester voucher. The payout was sent to your wallet.'
+          : kind === 'shieldSettle'
           ? 'Session settled from the requester voucher. The worker payout is now claimable.'
           : kind === 'shieldClaim'
           ? 'Session claimed by your Shield worker. The budget stays locked until the requester settles.'
@@ -374,8 +401,14 @@ export function SessionDetailView() {
   if (!active) {
     return (
       <main className="cx-page">
-        <div className="cx-skeleton" aria-label="Loading session"><i /><i /><i /></div>
-        {readError && <div className="cx-alert" style={{ marginTop: 14 }}><p>{readError}</p></div>}
+        {readError && !loading ? (
+          <div className="cx-empty" role="alert">
+            <span className="cx-empty-mark"><RefreshCw size={19} /></span>
+            <h3>Could not load this session</h3>
+            <p>{readError}</p>
+            <button type="button" className="cx-btn cx-btn-primary" onClick={() => void load()}>Try again</button>
+          </div>
+        ) : <div className="cx-skeleton" aria-label="Loading session"><i /><i /><i /></div>}
       </main>
     );
   }
@@ -406,6 +439,9 @@ export function SessionDetailView() {
         ? 'You are the Shield worker'
         : 'Observer';
   const isClaimAction = action?.kind === 'claim';
+  // A locked tab cannot recognise its own Shield worker, so offer to unlock.
+  const canUnlockWorker = relayConfigured && !shieldKeys && Boolean(active.worker) && !isDirectWorker &&
+    !isRequester(active, address) && (active.state === 'claimed' || active.state === 'settled');
   const isShieldWorkerWaiting = isShieldWorker && active.state === 'claimed' && !(shieldClaimable && shieldClaimable > 0n);
   const isShieldClaimableLoading = relayConfigured && isShieldWorker && active.state === 'settled' && shieldClaimable === null;
   const actionNote = isShieldWorker
@@ -416,9 +452,17 @@ export function SessionDetailView() {
           ? 'Could not check the worker credit. Refresh to retry.'
         : shieldClaimable && shieldClaimable > 0n
           ? 'The requester settled this session. Choose a fresh address in Wallet → Worker payouts.'
+          : workerHeld > 0n
+          ? `${formatToken(workerHeld, active.decimals, active.tokenSymbol)} was paid straight to your worker address. Recover it in Wallet → Worker payouts.`
           : 'The requester settled this session, but this Shield worker has no credit left to withdraw.'
       : 'Your Shield worker holds this claim. After settlement, withdraw from Wallet → Worker payouts.'
-    : action?.note ?? actionHint(active, address);
+    : canUnlockWorker
+      ? activeVoucher
+        ? 'This link carries a settlement voucher. Unlock Shield to check that you are the assigned worker, then settle.'
+        : 'If you claimed this with Shield, unlock to see your worker actions.'
+      : settlingWorker && directSettle !== 'ok'
+        ? 'Sign a voucher for the full locked budget, then send it privately to the worker to settle.'
+        : action?.note ?? actionHint(active, address);
 
   return (
     <main className="cx-page">
@@ -590,11 +634,18 @@ export function SessionDetailView() {
                       className="cx-btn cx-btn-ghost cx-btn-block"
                       style={{ marginTop: 8 }}
                       onClick={() => void act('release')}
-                      disabled={pending}
+                      disabled={pending || directSettle !== 'ok'}
                       title="Sign the voucher and submit settleSession directly from this wallet."
                     >
-                      <Send size={16} /> Settle directly with wallet
+                      <Send size={16} /> {directSettle === 'checking' ? 'Checking the worker address…' : 'Settle directly with wallet'}
                     </button>
+                    {(directSettle === 'unsafe' || directSettle === 'unknown') && (
+                      <p className="cx-action-note" style={{ marginTop: 8, marginBottom: 0 }}>
+                        {directSettle === 'unsafe'
+                          ? 'Direct settlement is off because this worker address has never sent a transaction. It is probably a Shield worker with no gas, so the payout could get stuck there. Send the voucher instead.'
+                          : 'Could not check the worker address, so direct settlement is off. Refresh to retry, or send the voucher.'}
+                      </p>
+                    )}
                     {voucherLink && (
                       <div style={{ marginTop: 10 }}>
                         <button
@@ -610,7 +661,7 @@ export function SessionDetailView() {
                           <Check size={16} /> {voucherCopied ? 'Settlement message copied' : 'Copy settlement message for worker'}
                         </button>
                         <p style={{ margin: '6px 0 0', color: 'var(--cx-faint)', fontSize: 14, lineHeight: 1.45 }}>
-                          The voucher is in the link fragment and is not sent to Calyx servers. Only the assigned worker can submit it; the worker authorizes settlement and pays gas through the relayer.
+                          The voucher is in the link fragment and is not sent to Calyx servers. Send it privately to the worker. Anyone who has it can settle, and the money only goes to the worker, but the worker should be the one to submit it. Shield workers pay no gas; the relayer does.
                         </p>
                       </div>
                     )}
@@ -646,6 +697,15 @@ export function SessionDetailView() {
                           : 'Shield relay not configured'
                         : 'Settle with requester voucher'}
                   </button>
+                ) : canUnlockWorker ? (
+                  <button
+                    type="button"
+                    className={`cx-btn ${activeVoucher ? 'cx-btn-primary' : 'cx-btn-ghost'} cx-btn-block`}
+                    onClick={() => void unlockShield()}
+                    disabled={shieldUnlocking}
+                  >
+                    <Unlock size={16} /> {shieldUnlocking ? 'Waiting for the wallet…' : 'Unlock Shield'}
+                  </button>
                 ) : isShieldWorker && active.state === 'settled' && shieldClaimable && shieldClaimable > 0n ? (
                   <button
                     type="button"
@@ -669,7 +729,7 @@ export function SessionDetailView() {
                       : isShieldWorkerWaiting
                         ? 'Shield worker · waiting on the requester'
                         : isShieldWorker && active.state === 'settled'
-                          ? !relayConfigured || shieldClaimable === undefined ? 'Worker credit unavailable' : 'Shield worker · nothing to withdraw'
+                          ? !relayConfigured || shieldClaimable === undefined ? 'Worker credit unavailable' : workerHeld > 0n ? 'Paid to your worker address' : 'Shield worker · nothing to withdraw'
                           : role === 'worker' && active.state === 'claimed'
                             ? 'Waiting on the requester'
                             : 'No action for this wallet'}
