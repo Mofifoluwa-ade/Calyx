@@ -136,7 +136,7 @@ export default function DocsPage() {
                 <article className="dc-card">
                   <span className="dc-card-num">R</span>
                   <h3>Requester</h3>
-                  <p>Opens the session, funds the budget and signs the settlement voucher. Only the requester can settle.</p>
+                  <p>Opens the session, funds the budget and signs the settlement voucher. Only the requester can authorize a settlement.</p>
                 </article>
                 <article className="dc-card">
                   <span className="dc-card-num">W</span>
@@ -183,7 +183,7 @@ export default function DocsPage() {
                 <article className="dc-step">
                   <span className="dc-step-num">03 / Settle</span>
                   <h3>Release the budget</h3>
-                  <p>The requester signs an EIP-712 cumulative voucher bound to the session generation and worker, then the voucher is cashed with <code>settleSession</code>. The worker submits partial vouchers; the requester can only submit one for the full budget, so a voucher already handed to the worker can never be undercut. Only the delta above what was already claimed is paid. A final voucher (or the full budget) closes the session, pays the worker net of the 1.5% fee, and refunds the unused deposit. Payout delivery is measured by the escrow&apos;s balance delta; any undelivered portion falls back to pull-payment <code>claimable</code> balances.</p>
+                  <p>The requester signs an EIP-712 cumulative voucher bound to the session generation and worker, then the voucher is cashed with <code>settleSession</code>. The worker submits partial vouchers; anyone else, including the requester, can only submit one for the full budget, so a voucher already handed to the worker can never be undercut. Only the delta above what was already claimed is paid. A final voucher (or the full budget) closes the session, pays the worker net of the 1.5% fee, and refunds the unused deposit. Payout delivery is measured by the escrow&apos;s balance delta; any undelivered portion falls back to pull-payment <code>claimable</code> balances.</p>
                   <span className="dc-step-tag">requester</span>
                 </article>
                 <article className="dc-step">
@@ -699,6 +699,7 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>Owner controls.</strong> The deployer owns the escrow and registry and can allowlist tokens (with a per-token TIP-20 memo flag), set the fee recipient and set the protocol fee (max 10%). Ownership transfer is two-step through <code>transferOwnership</code> / <code>acceptOwnership</code>.</li>
                 <li><strong>Local briefs.</strong> Titles and descriptions are stored in browser local storage, not on-chain and not synced between devices.</li>
                 <li><strong>Mock tokens.</strong> The mock tUSD contract (used on Giwa and legacy Robinhood/Elysium sessions) has an unrestricted test mint. It is a faucet asset only and must never be used on mainnet.</li>
+                <li><strong>Keep vouchers private.</strong> Anyone holding a full-budget voucher can settle it. The money only goes to the assigned worker, but it is sent straight to the worker address. A Shield worker has no gas there, so the payout is stuck until that address is funded. Hand the voucher to the worker and let them settle through Shield.</li>
                 <li><strong>Nym privacy scope.</strong> Private Agent Mode hides agent network metadata (IP and RPC/API destinations) on BSC testnet, not onchain addresses, amounts or sessions. Browser wallet traffic stays outside the worker boundary.</li>
                 <li><strong>Calyx Shield scope.</strong> On Tempo, Robinhood, Giwa and Elysium, Shield targets worker network metadata and wallet-to-session linkage through OHTTP, fresh per-session addresses and a gasless relayer. Public token transfers still reveal withdrawal destinations and amounts unless funds stay in-pool; `/app` routes chain reads and Shield worker actions through OHTTP when configured, but page loads, Next.js API routes, injected-wallet transaction submission and the owner admin console stay outside OHTTP. Pool deposits and Calyx Passes are public on-chain wrappers around off-chain notes; public exits would reveal recipient and amount, and are not live. The deployed pools have no Spend verifier registered yet and <code>CalyxPasses</code> has no redemption function, so acceptance is paused in `/app` and accepted Passes cannot be redeemed or cancelled; direct on-chain acceptance remains possible and locks the deposit in the current contract. Pass kinds are labels, not escrow links. The deployed pool slice accepts arbitrary off-chain commitments without binding the deposited amount, has immediate owner/ASP powers with no timelock or ASP membership tree, and has no live private escrow or Work Proofs (local-only deprecated chain-31337-gated v3/escrow prototypes are mock-tested only, and the local v4 Groth16 custody prototype uses a disposable setup). Development Groth16 setups must never be registered; the transparent ZKBoo spike is a demo circuit only. Full trust assumptions are in the <a href={THREAT_MODEL_URL} target="_blank" rel="noreferrer" className="dc-link">threat model</a>.</li>
                 <li><strong>Not audited.</strong> This is testnet software. Treat it as a prototype, not production custody.</li>
@@ -717,6 +718,8 @@ Live testnets. <em>One escrow model.</em>
                 <li><strong>No fingerprinting data.</strong> No user agent, page title, referrer, query string or cookie is collected. Your IP address is only held in memory for a one-minute rate limit and is never written to analytics storage.</li>
                 <li><strong>Short retention.</strong> Presence and recent actions expire after 24 hours; daily counts are kept for 31 days.</li>
                 <li><strong>Vercel Web Analytics</strong> follows the same rules: it is cookieless, skips opted-out browsers and admin pages, and receives URLs without query strings.</li>
+                <li><strong>No third-party fonts.</strong> Fonts are served by Calyx, so pages do not contact Google.</li>
+                <li><strong>What the gateway can guess.</strong> The Shield gateway never sees your IP, but it sees balance reads for your wallet near the worker actions you submit. It could guess they belong together.</li>
                 <li><strong>What analytics cannot hide.</strong> Your wallet talks to public testnet RPC providers directly for transaction submission and network switching, and everything you do on-chain is public. Browser wallet traffic is outside the Nym Private Agent Mode and Calyx Shield worker boundaries; when OHTTP is configured, `/app` chain reads and Shield worker actions go through the relay/gateway instead of direct RPC.</li>
               </ul>
             </section>

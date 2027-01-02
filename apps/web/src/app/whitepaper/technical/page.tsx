@@ -228,7 +228,7 @@ const evidenceRows = [
   ],
   [
     'Shield SDK and wallet storage',
-    '62 SDK tests, 6 web library/storage/config tests and 12 relay tests passed',
+    '63 SDK tests, 17 web library/storage/config tests and 14 relay tests passed',
     'Tested locally; bounds, padding, finality/floor wallet checks, v2 Pass records and relay quotas/caps',
   ],
   [
@@ -285,7 +285,7 @@ const trustRows = [
   [
     'Gateway key not pinned',
     'None directly',
-    'Relay could substitute its own gateway key; pin the key config',
+    'The app refuses a remote relay without a pinned key, because the relay could substitute its own',
   ],
   [
     'Relayer key compromised',

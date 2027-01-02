@@ -42,8 +42,8 @@ tokens have no value.
 | Chain observer / explorer | Every escrow field, pool deposit/commitment, Pass record, root, nullifier, verifier registration, public transfer | Read, link public data, correlate amounts and timing | Read note preimages that stay off-chain or decrypt in-pool notes |
 | Public RPC provider | The user's IP on direct reads and wallet transactions; requested contracts/accounts | Log, censor, return stale or false read data | Move funds without a signed transaction; read off-chain notes |
 | OHTTP relay | Client IP, ciphertext size and timing | Delay, refuse, rate-limit, profile metadata | Read request content when the gateway key is pinned and operators are separate |
-| OHTTP gateway | Decrypted RPC/action content, the relay's IP | Censor, substitute read responses, observe actions before submission | See the client IP when it is reached only by the relay; move funds on its own |
-| Relayer inside gateway | Each signed `*BySig` action and its deadline | Submit valid actions, pay gas, delay or refuse; collect any fee bound in the action | Change the action, recipient, amount, nonce or deadline; spend user notes |
+| OHTTP gateway and its RPC provider | Decrypted RPC/action content and its timing, the relay's IP. This includes balance reads for the connected wallet and the session worker addresses in submitted actions | Censor, substitute read responses, observe actions before submission | See the client IP when it is reached only by the relay; move funds on its own |
+| Relayer inside gateway | Each signed `*BySig` action and its deadline | Submit valid actions, pay gas, delay or refuse. `*BySig` actions carry no relayer fee | Change the action, recipient, amount, nonce or deadline; spend user notes |
 | Calyx web host (Vercel) | Page-load IP, user agent, URLs, API calls; serves the JS bundle | Serve a different bundle, read anything the browser gives that bundle, log HTTP requests | Read OHTTP request bodies; submit user transactions without a wallet signature |
 | Injected wallet / wallet RPC | Accounts, signatures, transaction submissions, chain switching | Refuse or alter what it displays, observe wallet activity | Sign a different digest without user approval, assuming a correct wallet |
 | Browser / device | Keys and unlocked notes in memory, encrypted Pass records, unmigrated plaintext records, URL fragments, wallet session and exported backups | Exfiltrate unlocked material via XSS or a malicious extension | Read other origins' storage; decrypt an exported vault backup with no passphrase |
@@ -63,7 +63,7 @@ tokens have no value.
 | Pool spend / public exit | Nullifier, root, ASP root used, circuit version, recipient, amount, relayer fee; recipient/amount on the token transfer | Which note was spent; note owner; in-pool outputs if any | **No** — no Spend verifier is registered |
 | In-pool private session | Locally built contract records session mode, participants, budget band/amount, commitment, leaf, metadata hash and timing on-chain | Intended session detail/salt stays off-chain, but no encrypted session-detail delivery exists; amounts/budget are still public on-chain | **No** — `CalyxPrivateEscrow` exists locally only, is undeployed and has only a mock verifier |
 | Encrypted note vault | Vault JSON contains format/version, KDF/cipher parameters, salt/nonce and ciphertext | Note records encrypted with a user passphrase (scrypt + ChaCha20-Poly1305) | Wallet download/restore for v2 Pass notes; local storage uses separate Shield-derived AES-GCM keys |
-| Work Proofs / scoped disclosure | Design only | One-fact proofs with reader/expiry context | **No** — not implemented |
+| Work Proofs / scoped disclosure | The settled payout the proof refers to | Exact amount, behind a minimum for one payout or the sum of two; the proof binds its reader and expiry | **No** — built and tested locally on chain 31337 only |
 | Browser OHTTP reads (when configured) | Chain data itself remains public | Browser IP from upstream RPC (relay sees IP; gateway sees content but not client IP) | Code exists; no hosted relay/gateway yet |
 | Browser OHTTP worker actions (when configured) | Signed action content becomes public on-chain | Browser IP from the relayer/upstream RPC; relay sees ciphertext | Code exists; no hosted relay/gateway yet |
 
@@ -72,6 +72,8 @@ Residual visibility that is easy to miss:
 - **Page loads and Next.js APIs** (`/api/sessions`, `/api/activity`, `/api/faucet`, `/admin`) go to the Calyx web host outside OHTTP. Vercel sees IP, user agent and URL.
 - **Injected-wallet transaction submission and wallet RPC** are outside Calyx's OHTTP path. When OHTTP is configured, receipt waits and read helpers still use the OHTTP read client, but the wallet provider already saw the transaction.
 - **URL fragments** carry Pass salts and requester settlement vouchers. They are not sent in HTTP requests, but they remain in browser history, copied messages, screenshots and anything with local browser access.
+- **Gateway timing.** After unlock, `/app` reads balances for every paid worker in the loaded history (up to 500 sessions), so that read does not single out your session addresses. The cover is only as large as that history. The gateway still sees balance reads for your connected wallet close to the worker actions you submit, and can guess they belong together. Use a gateway you trust not to correlate them.
+- **Fonts** are bundled with the app. Pages do not contact Google or any other font host.
 - **Web analytics** are described in [WEB_ANALYTICS.md](WEB_ANALYTICS.md); they do not collect wallet addresses, but the web host still receives normal HTTP logs.
 
 ## 4. Trust and failure matrix
@@ -82,10 +84,11 @@ Residual visibility that is easy to miss:
 | Escrow / vault / pool contract bug | Funds can be lost or locked | May reveal or corrupt state | Testnet only; internal tests only; no external audit; testnet tokens have no value |
 | Owner registers a malicious verifier | Once a verifier is live, a malicious verifier could approve forged spends and drain the pool | Could break nullifier/backing claims | **Open gap on deployed v2:** owner can call `setVerifier` immediately; no timelock or immutable verifier. Local v3 adds a `configDelay` queue and owner-epoch invalidation but is undeployed and has no real verifier. Do not hold value |
 | Owner/ASP approves a label or changes ASP root | Can exclude notes or let them spend; on deployed v2 approving a label removes that deposit's ragequit option | Public events, but no timelock on v2 | **Open gap on deployed v2:** immediate owner/ASP powers; `approvedAspRoots` is append-only; ragequit requires an unapproved label. Local v3 adds ASP root TTL, deposit-only pause and proof-based mature exit bypassing labels, but is undeployed |
-| Encrypted vault backup leaked with weak passphrase | Note secrets can be brute-forced offline | Full note compromise | Vault uses scrypt (`N=65536, r=8, p=1` default) + ChaCha20-Poly1305; passphrase strength is the user's responsibility; no vault UI/import/export in `/app` yet |
+| Encrypted vault backup leaked with weak passphrase | Note secrets can be brute-forced offline | Full note compromise | Vault uses scrypt (`N=65536, r=8, p=1` default) + ChaCha20-Poly1305; passphrase strength is the user's responsibility; `/app` exports and restores v2 Pass records only |
 | Relay and gateway run by one operator (or collude) | None directly | Can link client IP to request content; OHTTP split-trust property is lost | Operators must be separate; not yet hosted |
 | Relay refuses service or is unavailable | No direct loss; configured app fails closed and actions stop | IP/timing/size visible to relay | Fail-closed read client; user can run own relay or use wallet directly, which reveals IP/sender |
-| Gateway key is not pinned | None directly, unless a malicious relay also substitutes the key | Relay can decrypt requests by substituting its own gateway key | Pin `NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG`; unpinned builds fetch through the relay |
+| Gateway key is not pinned | None directly | A relay that supplied the key could substitute its own and decrypt requests | `/app` refuses a remote relay unless `NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG` is pinned. Only loopback development fetches the key through the relay |
+| Someone other than the worker submits a full-budget voucher | The worker is still paid, but `settleSession` transfers to the worker address instead of crediting `claimable`. A Shield worker has no gas there, so the payout is stranded until the address is funded | Funding the address publicly links the funder to that worker | **Open in the deployed escrow.** `/app` turns off direct settlement when the worker address has never sent a transaction, and Wallet → Worker payouts can recover the tokens once gas arrives (not on Tempo). Share vouchers privately |
 | Relayer key is compromised | Attacker can submit valid signed `*BySig` actions early or censor; cannot alter or replay them | Relayer sees action content, already public on-chain later | Actions bind exact call, nonce and deadline; keep keys off Vercel; use a dedicated test-gas key |
 | RPC provider returns false reads or censors | Client can be shown wrong balances/state; signed transactions still execute on-chain | Sees gateway IP with OHTTP, user IP without it | Users should verify critical state; OHTTP does not authenticate RPC answers |
 | Web host is compromised or serves a malicious bundle | A malicious bundle could read in-memory keys and unlocked Pass notes and ask the wallet to sign | Full compromise of browser-held secrets while the app is open | Self-run the SDK/app or verify builds. Storage encryption cannot defend a compromised bundle |
@@ -105,6 +108,12 @@ Residual visibility that is easy to miss:
   `setLabelApproved`, `setAspRoot`, and two-step ownership transfer. There is
   no timelock, no pause function and no verifier immutability in the deployed
   contract, even though earlier design notes described a timelocked guard.
+- **`ragequit` does not check nullifiers.** The deployed pool records that a
+  deposit was ragequit but not whether its note was already spent. If a Spend
+  verifier were registered, a depositor could spend the note and then ragequit
+  the same deposit while its label is unapproved, taking the value twice from
+  other depositors. No verifier is registered, so this is not reachable today.
+  **Never register a verifier on the deployed v2 pools**; a new pool is needed.
 - **No Spend verifier is registered** and no approved ASP root exists at
   deployment. `spend` reverts with `unknown verifier` and `asp root` checks
   until an owner/ASP configures them.
@@ -304,9 +313,9 @@ reviewed profile pins, designated reviewers and an operations policy.
    v4 separates Gift and Work Payment/Payout registries and protects released
    work, but work kinds are still not linked to a session, milestone or budget
    in `CalyxEscrow`.
-7. **Private escrow/Pass v3 are local only; Work Proofs, scoped proofs,
-   designated-verifier mode, note migration operations and anonymity-set
-   measurement are still missing.** Local v3 pool, `CalyxPassesV3` and
+7. **Private escrow/Pass v3, Work Proofs and the v2 refund-and-redeposit route
+   are local only; designated-verifier mode and anonymity-set measurement are
+   still missing.** Local v3 pool, `CalyxPassesV3` and
    `CalyxPrivateEscrow` are deprecated chain-31337-gated prototypes with
    contract tests using a mock verifier only; they are undeployed and not
    wired into `/app`. They are not live features.
@@ -347,8 +356,8 @@ exists yet.
 Evidence, test counts and reproduction commands are in
 [WHITEPAPER.md](WHITEPAPER.md#7-evidence) and
 [PRIVACY_BUILD_PLAN.md](PRIVACY_BUILD_PLAN.md#5-reproduction): the latest local
-run had 146 forge tests, 62 Shield SDK tests, 6 web library/storage/config tests
-and 12 relay/gateway/relayer tests passing, including the chain-gated undeployed
+run had 146 forge tests, 63 Shield SDK tests, 17 web library/storage/config tests
+and 14 relay/gateway/relayer tests passing, including the chain-gated undeployed
 v3 contract and vault tests. The 31 December source audit follow-up fixed
 reviewer quorum/deposit-floor/expiry-renewal and verify-before-mutate checks,
 vault/proof-envelope input bounds, artifact pin source, OHTTP response caps

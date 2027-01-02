@@ -179,10 +179,10 @@ Step**, and keep automatic workspace installation enabled. The web project's
 | Path | What it is |
 | --- | --- |
 | `apps/web` | Next.js product: landing, `/app` workspace, `/docs`, `/brand`, `/admin`, 404, session feed and faucet routes. |
-| `contracts` | Foundry project: `CalyxEscrow.sol`, `VerifierRegistry.sol`, ERC-5564/6538 privacy reference contracts, `SpendVerifier`, `MockTIP20`, deployment script, tests and `DEPLOYMENT.md`. |
+| `contracts` | Foundry project: `CalyxEscrow.sol`, `VerifierRegistry.sol`, ERC-5564/6538 privacy reference contracts, the Shield pool and Passes, `MockTIP20`, deployment script, tests and `DEPLOYMENT.md`. |
 | `packages/sdk` | TypeScript `SessionEngine` for computing voucher hashes, signing cumulative vouchers and verifying them off-chain. |
 | `packages/shield-sdk` | Calyx Shield client SDK: signature-derived keys, ERC-5564 stealth addresses, session keys, relayed authorizations, note helpers and OHTTP. |
-| `packages/shield-circuits` | Depth-24 Poseidon spend circuit, development Groth16 setup, verifier export and chain smoke check. |
+| `packages/shield-circuits` | Depth-24 Poseidon spend circuit, development Groth16 setup and local proof tests. No verifier is exported or deployed. |
 | `services/verifier` | Reference verifier runner that evaluates a proposed patch and signs a verification proof. |
 | `services/shield-relay` | Calyx Shield OHTTP relay, allowlisted gateway and gasless transaction relayer for Tempo, Robinhood, Giwa and Elysium. |
 | `services/agent-worker` | Agent worker: Nym Private Agent Mode on BSC testnet; Calyx Shield mode (`shield-claim`, `shield-settle`, `shield-withdraw`) on Tempo, Robinhood, Giwa and Elysium. |
@@ -209,7 +209,7 @@ Dark mode is first-class across the landing page, app, docs, brand guidelines, a
 - **Admin writes need the owner wallet.** The admin console authenticates with a signed session, but real authority comes from `onlyOwner` on-chain. A stolen session cookie cannot move funds or change the protocol.
 - **Calyx never asks for a seed phrase or private key.** All user actions are signed in the wallet.
 - **Audit-fixed contracts:** the live addresses above were redeployed from the 2026-12-15/16 audit and second-pass fixes plus the 2026-12-17 third-pass fix (worker-only partial settlement). Older contracts remain on-chain with their historical sessions but are no longer used by the app.
-- **Settlement submitter (third-pass fix).** Only the assigned worker can submit a voucher below the full budget; the requester or anyone else can submit only a full-budget voucher. This prevents a requester from undercutting a voucher already handed to the worker.
+- **Settlement submitter (third-pass fix).** Only the assigned worker can submit a voucher below the full budget; the requester or anyone else can submit only a full-budget voucher. This prevents a requester from undercutting a voucher already handed to the worker. A full-budget voucher sent through `settleSession` pays the worker address directly, which strands a Shield worker's payout until that address has gas; `/app` turns that path off for addresses that have never sent a transaction.
 - **Session data is public.** Balances, sessions and events live on public testnets. Presence analytics use a random browser id that rotates every UTC day and are stored on the server (local file, or Upstash Redis when configured). Without durable storage configured on a serverless host, presence falls back to in-memory and resets on cold start.
 - **Web analytics privacy.** No wallet addresses, user agents, page titles, referrers or query strings are collected; Global Privacy Control and Do Not Track are honoured in the browser and on the server; opt-outs saved by the former Settings switch still apply; Vercel Web Analytics runs through the same filter. Presence and events expire after 24 hours, daily counts after 31 days. Data written by earlier versions is scrubbed on read and write. See [`docs/privacy/WEB_ANALYTICS.md`](docs/privacy/WEB_ANALYTICS.md).
 - **Nym privacy scope.** Private Agent Mode hides agent network metadata (IP and RPC/API destinations) by carrying all agent flows over the Nym mixnet. It does not provide onchain address or amount privacy; onchain sessions remain public.

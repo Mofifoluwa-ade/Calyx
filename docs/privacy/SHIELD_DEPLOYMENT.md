@@ -146,14 +146,15 @@ CALYX_RELAY_TOKEN=...                  # same value as the gateway operator's
 # CALYX_GATEWAY_KEYS_URL=https://gateway.internal.example/ohttp-keys
 CALYX_TRUST_FORWARDED_FOR=0            # set to 1 only behind a proxy you control
 CALYX_MAX_BODY_BYTES=524288
+CALYX_RELAY_PER_MINUTE=300             # requests per client IP per minute; people behind one NAT share it
 PORT=8787
 node services/shield-relay/dist/cli.js relay
 ```
 
 Expose the relay publicly at a stable HTTPS origin (for example
 `https://relay.example`). The browser calls `https://relay.example/ohttp` for
-encapsulated requests and `https://relay.example/ohttp-keys` for the gateway
-key config when it is not pinned. Expose the gateway to the **relay only**
+encapsulated requests. Remote builds never fetch the gateway key from the
+relay; only loopback development uses `/ohttp-keys`. Expose the gateway to the **relay only**
 (firewall/private network or mTLS at the proxy); the gateway origin string used
 inside binary HTTP (`NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_ORIGIN`) is the logical
 origin, not the public relay origin.
@@ -225,8 +226,9 @@ NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG=0x...   # keyConfigList hex from key
 ```
 
 Pin `NEXT_PUBLIC_CALYX_SHIELD_GATEWAY_KEY_CONFIG`. If it is omitted, the
-browser fetches the key config through the relay, which means trusting the
-relay not to substitute its own gateway key.
+app rejects the relay configuration and Shield reads and actions stop, because
+a relay that supplied the key could substitute its own. Only loopback
+development may leave it out.
 
 ### Optional server-side variables on Vercel
 
@@ -324,8 +326,8 @@ wallet.
 - `services/shield-relay/test/e2e-anvil.test.mjs` passes end-to-end on Anvil:
   requester voucher signature → worker `settleSessionBySig` through OHTTP
   relay/gateway/relayer, claim, withdraw and replay/foreign-escrow rejection.
-- Shield SDK tests pass 62/62 and relay/gateway/relayer tests pass 12/12 after
-  latest builds. Web public tests (`npm test --workspace=@calyx/web`) pass 6/6,
+- Shield SDK tests pass 63/63 and relay/gateway/relayer tests pass 14/14 after
+  latest builds. Web public tests (`npm test --workspace=@calyx/web`) pass 17/17,
   including the local v4 wallet finality/approved-count floor checks.
 - Live testnet smoke (2026-12-29): on Giwa Sepolia, the SDK commitment was
   checked against `CalyxShieldedPool.computeCommitment`, then `CalyxPasses.createPass`
