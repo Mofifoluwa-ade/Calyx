@@ -1,19 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeFunctionData, keccak256, zeroAddress } from 'viem';
-import { conditionalAction, conditionalAbi, conditionalPurpose, localController } from '../src/lib/conditionalEscrow.ts';
+import { conditionalAction, conditionalAbi, conditionalDeadlineHash, conditionalPurpose,
+  localController } from '../src/lib/conditionalEscrow.ts';
 import { sparkKeys } from '@usecalyx/shield-sdk/sparkKeys';
 import { prepareSparkOutput, sparkRecipient } from '@usecalyx/shield-sdk/sparkWallet';
 
-test('conditional funding binds the two outcomes, public terms and all encrypted deliveries', () => {
+test('hidden deadline commits bind the deadline and salt without publishing either', () => {
+  const salt = `0x${'ab'.repeat(32)}`;
+  const commitment = conditionalDeadlineHash(1000n, salt);
+  assert.match(commitment, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(conditionalDeadlineHash(1001n, salt), commitment);
+  assert.notEqual(conditionalDeadlineHash(1000n, `0x${'ac'.repeat(32)}`), commitment);
+  assert.throws(() => conditionalDeadlineHash(0n, salt), /Invalid hidden deadline/);
+  assert.throws(() => conditionalDeadlineHash(1n << 64n, salt), /Invalid hidden deadline/);
+  assert.throws(() => conditionalDeadlineHash(1000n, zeroAddress), /Invalid hidden deadline/);
+  assert.throws(() => conditionalDeadlineHash(1000n, `0x${'00'.repeat(32)}`), /Invalid hidden deadline/);
+});
+
+test('conditional funding binds the two outcomes, public terms, hidden deadline and all encrypted deliveries', () => {
   const requester = `0x${'11'.repeat(20)}`;
   const worker = `0x${'22'.repeat(20)}`;
   const messages = ['0x01', '0x02', '0x03'];
-  const terms = [requester, worker, 1000n, 17n, 23n, messages];
+  const deadlineHash = conditionalDeadlineHash(1000n, `0x${'ab'.repeat(32)}`);
+  const terms = [requester, worker, deadlineHash, 17n, 23n, messages];
   const purpose = conditionalPurpose(...terms);
-  assert.match(purpose, /^escrow:choice:v1:0x[0-9a-f]{64}$/);
+  assert.match(purpose, /^escrow:choice:v2:0x[0-9a-f]{64}$/);
   const third = `0x${'33'.repeat(20)}`;
-  for (const [i, value] of [third, third, 1001n, 18n, 24n].entries()) {
+  const changedHash = conditionalDeadlineHash(1001n, `0x${'ab'.repeat(32)}`);
+  for (const [i, value] of [third, third, changedHash, 18n, 24n].entries()) {
     assert.notEqual(conditionalPurpose(...terms.with(i, value)), purpose);
   }
   for (let i = 0; i < 3; i++) {
@@ -21,6 +36,7 @@ test('conditional funding binds the two outcomes, public terms and all encrypted
   }
   assert.throws(() => conditionalPurpose(...terms.with(1, requester)), /Invalid/);
   assert.throws(() => conditionalPurpose(...terms.with(1, zeroAddress)), /Invalid/);
+  assert.throws(() => conditionalPurpose(...terms.with(2, zeroAddress)), /Invalid/);
   assert.throws(() => conditionalPurpose(...terms.with(4, 17n)), /Invalid/);
 });
 
@@ -41,7 +57,7 @@ test('local escrow binding rejects wrong chains, controllers and zero addresses'
   await assert.rejects(localController(client(31337, controller), config, zeroAddress), /Wrong local/);
 });
 
-test('conditional actions verify confirmed events, terms, outcomes and private note ownership', async () => {
+test('conditional actions verify confirmed events, hidden deadlines, outcomes and private note ownership', async () => {
   const config = { chainId: 31337, pool: `0x${'11'.repeat(20)}`, token: `0x${'22'.repeat(20)}` };
   const controller = `0x${'33'.repeat(20)}`;
   const requester = `0x${'44'.repeat(20)}`;
@@ -52,18 +68,20 @@ test('conditional actions verify confirmed events, terms, outcomes and private n
   const outsiderKeys = sparkKeys(config, `0x${'99'.repeat(32)}`);
   const amount = 37n;
   const deadline = 1000n;
+  const salt = `0x${'ab'.repeat(32)}`;
+  const deadlineHash = conditionalDeadlineHash(deadline, salt);
   const payout = prepareSparkOutput(config, sparkRecipient(config, workerKeys), amount);
   const refund = prepareSparkOutput(config, sparkRecipient(config, requesterKeys), amount);
   const event = () => ({ address: controller, blockNumber: 50n, eventName: 'Funded',
     args: { id, payout: payout.delivery.ciphertext, refund: refund.delivery.ciphertext } });
-  const terms = { requester, worker, amount, deadline };
+  const terms = { requester, worker, amount, deadline, salt };
   const state = {
     controller,
     accepted: false,
     timestamp: 100n,
     hash: `0x${'aa'.repeat(32)}`,
     confirmedHash: undefined,
-    jobs: () => [requester, deadline, worker, state.accepted,
+    jobs: () => [requester, worker, state.accepted, deadlineHash,
       BigInt(payout.delivery.leaf), BigInt(refund.delivery.leaf),
       keccak256(payout.delivery.ciphertext), keccak256(refund.delivery.ciphertext)],
     events: [event()],
@@ -100,19 +118,20 @@ test('conditional actions verify confirmed events, terms, outcomes and private n
   await assert.rejects(execute(workerKeys, 'accept', { ...terms, requester: worker }), /Wrong job/);
   await assert.rejects(execute(workerKeys, 'accept', { ...terms, worker: requester }), /Wrong job/);
   await assert.rejects(execute(workerKeys, 'accept', { ...terms, deadline: deadline + 1n }), /Wrong job/);
+  await assert.rejects(execute(workerKeys, 'accept', { ...terms, salt: `0x${'ac'.repeat(32)}` }), /Wrong job/);
   await assert.rejects(execute(requesterKeys, 'release'), /Wrong job/);
   await assert.rejects(execute(requesterKeys, 'refund'), /Wrong job/);
 
   state.accepted = true;
   assert.equal((await execute(requesterKeys, 'release')).data, encodeFunctionData({ abi: conditionalAbi,
-    functionName: 'finish', args: [id, true, payout.delivery.ciphertext] }));
+    functionName: 'finish', args: [id, true, payout.delivery.ciphertext, deadline, salt] }));
   await assert.rejects(execute(requesterKeys, 'accept'), /Wrong job/);
   await assert.rejects(execute(requesterKeys, 'release', { ...terms, amount: amount + 1n }), /Unrecoverable/);
 
   state.timestamp = deadline;
   await assert.rejects(execute(requesterKeys, 'release'), /Wrong job/);
   assert.equal((await execute(requesterKeys, 'refund')).data, encodeFunctionData({ abi: conditionalAbi,
-    functionName: 'finish', args: [id, false, refund.delivery.ciphertext] }));
+    functionName: 'finish', args: [id, false, refund.delivery.ciphertext, deadline, salt] }));
   await assert.rejects(execute(outsiderKeys, 'refund'), /Unrecoverable/);
 
   state.timestamp = 100n;

@@ -18,7 +18,7 @@ npm run test:v4:groth16 --workspace=@calyx/shield-circuits -- --conditional
 
 The first command runs the shared positive and negative witness cases.
 The conditional run uses the same pinned Spend relation twice for each
-single-job reservation. See the [conditional escrow notes](../../../../docs/privacy/SHIELD_V4_HANDOFF.md#conditional-escrow-v1-local-experiment).
+single-job reservation. See the [conditional escrow notes](../../../../docs/privacy/SHIELD_V4_HANDOFF.md#conditional-escrow-v2-local-experiment).
 The second compiles with `--O2`, checks SHA-256 pins for R1CS and WASM,
 generates a local power-15 accumulator and a new development phase 2,
 and checks the generated verifier runtime hash before testing. An existing

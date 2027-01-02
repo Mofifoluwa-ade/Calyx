@@ -268,7 +268,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
     notes: [...scan.notes, ...scan.lockedNotes].map(({ input, index }) =>
       ({ index, amount: input.amount, kind: input.kind, locked: !!input.lock })),
     async conditional(controller: Address, id: Hex, action: 'accept' | 'release' | 'refund',
-      terms: { requester: Address; deadline: bigint; amount: bigint; worker: Address }) {
+      terms: { requester: Address; deadline: bigint; salt: Hex; amount: bigint; worker: Address }) {
       signal.throwIfAborted();
       const { conditionalAction } = await import('./conditionalEscrow');
       const tx = await conditionalAction(client, config, controller, deployment, keys, id, action, terms);
@@ -276,19 +276,20 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
       return tx;
     },
     async fundConditional(controller: Address, index: number, request: PaymentRequest, signer: Address,
-      terms: { requester: Address; deadline: bigint; amount: bigint; worker: Address }) {
-      const { conditionalAbi, localController, conditionalPurpose } = await import('./conditionalEscrow');
+      terms: { requester: Address; deadline: bigint; salt: Hex; amount: bigint; worker: Address }) {
+      const { conditionalAbi, localController, conditionalDeadlineHash, conditionalPurpose } = await import('./conditionalEscrow');
       await localController(client, config, controller);
-      const { requester, worker, deadline, amount } = terms;
+      const { requester, worker, deadline, salt, amount } = terms;
       const source = scan.notes.find(n => n.index === index);
       const now = await checkReview();
       if (!source || amount <= 0n || amount > source.input.amount || deadline <= now) throw Error('Invalid job terms.');
+      const deadlineHash = conditionalDeadlineHash(deadline, salt);
       const payout = await paymentFromRequest(config, request, signer, amount);
       if (snapshot.deliveries.some(d => d.leaf === payout.delivery.leaf)) throw Error('Request already used.');
       const refund = prepareSparkOutput(config, self, amount);
       const change = amount < source.input.amount ? prepareSparkOutput(config, self, source.input.amount - amount) : null;
       const messages = [payout.delivery.ciphertext, refund.delivery.ciphertext, change?.delivery.ciphertext ?? '0x'] as const;
-      const purpose = conditionalPurpose(requester, worker, deadline, payout.delivery.leaf, refund.delivery.leaf, messages);
+      const purpose = conditionalPurpose(requester, worker, deadlineHash, payout.delivery.leaf, refund.delivery.leaf, messages);
       const context = { reader: controller, expiry: Number(now + 900n), purpose };
       const branch = async (out: typeof payout) => {
         const words = [snapshot.root, BigInt(source.nullifier), snapshot.aspRoot, out.delivery.leaf,
@@ -301,7 +302,7 @@ export async function openLocalShieldWallet(client: PublicClient, config: SparkP
           controller, BigInt(context.expiry), purpose, e.contextHash, e.noteVersion, words, e.proof] as const;
       };
       const data = encodeFunctionData({ abi: conditionalAbi, functionName: 'open',
-        args: [await branch(payout), await branch(refund), worker, deadline, messages] });
+        args: [await branch(payout), await branch(refund), worker, deadlineHash, messages] });
       return { to: controller, data, id: source.nullifier };
     },
     deposit(amount: bigint) {

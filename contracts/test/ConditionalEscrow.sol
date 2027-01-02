@@ -65,9 +65,9 @@ contract ConditionalPool is CalyxShieldedPoolV4 {
 contract ConditionalEscrow {
     struct Job {
         address requester;
-        uint64 deadline;
         address worker;
         bool accepted;
+        bytes32 deadlineHash;
         uint256 payout;
         uint256 refund;
         bytes32 payoutHash;
@@ -87,10 +87,10 @@ contract ConditionalEscrow {
         ProofEnvelopeLib.ProofEnvelope calldata a,
         ProofEnvelopeLib.ProofEnvelope calldata b,
         address worker,
-        uint64 deadline,
+        bytes32 deadlineHash,
         bytes[3] calldata messages
     ) external {
-        require(worker != address(0) && worker != msg.sender && deadline > block.timestamp);
+        require(worker != address(0) && worker != msg.sender && deadlineHash != 0);
         require(messages[0].length == 221 && messages[1].length == 221);
         bytes32[] calldata x = a.publicInputs;
         bytes32[] calldata y = b.publicInputs;
@@ -100,22 +100,22 @@ contract ConditionalEscrow {
             if (i != 3) require(x[i] == y[i]);
             if (i >= 5) require(x[i] == 0);
         }
-        bytes32 digest = keccak256(abi.encode(msg.sender, worker, deadline, x[3], y[3], messages));
+        bytes32 digest = keccak256(abi.encode(msg.sender, worker, deadlineHash, x[3], y[3], messages));
         bytes memory hexed = new bytes(64);
         bytes16 digits = "0123456789abcdef";
         for (uint256 i; i < 32; ++i) {
             hexed[2 * i] = digits[uint8(digest[i]) >> 4];
             hexed[2 * i + 1] = digits[uint8(digest[i]) & 15];
         }
-        bytes32 purpose = keccak256(abi.encodePacked("escrow:choice:v1:0x", hexed));
+        bytes32 purpose = keccak256(abi.encodePacked("escrow:choice:v2:0x", hexed));
         validate(a, purpose);
         validate(b, purpose);
         pool.reserve(a, b, messages[2]);
         jobs[x[1]] = Job(
             msg.sender,
-            deadline,
             worker,
             false,
+            deadlineHash,
             uint256(x[3]),
             uint256(y[3]),
             keccak256(messages[0]),
@@ -131,21 +131,23 @@ contract ConditionalEscrow {
     }
 
     // Worker must compare the funded leaf and ciphertext to their private signed request.
+    // The hidden deadline is verified locally against deadlineHash before accepting.
     function accept(bytes32 id, uint256 expectedLeaf, bytes32 expectedCiphertext) external {
         Job storage job = jobs[id];
-        require(msg.sender == job.worker && !job.accepted && block.timestamp < job.deadline);
+        require(msg.sender == job.worker && !job.accepted);
         require(job.payout == expectedLeaf && job.payoutHash == expectedCiphertext);
         job.accepted = true;
         emit Accepted(id);
     }
 
-    function finish(bytes32 id, bool payWorker, bytes calldata message) external {
+    function finish(bytes32 id, bool payWorker, bytes calldata message, uint64 deadline, bytes32 salt) external {
         Job memory job = jobs[id];
         require(job.requester != address(0));
+        require(keccak256(abi.encode(deadline, salt)) == job.deadlineHash);
         if (payWorker) {
-            require(msg.sender == job.requester && job.accepted && block.timestamp < job.deadline);
+            require(msg.sender == job.requester && job.accepted && block.timestamp < deadline);
         } else {
-            require(block.timestamp >= job.deadline);
+            require(block.timestamp >= deadline);
         }
         require(keccak256(message) == (payWorker ? job.payoutHash : job.refundHash));
         delete jobs[id];

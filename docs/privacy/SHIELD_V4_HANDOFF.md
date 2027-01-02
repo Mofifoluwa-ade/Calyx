@@ -402,12 +402,16 @@ Residual deployment gates:
   independence, hosted two-operator OHTTP, public profile pins, migration and
   recovery hardening remain open. Local v4 is not deployable.
 
-## Conditional escrow v1 (local experiment)
+## Conditional escrow v2 (local experiment)
 
 `contracts/test/ConditionalEscrow.sol` is a separate, disposable chain-31337
 fixture. It keeps the amount out of the single-job funding, release and refund
-arguments and events. It uses the existing dev-2 circuit, pins and verifier.
-Only the transaction protocol changes. No public pool accepts this operation.
+arguments and events, and commits the deadline while the job is open. It uses
+the existing dev-2 circuit, pins and verifier. Only the transaction protocol
+changes. No public pool accepts this operation. The earlier local v1 purpose
+`escrow:choice:v1:` used a public deadline and was never deployed. Version v2
+changes the purpose tag and controller calldata/getter layout; v1 local state
+does not carry over.
 
 The requester prepares two Spend proofs using one approved unlocked note.
 Both must have identical root, nullifier, screening root and change leaf.
@@ -415,18 +419,23 @@ Withdrawals, fees, input locks and wrapper registration are zero. Under the
 Spend relation and the binding assumptions on the note and nullifier hashes,
 the input and change values are the same, so the two first outputs have equal
 value. The outputs are distinct, nonzero notes. Both envelopes name the
-immutable controller as reader. The purpose `escrow:choice:v1:` plus a hex
-digest binds the requester, worker, deadline, ordered outcome leaves and all
-three encrypted deliveries. Neither proof is an ordinary pool payment.
+immutable controller as reader. The purpose `escrow:choice:v2:` plus a hex
+digest binds the requester, worker, `keccak256(abi.encode(deadline, salt))`
+deadline commitment, ordered outcome leaves and all three encrypted
+deliveries. Neither proof is an ordinary pool payment.
 
 Funding spends the input once, delivers change immediately, reserves both
 outcome leaves against duplicate insertion and keeps one tree slot free.
 The controller publishes the encrypted deliveries so participants can recover
-the selected ciphertext from logs. Before expiry the worker checks the payout
-and accepts, then the requester can release. At or after expiry anyone can
-insert the fixed refund if no release occurred. Finalization removes the job
-and inserts precisely one note atomically. The selected note needs individual
-screening before ordinary spending, or can use the usual delayed exit.
+the selected ciphertext from logs. The worker receives the deadline and salt
+privately, verifies the on-chain commitment locally, checks the payout and
+accepts without revealing the deadline. Before expiry the requester releases
+by revealing the deadline and salt; the contract verifies the commitment and
+`block.timestamp < deadline`. At or after expiry anyone can insert the fixed
+refund after revealing the same commitment and `block.timestamp >= deadline`.
+Finalization removes the job and inserts precisely one note atomically. The
+selected note needs individual screening before ordinary spending, or can use
+the usual delayed exit.
 
 Run `node packages/shield-circuits/v4/groth16/run.mjs --conditional` with
 the same dev-2 environment as the Spend tests. Add `--wallet` in an interactive
@@ -435,21 +444,29 @@ field, the controller. Use **New session → Milestones** for the local job
 actions. Start with separate worker and requester recovery secrets. The
 worker creates an exact signed payment request, shares it privately and
 authenticates the signer independently. The requester funds with a reviewed
-note and saves the job ID from confirmation. Enter the same ID, base units
-and Unix deadline to accept with the worker secret, then release or refund
-with the requester secret. Use the Anvil clock. Keep backups before switching
-tools. A recovery-only scan can resolve a job without an active reviewer root.
+note, saves the job ID from confirmation and shares the deadline and salt
+privately with the worker. Enter the same ID, base units, deadline and salt
+to accept with the worker secret, then release or refund with the requester
+secret. Use the Anvil clock. Keep backups before switching tools. Save the
+deadline and random salt separately: the recovery secret and event logs do
+not recover the salt. Losing the opening can prevent both release and refund.
+A recovery-only scan can resolve a job without an active reviewer root,
+provided the private deadline and salt are available.
 
 Limits: the worker check is local decryption plus an on-chain address
 acknowledgement. It does not prove decryption or spending-key ownership
-on-chain. A malformed delivery can still make funds inaccessible. The
-requester, worker account, deadline, timing, existence of change and outcome
-are public. Deposits, exits, knowledge of possible inputs or small sets can
-reveal the amount by inference. The demo uses unlocked Anvil accounts and
-synthetic reviewers. It does not support milestone grouping, arbitration,
+on-chain. A malformed delivery can still make funds inaccessible. The hidden
+deadline is verified locally before acceptance and revealed publicly at
+release or refund submission, including reverted transactions and pending
+transactions visible to the RPC provider or mempool. This is not permanent
+deadline confidentiality. Acceptance after expiry cannot authorize a late
+release because settlement still enforces expiry. The requester, worker account, timing, existence of change and
+outcome are public. Deposits, exits, knowledge of possible inputs or small
+sets can reveal the amount by inference. The demo uses unlocked Anvil accounts
+and synthetic reviewers. It does not support milestone grouping, arbitration,
 Work Proof settlement records or sponsorship for conditional jobs.
 
-The local seven-proof run used two 100-unit deposits. It released 37
+The earlier v1 local seven-proof run used two 100-unit deposits. It released 37
 units, refunded the remaining 63 on a second job, recovered the payout
 from the worker secret and spent both outcomes onward. The pool retained
 200 backing units. In the updated run, opening cost 4,307,662 gas with
@@ -462,7 +479,7 @@ funding, wrong caller/worker/deadline/message, duplicate outcome,
 unauthorized settlement and post-resolution attempts revert without
 consuming the note or reservation.
 
-A local browser workflow also passed against fresh Anvil contracts: two
+The earlier v1 local browser workflow also passed against fresh Anvil contracts: two
 separate recovery secrets, two deposits, matching reviewer approvals, a
 two-proof funding transaction, worker decryption and acceptance, requester
 recovery rescan and release, and the final tree, reservation and backing
@@ -474,6 +491,23 @@ Wallet helper tests cover the matching purpose vector, wrong chain or
 controller, missing/duplicate/removed events, changed confirmation block,
 wrong delivery hash, wrong recovery secret, amount, requester, worker or
 deadline, and ordering of accept, release and refund.
+
+V2 validation completed after restarting the interrupted runs:
+
+* Seven real dev-2 Spend proofs passed release, expiry refund, recovery and
+  onward spending, retaining 200 backing units. The unchanged pool runtime
+  is 22,753 bytes and the v2 controller is 5,153 bytes.
+* Funding used 4,331,662 gas with change and 1,280,878 without change;
+  acceptance used 33,432–33,444 gas; release/refund used
+  3,045,107/3,050,039 gas. Settlement calldata is 420 bytes.
+* The fresh Chrome workflow passed separate secrets, reviewer approvals,
+  two-proof funding, private deadline-commitment checking at acceptance,
+  requester recovery rescan and release. On-chain checks confirmed the
+  cleared job, zero reservations, four inserted leaves and 105 backing units.
+* Eight affected wallet/helper/privacy tests, TypeScript, the full
+  Foundry suite and the production Next build (20 generated pages) passed.
+  These local checks do not establish audit or
+  production readiness.
 
 ## Before any public deployment
 

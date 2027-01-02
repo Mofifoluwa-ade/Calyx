@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createPublicClient, createWalletClient, encodeFunctionData, http, isAddress, parseAbi, type Address, type Hex } from 'viem';
 import { openLocalShieldWallet, parseWorkRequest } from '@/lib/shieldSpend';
+import { conditionalDeadlineHash } from '@/lib/conditionalEscrow';
 import { submitShieldAction } from '@/lib/shield';
 import { localSponsorConfigured } from '@/lib/shieldRelayConfig';
 import { openWorkFile, sealWorkFile } from '@usecalyx/shield-sdk/sparkWork';
@@ -23,6 +24,13 @@ function isConditional(operation: Operation): operation is typeof conditionalAct
 }
 type Wallet = Awaited<ReturnType<typeof openLocalShieldWallet>>;
 const stringify = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v);
+function newDeadlineSalt(): Hex {
+  while (true) {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const salt = `0x${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}` as Hex;
+    if (BigInt(salt) !== 0n) return salt;
+  }
+}
 
 // Local Anvil signs public transactions. V4 never consumes a v1 wallet signature.
 const actions = {
@@ -39,6 +47,7 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
   }>();
   const [controller, setController] = useState<AbortController>();
   const [status, setStatus] = useState('');
+  const [salt, setSalt] = useState('');
   const [busy, setBusy] = useState(false);
   const [operation, select] = useState<Operation>(actions[section][0]);
   useEffect(() => {
@@ -114,7 +123,11 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
       if (conditional) {
         const worker = accounts[2];
         if (!worker || !isAddress(escrowController)) throw Error();
-        const terms = { worker, requester: sender, amount, deadline: BigInt(field('deadline')) };
+        const terms = { worker, requester: sender, amount, deadline: BigInt(field('deadline')), salt: field('salt') as Hex };
+        const deadlineHash = conditionalDeadlineHash(terms.deadline, terms.salt);
+        const action = operation === 'Accept confidential job' ? 'accept' :
+          operation === 'Release confidential job' ? 'release' :
+          operation === 'Refund confidential job' ? 'refund' : null;
         if (opening) {
           const raw = JSON.parse(field('recipient'));
           const signer = field('signer');
@@ -127,15 +140,16 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
           }, signer, terms);
           tx = { to: funded.to, data: funded.data };
           jobId = funded.id;
-          detail = `Recipient signer: ${signer}. `;
+          detail = `Recipient signer: ${signer}. Share deadline ${terms.deadline} and salt ${terms.salt} privately. `;
         } else {
-          const action = operation === 'Accept confidential job' ? 'accept' :
-            operation === 'Release confidential job' ? 'release' : 'refund';
+          if (!action) throw Error();
           if (action === 'accept') payer = worker;
           jobId = field('job');
           tx = await wallet.conditional(escrowController, jobId as Hex, action, terms);
         }
-        detail += `Job ${jobId}. Public requester ${sender}, worker ${worker}, deadline ${terms.deadline}. `;
+        detail += `Job ${jobId}. Public requester ${sender}, worker ${worker}. Hidden deadline commitment ${deadlineHash}. `;
+        if (action === 'accept') detail += 'Deadline verified privately against that commitment; acceptance does not reveal it. ';
+        else if (action === 'release' || action === 'refund') detail += `Reveals deadline ${terms.deadline} and salt ${terms.salt} with this settlement. `;
       } else if (operation === 'Work Proof') {
         const second = field('second') ? Number(field('second')) : undefined;
         let request;
@@ -266,9 +280,9 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
     <p>Disposable tokens only. Amounts use base units. The first unlocked Anvil account normally pays gas.
       Funding and withdrawals are public. Released work cannot be refunded.</p>
     {escrowController && section === 'escrow' && <div className="sh-info">
-      <span><strong>Confidential amount · single job experiment</strong><br />
-        The payout and refund are encrypted notes. Addresses, deadline and outcome stay public.
-        Deposits and withdrawals can reveal the amount. Save the job ID and your recovery secret separately.</span>
+      <span><strong>Confidential amount and hidden deadline · single job experiment</strong><br />
+        The payout and refund are encrypted notes. Addresses and outcome stay public. The deadline stays behind a commitment while open and is revealed at release or refund.
+        Deposits and withdrawals can reveal the amount. Save the job ID, deadline salt and your recovery secret separately.</span>
     </div>}
     <p>Use a fresh random v4 secret for this deployment. Save it privately before depositing.
       Unlocking the legacy wallet cannot recover these notes.</p>
@@ -402,11 +416,13 @@ export function LocalShieldWallet({ section }: { section: keyof typeof actions }
           </select>
           {conditional && <>
             <p>Single job · Anvil only. The amount stays inside the notes. The first and third Anvil accounts act as requester and worker.
-              Addresses, deadline, timing and outcome are public. No milestones or arbitration.</p>
-            <p>Use separate recovery secrets. The worker signs an exact payment request above, then checks the funded note by accepting.
+              Addresses, timing and outcome are public. The deadline stays hidden while open and is revealed at release or refund. No milestones or arbitration.</p>
+            <p>Use separate recovery secrets. Share the deadline and salt privately; the worker checks the on-chain commitment before accepting.
               Release before expiry pays the worker. After expiry, only an unreleased job can be refunded.</p>
             {!opening && <label>Job ID<input required name="job" pattern="0x[0-9a-fA-F]{64}" /></label>}
             <label>Agreed deadline (Unix seconds)<input required name="deadline" pattern="[1-9][0-9]*" /></label>
+            <label>Deadline salt (32-byte hex, share privately)<input required name="salt" pattern="0x[0-9a-fA-F]{64}" value={salt} onChange={event => setSalt(event.target.value)} /></label>
+            <button type="button" className="cx-btn" onClick={() => setSalt(newDeadlineSalt())}>Generate deadline salt</button>
           </>}
           {choices ? <label>Source note · base units
             <select key={operation} required name="index" defaultValue="">

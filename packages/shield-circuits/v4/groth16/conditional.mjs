@@ -1,13 +1,13 @@
 // Anvil only. No private openings leave the test wallets.
 import assert from 'node:assert/strict';
-import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbiParameters, size, zeroAddress } from 'viem';
+import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbiParameters, size, zeroAddress, zeroHash } from 'viem';
 import { newSparkSecret, sparkKeys, paymentFromRequest } from '@usecalyx/shield-sdk/sparkKeys';
 import { fieldToHex } from '../../../shield-sdk/dist/sparkField.js';
 import { readSparkSnapshot } from '../../../shield-sdk/dist/sparkIndex.js';
 import { prepareSparkOutput, scanSparkWallet, sparkRecipient, sparkTree } from '../../../shield-sdk/dist/sparkWallet.js';
 import { poolArguments } from '../forge.mjs';
 import { artifact } from '../evm/anvil.mjs';
-import { conditionalAction, conditionalPurpose, conditionalAbi } from '../../../../apps/web/src/lib/conditionalEscrow.ts';
+import { conditionalAction, conditionalDeadlineHash, conditionalPurpose, conditionalAbi } from '../../../../apps/web/src/lib/conditionalEscrow.ts';
 
 export async function conditionalScenario({ config, client, from, relayer, outsider, pool, token }, prove) {
   const address = await pool.read('controller');
@@ -65,14 +65,16 @@ export async function conditionalScenario({ config, client, from, relayer, outsi
     const change = pay ? output(requester, source.input.amount - amount) : null;
     const messages = [payout.delivery.ciphertext, refund.delivery.ciphertext, change?.delivery.ciphertext ?? '0x'];
     const deadline = (await client.getBlock()).timestamp + 7200n;
-    const digest = keccak256(encodeAbiParameters(parseAbiParameters('address,address,uint64,uint256,uint256,bytes[3]'),
-      [from, outsider, deadline, payout.delivery.leaf, refund.delivery.leaf, messages]));
-    assert.equal(conditionalPurpose(from, outsider, deadline, payout.delivery.leaf, refund.delivery.leaf, messages),
-      `escrow:choice:v1:${digest}`);
-    const branch = first => make(requester, source, first, change, address, `escrow:choice:v1:${digest}`);
+    const salt = `0x${(pay ? 'ab' : 'cd').repeat(32)}`;
+    const deadlineHash = conditionalDeadlineHash(deadline, salt);
+    const digest = keccak256(encodeAbiParameters(parseAbiParameters('address,address,bytes32,uint256,uint256,bytes[3]'),
+      [from, outsider, deadlineHash, payout.delivery.leaf, refund.delivery.leaf, messages]));
+    assert.equal(conditionalPurpose(from, outsider, deadlineHash, payout.delivery.leaf, refund.delivery.leaf, messages),
+      `escrow:choice:v2:${digest}`);
+    const branch = first => make(requester, source, first, change, address, `escrow:choice:v2:${digest}`);
     const a = await branch(payout);
     const b = await branch(refund);
-    const args = [a[0], b[0], outsider, deadline, messages];
+    const args = [a[0], b[0], outsider, deadlineHash, messages];
     assert.equal(encodeFunctionData({ abi: conditionalAbi, functionName: 'open', args }),
       encodeFunctionData({ abi, functionName: 'open', args }));
     const id = source.nullifier;
@@ -81,8 +83,7 @@ export async function conditionalScenario({ config, client, from, relayer, outsi
     await call('open', args, relayer, true);
     await call('open', args.with(2, from), from, true);
     await call('open', args.with(2, zeroAddress), from, true);
-    await call('open', args.with(3, (await client.getBlock()).timestamp), from, true);
-    await call('open', args.with(3, deadline + 1n), from, true);
+    await call('open', args.with(3, zeroHash), from, true);
     await call('open', args.with(4, messages.toReversed()), from, true);
     await call('open', args.with(4, [messages[0].slice(0, -2), messages[1], messages[2]]), from, true);
     if (!change) await call('open', args.with(4, [messages[0], messages[1], '0x12']), from, true);
@@ -94,21 +95,27 @@ export async function conditionalScenario({ config, client, from, relayer, outsi
     assert.equal(pool.events(funding, 'Delivery').length, change ? 1 : 0);
     assert.equal(await pool.read('reserved'), 1n);
     assert.equal(await pool.read('spent', [id]), true);
+    assert.equal((await client.readContract({ address, abi, functionName: 'jobs', args: [id] }))[3], deadlineHash);
+    assert.equal((await client.readContract({ address, abi, functionName: 'jobs', args: [id] }))[1].toLowerCase(),
+      outsider.toLowerCase());
     await call('open', args, from, true);
     if (change) { leaves.push(change.delivery.leaf); await review(); }
     assert.equal((await scan(worker)).available, pay ? 0n : 37n);
     assert.equal((await scan(requester)).available, pay ? 63n : 0n);
-    const release = [id, true, messages[0]];
-    const cancel = [id, false, messages[1]];
+    const release = [id, true, messages[0], deadline, salt];
+    const cancel = [id, false, messages[1], deadline, salt];
     await call('finish', release, from, true);
     await call('finish', cancel, from, true);
+    await call('finish', [id, true, messages[0], deadline + 1n, salt], from, true);
+    await call('finish', [id, true, messages[0], deadline, `0x${'ef'.repeat(32)}`], from, true);
     const accept = [id, payout.delivery.leaf, keccak256(messages[0])];
-    const terms = { requester: from, worker: outsider, amount, deadline };
+    const terms = { requester: from, worker: outsider, amount, deadline, salt };
     const prepare = (keys, action, expected = terms) =>
       conditionalAction(client, config, address, start, keys, id, action, expected);
     await assert.rejects(prepare(other, 'accept'), /Unrecoverable/);
     await assert.rejects(prepare(worker, 'accept', { ...terms, amount: amount + 1n }), /Unrecoverable/);
     await assert.rejects(prepare(worker, 'accept', { ...terms, deadline: deadline + 1n }), /Wrong job/);
+    await assert.rejects(prepare(worker, 'accept', { ...terms, salt: `0x${'ef'.repeat(32)}` }), /Wrong job/);
     assert.equal((await prepare(worker, 'accept')).data, encodeFunctionData({ abi, functionName: 'accept', args: accept }));
     await call('accept', accept, from, true);
     await call('accept', accept.with(1, refund.delivery.leaf), outsider, true);
@@ -148,5 +155,5 @@ export async function conditionalScenario({ config, client, from, relayer, outsi
   assert.equal((await scan(requester)).available, 0n);
   assert.equal((await scan(other)).available, 163n);
   assert.equal(await token.read('balanceOf', [pool.address]), 200n);
-  console.log('Conditional v1: release, expiry refund, recovery and onward spending passed.');
+  console.log('Conditional v2: release, expiry refund, recovery and onward spending passed.');
 }
