@@ -19,10 +19,10 @@ export function ClaimMethod({ disabled = false }: { disabled?: boolean }) {
     </div>
     <div className="cx-route-switch" role="group" aria-label="Worker address for new claims">
       <button type="button" disabled={disabled} aria-pressed={!directClaims} onClick={() => setDirectClaims(false)}>
-        <ShieldCheck size={15} /> Shield
+        <ShieldCheck size={16} /> Shield
       </button>
       <button type="button" disabled={disabled} aria-pressed={directClaims} onClick={() => setDirectClaims(true)}>
-        <Eye size={15} /> Public wallet
+        <Eye size={16} /> Public wallet
       </button>
     </div>
   </div>;

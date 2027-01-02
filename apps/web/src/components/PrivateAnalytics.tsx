@@ -5,7 +5,7 @@ import { analyticsEnabled, privateWorkspace } from '@/lib/activityClient';
 
 /**
  * Vercel Web Analytics with the same rules as first-party presence: nothing is
- * sent for Global Privacy Control, Do Not Track, a Settings opt-out or admin
+ * sent for Global Privacy Control, Do Not Track, a saved opt-out or admin
  * pages, and query strings and fragments are stripped from every URL.
  */
 function beforeSend(event: BeforeSendEvent): BeforeSendEvent | null {

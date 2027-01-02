@@ -16,28 +16,19 @@ import { PassesPanel } from './PassesPanel';
 const LocalWallet = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_CALYX_ANVIL_SHIELD
   ? dynamic(() => import('./LocalShieldWallet').then(m => m.LocalShieldWallet), { ssr: false }) : null;
 
+/** Guilloche rosettes, the engraving banknotes carry. Decorative only. */
 function Seal() {
-  const Icon = ShieldCheck;
-  return <svg className="sh-seal" viewBox="0 0 380 300" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="sh-metal" x1="0" y1="0" x2=".9" y2="1">
-        <stop stopColor="#fbffdb" /><stop offset=".43" stopColor="#b3f2c9" /><stop offset="1" stopColor="#60c79d" />
-      </linearGradient>
-    </defs>
-    <g transform="translate(190 150)" stroke="url(#sh-metal)">
-      {[176, 155, 135, 104, 80].map(r => <circle key={r} r={r} opacity=".25" strokeDasharray={r === 135 ? '2 6' : ''} />)}
-      {Array.from({ length: 48 }, (_, i) => <ellipse key={i} rx="61" ry="124" opacity=".55"
-        transform={`rotate(${3.75 * i})`} strokeWidth=".75" />)}
-      <circle r="62" fill="#163d35" /><circle r="56" strokeDasharray="1 4" />
-      <circle r="48" fill="url(#sh-metal)" />
-      <Icon x="-24" y="-24" width="48" height="48" stroke="#153e33" strokeWidth={1.4} />
-      {[[119,-82],[-131,51],[86,117],[-90,-114]].map(([x,y]) =>
-        <path key={x} transform={`translate(${x} ${y})`} fill="#ecffce" d="M0-10Q1-1 9 0Q1 1 0 10Q-1 1-9 0Q-1-1 0-10Z" />)}
+  return <div className="sh-engraving" aria-hidden="true"><svg className="sh-seal" viewBox="-200 -200 400 400" fill="none" stroke="currentColor">
+    <g className="sh-rosette" strokeWidth=".7" opacity=".3">
+      {Array.from({ length: 36 }, (_, i) => <ellipse key={i} rx="92" ry="190" transform={`rotate(${5 * i})`} />)}
     </g>
-  </svg>;
+    <g className="sh-rosette is-inner" strokeWidth=".8" opacity=".5">
+      {Array.from({ length: 24 }, (_, i) => <ellipse key={i} rx="34" ry="88" transform={`rotate(${7.5 * i})`} />)}
+    </g>
+  </svg></div>;
 }
 
-export function WorkerAccount({ home = false }: { home?: boolean }) {
+export function WorkerAccount() {
   const { address, chainId, data, contracts, shieldKeys, shieldUnlocking, unlockShield, loading, directClaims } = useCalyx();
   const matches = useWorkerSessions();
   if (chainId === 97) return null;
@@ -46,27 +37,24 @@ export function WorkerAccount({ home = false }: { home?: boolean }) {
   const value = !address ? 'Worker payouts' : !shieldKeys ? 'Locked' : loading ? 'Reading…' :
     !contracts?.token || !data || data.error ? 'Unavailable' :
     formatToken(released, data.decimals, data.tokenSymbol);
-  const Heading = home ? 'h1' : 'h2';
-  return <div className="cx-worker-account">
-    <Seal />
-    <div className="cx-worker-copy">
-      <span className="cx-hero-kicker"><ShieldCheck size={14} /> Shield · worker earnings</span>
-      <Heading className="cx-worker-value">{value}</Heading>
-      <p>{shieldKeys ? `Public releases across ${sessions.length} matching sessions, including withdrawals.${data?.sessionsTruncated ? ' Recent history only.' : ''}` :
+  return <div className="cx-slip is-deep cx-account">
+    <div className="cx-part cx-part-top">
+      <Seal />
+      <div className="cx-account-top"><span><ShieldCheck size={18} /> Shield earnings</span></div>
+      <h2 className="cx-account-value">{value}</h2>
+      <p className="cx-account-copy">{shieldKeys ? `Public releases across ${sessions.length} matching sessions, including withdrawals.${data?.sessionsTruncated ? ' Recent history only.' : ''}` :
         directClaims ? 'New claims show your connected wallet and payout amount. Existing Shield payouts stay separate.' :
         'A fresh address for each job keeps your main wallet off the claim. Amounts stay public.'}</p>
-      <div className="cx-hero-actions">
-        {address && !shieldKeys ? <button type="button" className="cx-btn cx-btn-primary" disabled={shieldUnlocking}
-          onClick={() => void unlockShield()}>{shieldUnlocking ? 'Waiting for wallet…' : 'Unlock with two signatures'}</button> :
-          <Link className="cx-btn cx-btn-primary" href={address ? '/app/wallet?view=payouts' : '/app/work'}>
-            {address ? 'View payouts' : 'Find work'} <ArrowRight size={15} /></Link>}
-        <Link className="cx-btn cx-btn-ghost" href="/app/wallet?view=payments"><Send size={14} /> Payments</Link>
-      </div>
-      <Link className="cx-claim-preference" href="/app/work">
-        {directClaims ? 'New claims · Public wallet' : shieldRelayConfigured() ? 'New claims · Shield' : 'New claims · Shield relay unavailable'}
-        <ArrowUpRight size={13} />
-      </Link>
     </div>
+    <div className="cx-part cx-part-foot"><div className="cx-hero-actions">
+      {address && !shieldKeys ? <button type="button" className="cx-btn cx-btn-primary" disabled={shieldUnlocking}
+        onClick={() => void unlockShield()}>{shieldUnlocking ? 'Waiting for wallet…' : 'Unlock with two signatures'}</button> :
+        <Link className="cx-btn cx-btn-primary" href={address ? '/app/wallet?view=payouts' : '/app/work'}>
+          {address ? 'View payouts' : 'Find work'} <ArrowRight size={16} /></Link>}
+      <Link className="cx-claim-preference" href="/app/work">
+        {directClaims ? 'New claims use your public wallet' : shieldRelayConfigured() ? 'New claims use Shield' : 'Shield relay unavailable for new claims'}
+      </Link>
+    </div></div>
   </div>;
 }
 
@@ -75,7 +63,7 @@ function Disclosure({ hidden, visible }: { hidden: string; visible: string }) {
     <h2>What others can see</h2>
     <h3><EyeOff size={17} /> Kept private</h3><p>{hidden}</p>
     <h3><Eye size={17} /> Visible</h3><p>{visible}</p>
-    <Link href="/whitepaper/technical">Read the technical details <ArrowUpRight size={15} /></Link>
+    <Link href="/whitepaper/technical">Read the technical details <ArrowUpRight size={16} /></Link>
   </aside>;
 }
 
@@ -137,7 +125,7 @@ function ProofRequest() {
     </select></label>
     <label>Minimum in base units<input disabled={busy} required name="minimum" pattern="[1-9][0-9]*" maxLength={39} placeholder="e.g. 100" /></label>
     <label>Reader address<input disabled={busy} name="reader" required pattern="0x[0-9a-fA-F]{40}" placeholder="0x…" /></label>
-    <button disabled={busy} className="cx-btn cx-btn-primary">Create 15-minute challenge <ArrowRight size={15} /></button>
+    <button disabled={busy} className="cx-btn cx-btn-primary">Create 15-minute challenge <ArrowRight size={16} /></button>
     </form>
     {request.startsWith('{') ? <label>{check ? 'Share privately with the worker' : 'Preview only · no confirmed snapshot'}<textarea readOnly rows={8} value={request} onFocus={e => e.target.select()} /></label> :
       request && <p role="alert">{request}</p>}

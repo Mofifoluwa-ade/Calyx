@@ -1,12 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
   Coins,
-  EyeOff,
   ExternalLink,
   FileText,
   Github,
@@ -19,12 +18,6 @@ import {
 import { getChain } from '@/lib/chains';
 import { isVerifiedOwner } from '@/lib/deployments';
 import { clearSessionNotes } from '@/lib/sessionNotes';
-import {
-  ANALYTICS_PREFERENCE_EVENT,
-  analyticsOptedOut,
-  browserSignalsOptOut,
-  setAnalyticsOptOut,
-} from '@/lib/activityClient';
 import { ChainLogo } from '@/components/ChainLogo';
 import { useCalyx } from './CalyxProvider';
 import { NetworkSwitcher } from './NetworkSwitcher';
@@ -94,51 +87,6 @@ const TEST_TOKEN_LINKS: Array<{
   },
 ];
 
-function AnalyticsSetting() {
-  const [state, setState] = useState<{ browser: boolean; optedOut: boolean } | null>(null);
-
-  useEffect(() => {
-    const read = () => setState({ browser: browserSignalsOptOut(), optedOut: analyticsOptedOut() });
-    read();
-    window.addEventListener(ANALYTICS_PREFERENCE_EVENT, read);
-    window.addEventListener('storage', read);
-    return () => {
-      window.removeEventListener(ANALYTICS_PREFERENCE_EVENT, read);
-      window.removeEventListener('storage', read);
-    };
-  }, []);
-
-  let status = 'Checking this browser…';
-  if (state?.browser) status = 'Off: your browser sends Global Privacy Control or Do Not Track, so nothing is collected.';
-  else if (state?.optedOut) status = 'Off in this browser. Nothing is collected.';
-  else if (state) status = 'On: page and action counts, no wallet address, with a visitor id that changes every day.';
-
-  return (
-    <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
-      <div className="cx-setting-copy">
-        <span className="cx-setting-icon"><EyeOff size={17} /></span>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <h2>Usage analytics</h2>
-          <p>
-            {status}{' '}
-            <Link href="/docs#privacy">What is collected</Link>
-          </p>
-        </div>
-      </div>
-      <div className="cx-setting-action">
-        <button
-          type="button"
-          className="cx-btn cx-btn-ghost cx-btn-sm"
-          disabled={!state || state.browser}
-          onClick={() => setAnalyticsOptOut(!state?.optedOut)}
-        >
-          {state?.optedOut ? 'Turn analytics on' : 'Turn analytics off'}
-        </button>
-      </div>
-    </section>
-  );
-}
-
 export function SettingsView() {
   const {
     address,
@@ -174,7 +122,6 @@ export function SettingsView() {
     <main className="cx-page">
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
-          <p className="cx-eyebrow">Settings · Testnet</p>
           <h1 className="cx-title">How this app <em>connects.</em></h1>
           <p className="cx-lead">
             Wallet, network, local briefs and the boundaries of the current testnet build.
@@ -185,7 +132,7 @@ export function SettingsView() {
       <div className="cx-settings">
         <section className="cx-card cx-setting">
           <div className="cx-setting-copy">
-            <span className="cx-setting-icon"><Wallet size={17} /></span>
+            <span className="cx-setting-icon"><Wallet size={19} /></span>
             <div>
               <h2>Wallet connection</h2>
               <p>
@@ -214,7 +161,7 @@ export function SettingsView() {
         {ownerWallet && (
           <section className="cx-card cx-setting">
             <div className="cx-setting-copy">
-              <span className="cx-setting-icon"><ShieldCheck size={17} /></span>
+              <span className="cx-setting-icon"><ShieldCheck size={19} /></span>
               <div>
                 <h2>Owner console</h2>
                 <p>
@@ -225,7 +172,7 @@ export function SettingsView() {
             </div>
             <div className="cx-setting-action">
               <Link href="/admin" className="cx-btn cx-btn-primary">
-                <ShieldCheck size={14} /> Open admin
+                <ShieldCheck size={16} /> Open admin
               </Link>
             </div>
           </section>
@@ -234,7 +181,7 @@ export function SettingsView() {
         {chainId === 97 ? <div className="cx-note">BSC Testnet uses Nym Private Agent Mode for agents. Browser escrow is public.</div> : <ShieldPanel compact />}
         <section className="cx-card cx-setting">
           <div className="cx-setting-copy">
-            <span className="cx-setting-icon"><Network size={17} /></span>
+            <span className="cx-setting-icon"><Network size={19} /></span>
             <div>
               <h2>Testnet network</h2>
               <p>
@@ -258,7 +205,7 @@ export function SettingsView() {
 
         <section className="cx-card cx-setting">
           <div className="cx-setting-copy">
-            <span className="cx-setting-icon"><Coins size={17} /></span>
+            <span className="cx-setting-icon"><Coins size={19} /></span>
             <div>
               <h2>Test faucet</h2>
               <p>
@@ -286,9 +233,9 @@ export function SettingsView() {
           </div>
         </section>
 
-        <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
+        <section className="cx-card cx-setting">
           <div className="cx-setting-copy" style={{ minWidth: 0, flex: 1 }}>
-            <span className="cx-setting-icon"><Globe size={17} /></span>
+            <span className="cx-setting-icon"><Globe size={19} /></span>
             <div style={{ minWidth: 0, flex: 1 }}>
               <h2>Test token links by network</h2>
               <p style={{ marginBottom: 10 }}>
@@ -315,7 +262,7 @@ export function SettingsView() {
                             rel="noreferrer"
                             className="cx-faucet-link"
                           >
-                            {link.label} <ExternalLink size={11} />
+                            {link.label} <ExternalLink size={16} />
                           </a>
                         ))}
                       </div>
@@ -327,10 +274,10 @@ export function SettingsView() {
           </div>
         </section>
 
-        <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
+        <section className="cx-card cx-setting">
           <div className="cx-setting-copy">
-            <span className="cx-setting-icon" style={{ background: 'var(--cx-violet)', color: 'var(--cx-violet-ink)' }}>
-              <FileText size={17} />
+            <span className="cx-setting-icon">
+              <FileText size={19} />
             </span>
             <div style={{ minWidth: 0, flex: 1 }}>
               <h2>Local briefs</h2>
@@ -348,12 +295,12 @@ export function SettingsView() {
                         <span>{shortId(note.sessionId)} · chain {note.chainId}</span>
                       </div>
                       <Link href={`/app/work/${note.sessionId}?chain=${note.chainId}`} className="cx-btn cx-btn-quiet cx-btn-sm">
-                        Open <ArrowUpRight size={12} />
+                        Open <ArrowUpRight size={16} />
                       </Link>
                     </div>
                   ))}
                   {noteList.length > 5 && (
-                    <p style={{ margin: '10px 0 0', color: 'var(--cx-faint)', fontSize: 10 }}>
+                    <p style={{ margin: '10px 0 0', color: 'var(--cx-faint)', fontSize: 14 }}>
                       Showing 5 of {noteList.length}. Newer briefs replace older ones after 80 sessions.
                     </p>
                   )}
@@ -368,7 +315,7 @@ export function SettingsView() {
                   Keep them
                 </button>
                 <button type="button" className="cx-btn cx-danger-btn cx-btn-sm" onClick={clearNotes}>
-                  <Trash2 size={13} /> Clear all
+                  <Trash2 size={16} /> Clear all
                 </button>
               </>
             ) : (
@@ -378,17 +325,15 @@ export function SettingsView() {
                 onClick={() => setConfirmClear(true)}
                 disabled={noteList.length === 0}
               >
-                <Trash2 size={13} /> Clear local briefs
+                <Trash2 size={16} /> Clear local briefs
               </button>
             )}
           </div>
         </section>
 
-        <AnalyticsSetting />
-
-        <section className="cx-card cx-setting" style={{ alignItems: 'flex-start' }}>
+        <section className="cx-card cx-setting">
           <div className="cx-setting-copy">
-            <span className="cx-setting-icon"><ShieldCheck size={17} /></span>
+            <span className="cx-setting-icon"><ShieldCheck size={19} /></span>
             <div>
               <h2>Testnet boundaries</h2>
               <p>
@@ -396,25 +341,25 @@ export function SettingsView() {
                 can submit a partial voucher below the full budget; the escrow does not check a verifier
                 attestation. Mainnet transactions are intentionally unavailable.
               </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 10 }}>
-                <Link href="/docs" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
-                  <BookOpen size={13} /> Documentation
+              <div className="cx-link-row">
+                <Link href="/docs" className="cx-faucet-link">
+                  <BookOpen size={16} /> Documentation
                 </Link>
-                <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
-                  <Github size={13} /> Repository
+                <a href="https://github.com/Mofifoluwa-ade/Calyx" target="_blank" rel="noreferrer" className="cx-faucet-link">
+                  <Github size={16} /> Repository
                 </a>
-                <a href="https://usecalyx.xyz/llms.txt" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
-                  <Globe size={13} /> Agent feed docs
+                <a href="https://usecalyx.xyz/llms.txt" target="_blank" rel="noreferrer" className="cx-faucet-link">
+                  <Globe size={16} /> Agent feed docs
                 </a>
-                <a href="https://usecalyx.xyz/" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--cx-green)', fontSize: 10, fontWeight: 800 }}>
-                  <ExternalLink size={13} /> Public site
+                <a href="https://usecalyx.xyz/" target="_blank" rel="noreferrer" className="cx-faucet-link">
+                  <ExternalLink size={16} /> Public site
                 </a>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="cx-note" style={{ marginTop: 2 }}>
+        <section className="cx-note">
           <span className="cx-note-mark">i</span>
           <span>
             <strong>What this app keeps.</strong> The selected network, connected wallet and written briefs live in this browser. Escrow state, balances and sessions come from the chain. Nothing here is a mock.

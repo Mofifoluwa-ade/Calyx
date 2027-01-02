@@ -132,16 +132,19 @@ export function NewSessionView() {
     const explorer = getChain(chainId)?.blockExplorers?.default.url;
     return (
       <main className="cx-page">
-        <div className="cx-success-ticket">
-          <span className="cx-empty-mark" style={{ background: 'var(--cx-mint-soft)', color: 'var(--cx-green)' }}>
-            <CircleCheck size={20} />
+        <div className="cx-slip cx-success-ticket">
+          <div className="cx-part cx-part-top">
+          <span className="cx-empty-mark">
+            <CircleCheck size={22} />
           </span>
           <h2>{result.title} is locked.</h2>
           <p>
             The budget is reserved in escrow on {getChain(chainId)?.name ?? 'this testnet'}. A worker can now claim the session.
           </p>
 
-          <div className="cx-review" style={{ background: 'white', marginBottom: 14 }}>
+          </div>
+          <div className="cx-part cx-part-foot">
+          <div className="cx-review" style={{ borderTop: 0 }}>
             <div className="cx-review-row">
               <span>Session id</span>
               <strong className="cx-mono" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -156,9 +159,9 @@ export function NewSessionView() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div className="cx-hero-actions">
             <Link href={`/app/work/${result.sessionId}?chain=${chainId}`} className="cx-btn cx-btn-primary">
-              View the session <ArrowRight size={14} />
+              View the session <ArrowRight size={16} />
             </Link>
             <Link href="/app/work" className="cx-btn cx-btn-ghost">Back to work board</Link>
             {explorer && (
@@ -166,6 +169,7 @@ export function NewSessionView() {
                 Explorer
               </a>
             )}
+          </div>
           </div>
         </div>
       </main>
@@ -176,7 +180,6 @@ export function NewSessionView() {
     <main className="cx-page">
       <header className="cx-page-head">
         <div className="cx-page-head-copy">
-          <p className="cx-eyebrow">New session · <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={13} /> {chain?.name ?? 'Testnet'}</span></p>
           <h1 className="cx-title">Plan a <em>work payment.</em></h1>
           <p className="cx-lead">
             Your written brief stays in this browser. The requester, worker address, task hash, budget and deadline are public.
@@ -184,14 +187,14 @@ export function NewSessionView() {
         </div>
         <div className="cx-head-actions">
           <Link href="/app/work" className="cx-btn cx-btn-ghost">
-            <ArrowLeft size={14} /> Cancel
+            <ArrowLeft size={16} /> Cancel
           </Link>
         </div>
       </header>
 
       <PaymentTools label="Public escrow" sections={['milestones']} busy={submitting}>
       <div className="cx-split">
-        <section className="cx-card cx-wizard">
+        <section className="cx-wizard">
           <div className="cx-wizard-steps" aria-label="New session steps">
             {[
               { id: 1, label: 'Brief' },
@@ -203,7 +206,7 @@ export function NewSessionView() {
                 className={`cx-wizard-step ${step === item.id ? 'active' : step > item.id ? 'done' : ''}`}
                 aria-current={step === item.id ? 'step' : undefined}
               >
-                <i>{step > item.id ? <Check size={10} /> : String(item.id).padStart(2, '0')}</i>
+                <i>{step > item.id ? <Check size={16} /> : item.id}</i>
                 <span>{item.label}</span>
               </div>
             ))}
@@ -290,7 +293,7 @@ export function NewSessionView() {
 
                 {!address && (
                   <div className="cx-note" style={{ alignItems: 'center' }}>
-                    <span className="cx-note-mark"><Wallet size={11} /></span>
+                    <span className="cx-note-mark"><Wallet size={16} /></span>
                     <span style={{ flex: 1 }}>Connect a wallet to open this escrow.</span>
                     <button type="button" className="cx-btn cx-btn-primary cx-btn-sm" onClick={() => void connect()} disabled={connecting}>
                       {connecting ? 'Connecting…' : 'Connect'}
@@ -339,63 +342,62 @@ export function NewSessionView() {
             <div>
               {step > 1 && (
                 <button type="button" className="cx-btn cx-btn-ghost" onClick={() => { setError(null); setStep((step - 1) as Step); }}>
-                  <ArrowLeft size={13} /> Back
+                  <ArrowLeft size={16} /> Back
                 </button>
               )}
             </div>
             <div>
               {step < 3 ? (
                 <button type="button" className="cx-btn cx-btn-primary" onClick={goNext}>
-                  Continue <ArrowRight size={14} />
+                  Continue <ArrowRight size={16} />
                 </button>
               ) : (
                 <button type="button" className="cx-btn cx-btn-primary" onClick={() => void submit()} disabled={submitting || !canDeposit}>
-                  {submitting ? 'Opening escrow…' : <><Lock size={14} /> Open public escrow</>}
+                  {submitting ? 'Opening escrow…' : <><Lock size={16} /> Open public escrow</>}
                 </button>
               )}
             </div>
           </div>
         </section>
 
-        <aside className="cx-card cx-preview">
-          <div className="cx-preview-label">
-            <span>Session preview</span>
-            <span>Draft</span>
-          </div>
-          <div className="cx-preview-ticket">
-            <div className="cx-preview-top">
-              <span>Calyx · escrow</span>
-              <span>{symbol}</span>
-            </div>
-            <h2 className="cx-preview-title">{title.trim() || 'Untitled session'}</h2>
-            <p className="cx-preview-desc">
-              {description.trim() || 'The brief you write here stays in this browser. The chain stores a task hash.'}
-            </p>
-            <div className="cx-preview-amount">
-              {budget || '0'}
-              <small>{symbol}</small>
-            </div>
-            <div className="cx-preview-meta">
-              <span>{durationLabel}</span>
-              <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={12} /> {chain?.name ?? 'Testnet'}</span>
+        <aside className="cx-preview" aria-label="Session preview">
+          <div className="cx-preview-stack">
+            <div className="cx-slip cx-preview-ticket">
+              <div className="cx-part cx-part-top">
+                <div className="cx-preview-top">
+                  <span>Draft session</span>
+                  <span className="cx-chain-inline"><ChainLogo chainId={chainId} size={16} /> {chain?.name ?? 'Testnet'}</span>
+                </div>
+                <h2 className="cx-preview-title">{title.trim() || 'Untitled session'}</h2>
+                <p className="cx-preview-desc">
+                  {description.trim() || 'The brief you write here stays in this browser. The chain stores a task hash.'}
+                </p>
+              </div>
+              <div className="cx-part cx-part-foot">
+                <div className="cx-preview-amount">
+                  {budget || '0'}
+                  <small>{symbol} to lock for {durationLabel}</small>
+                </div>
+                <span className="cx-pill">Not locked</span>
+              </div>
             </div>
           </div>
 
           <div className="cx-preview-facts">
             <div className="cx-preview-fact">
-              <ShieldCheck size={13} />
+              <ShieldCheck size={16} />
               <span>The budget is locked, not paid. The requester settles when the work lands.</span>
             </div>
             <div className="cx-preview-fact">
-              <Clock3 size={13} />
+              <Clock3 size={16} />
               <span>After expiry, the locked budget can be refunded to the requester.</span>
             </div>
             <div className="cx-preview-fact">
-              <Coins size={13} />
+              <Coins size={16} />
               <span>Need test tokens? Open the wallet page and use the faucet.</span>
             </div>
             <div className="cx-preview-fact">
-              <FileText size={13} />
+              <FileText size={16} />
               <span>Mainnet is not available. This app only opens testnet sessions.</span>
             </div>
           </div>

@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { ArrowUpRight, Check, Copy, Inbox } from 'lucide-react';
-import type { MarketSessionJson } from '@/lib/market';
 import { CalyxMark } from '@/components/CalyxBrand';
+import { useState } from 'react';
+import { Check, Copy, Inbox } from 'lucide-react';
+import type { MarketSessionJson } from '@/lib/market';
 import {
   STATUS_LABEL,
   STATUS_TONE,
@@ -39,7 +39,7 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
       aria-label={copied ? 'Copied' : label}
       title={copied ? 'Copied' : label}
     >
-      {copied ? <Check size={12} /> : <Copy size={12} />}
+      {copied ? <Check size={16} /> : <Copy size={16} />}
     </button>
   );
 }
@@ -72,46 +72,45 @@ export function SessionTicket({
   title?: string;
   description?: string;
   chainId: number;
+  /** Position in the list, printed on the stub. */
   index: number;
 }) {
   const displayTitle = title || `Session ${shortId(session.sessionId)}`;
   const subtitle = description
-    || (session.worker
-      ? `Worker ${shortAddress(session.worker)} is assigned. The brief itself is not stored on-chain.`
-      : 'Open escrow session. The brief itself is not stored on-chain.');
+    || (session.state === 'open'
+      ? 'Waiting for a worker. The brief is not stored on-chain.'
+      : 'The written brief is not stored on-chain.');
 
   return (
-    <Link href={`/app/work/${session.sessionId}?chain=${chainId}`} className="cx-ticket">
-      <div className="cx-ticket-stub" aria-hidden="true">
-        <span className="cx-ticket-stub-mark"><CalyxMark size={20} /></span>
+    <Link href={`/app/work/${session.sessionId}?chain=${chainId}`} className="cx-slip cx-ticket">
+      <div className="cx-part cx-part-mark" aria-hidden="true">
+        <CalyxMark size={34} />
         <small>{String(index + 1).padStart(2, '0')}</small>
       </div>
 
-      <div className="cx-ticket-body">
+      <div className="cx-part cx-part-body">
         <div className="cx-ticket-titleline">
           <StatusPill status={session.state} />
-          {session.state !== 'settled' && session.state !== 'refunded' && (
-            <span className="cx-tag">{relativeExpiry(session)}</span>
+          {(session.state === 'open' || session.state === 'claimed') && (
+            <span className="cx-ticket-left">{relativeExpiry(session)}</span>
           )}
         </div>
         <h3 className="cx-ticket-title">{displayTitle}</h3>
         <p className="cx-ticket-sub">{subtitle}</p>
         <div className="cx-ticket-meta">
-          <span>From {shortAddress(session.requester)}</span>
-          <span>{session.worker ? `To ${shortAddress(session.worker)}` : 'No worker yet'}</span>
-          <span>{expiryLabel(session)}</span>
+          <span>From <span className="cx-mono">{shortAddress(session.requester)}</span></span>
+          <span>{session.worker ? <>To <span className="cx-mono">{shortAddress(session.worker)}</span></> : 'No worker yet'}</span>
+          <span>{session.state === 'open' || session.state === 'claimed' ? 'Expires' : 'Expiry'} {expiryLabel(session)}</span>
         </div>
       </div>
 
-      <div className="cx-ticket-side">
+      <div className="cx-part cx-part-end">
         <span className="cx-ticket-amount">{session.budget}</span>
         <span className="cx-ticket-amount-label">{session.tokenSymbol} budget</span>
         {session.releasedRaw !== '0' && (
           <span className="cx-ticket-released">{session.released} released</span>
         )}
       </div>
-
-      <span className="cx-ticket-arrow" aria-hidden="true"><ArrowUpRight size={15} /></span>
     </Link>
   );
 }
@@ -142,17 +141,15 @@ export function StatCard({
   value,
   sub,
   unit,
-  icon,
 }: {
   label: string;
   value: React.ReactNode;
   sub: string;
   unit?: string;
-  icon?: React.ReactNode;
 }) {
   return (
     <article className="cx-stat">
-      <span className="cx-stat-label">{icon}{label}</span>
+      <span className="cx-stat-label">{label}</span>
       <div className="cx-stat-value">{value}{unit && <small>{unit}</small>}</div>
       <span className="cx-stat-sub">{sub}</span>
     </article>
