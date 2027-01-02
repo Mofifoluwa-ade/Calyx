@@ -36,7 +36,7 @@ export function createRelayHandler(options: RelayOptions) {
   // block, the response nonce and authentication tag.
   const maxUpstream = options.maxUpstreamBytes ?? 2 * 1024 * 1024 + 4096 + 32;
   const maxKeyConfig = 16 * 1024;
-  const limiter = new WindowLimiter(options.perClientPerMinute ?? 120, 60_000);
+  const limiter = new WindowLimiter(options.perClientPerMinute ?? 300, 60_000);
   const doFetch = options.fetchImpl ?? fetch;
   const timeout = options.upstreamTimeoutMs ?? 30_000;
   let cachedKeys: { body: Uint8Array; at: number } | null = null;

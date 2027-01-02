@@ -72,10 +72,13 @@ async function main() {
       if (!gatewayUrl) throw new Error('Set CALYX_GATEWAY_URL, e.g. https://gateway.example/gateway');
       const maxBodyBytes = Number(process.env.CALYX_MAX_BODY_BYTES ?? 512 * 1024);
       if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1024) throw new Error('CALYX_MAX_BODY_BYTES must be an integer >= 1024.');
+      const perClientPerMinute = Number(process.env.CALYX_RELAY_PER_MINUTE ?? 300);
+      if (!Number.isInteger(perClientPerMinute) || perClientPerMinute < 1) throw new Error('CALYX_RELAY_PER_MINUTE must be a positive integer.');
       const handler = createRelayHandler({
         gatewayUrl,
         gatewayKeysUrl: process.env.CALYX_GATEWAY_KEYS_URL ?? new URL('/ohttp-keys', gatewayUrl).toString(),
         relayToken: process.env.CALYX_RELAY_TOKEN,
+        perClientPerMinute,
         trustForwardedFor: process.env.CALYX_TRUST_FORWARDED_FOR === '1',
         maxBodyBytes,
       });
