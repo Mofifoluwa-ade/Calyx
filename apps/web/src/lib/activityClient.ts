@@ -4,7 +4,8 @@ import type { ActivityEventType } from './activityTypes';
  * First-party usage analytics, built to collect as little as possible:
  *
  * - Nothing is sent when the browser signals Global Privacy Control or
- *   Do Not Track, or when the visitor turns analytics off in Settings.
+ *   Do Not Track, or when it holds an opt-out saved by the switch that
+ *   Settings used to have.
  * - The visitor id is random and rotates every UTC day, so visits on
  *   different days cannot be linked to each other.
  * - Wallet addresses never leave the browser through analytics: only a
@@ -14,13 +15,8 @@ import type { ActivityEventType } from './activityTypes';
 
 const VISITOR_KEY = 'calyx.visitor';
 const OPT_OUT_KEY = 'calyx.analytics';
-export const ANALYTICS_PREFERENCE_EVENT = 'calyx:analytics-preference';
 
 type StoredVisitor = { id: string; day: string };
-
-// Fallback for browsers where local storage is blocked: the opt-out still
-// works for the current page session.
-let memoryOptOut = false;
 
 function utcDay(now = Date.now()) {
   return new Date(now).toISOString().slice(0, 10);
@@ -41,10 +37,9 @@ export function browserSignalsOptOut(): boolean {
   return dnt === '1' || dnt === 'yes';
 }
 
-/** True when the visitor turned analytics off in Settings. */
+/** True when this browser still holds an opt-out from the former Settings switch. */
 export function analyticsOptedOut(): boolean {
   if (typeof window === 'undefined') return true;
-  if (memoryOptOut) return true;
   try {
     return localStorage.getItem(OPT_OUT_KEY) === 'off';
   } catch {
@@ -54,22 +49,6 @@ export function analyticsOptedOut(): boolean {
 
 export function analyticsEnabled(): boolean {
   return !browserSignalsOptOut() && !analyticsOptedOut();
-}
-
-export function setAnalyticsOptOut(optOut: boolean) {
-  if (typeof window === 'undefined') return;
-  memoryOptOut = optOut;
-  try {
-    if (optOut) {
-      localStorage.setItem(OPT_OUT_KEY, 'off');
-      localStorage.removeItem(VISITOR_KEY);
-    } else {
-      localStorage.removeItem(OPT_OUT_KEY);
-    }
-  } catch {
-    // Storage can be blocked; the in-memory preference still applies.
-  }
-  window.dispatchEvent(new Event(ANALYTICS_PREFERENCE_EVENT));
 }
 
 export function getVisitorId() {

@@ -1,12 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
   Coins,
-  EyeOff,
   ExternalLink,
   FileText,
   Github,
@@ -19,12 +18,6 @@ import {
 import { getChain } from '@/lib/chains';
 import { isVerifiedOwner } from '@/lib/deployments';
 import { clearSessionNotes } from '@/lib/sessionNotes';
-import {
-  ANALYTICS_PREFERENCE_EVENT,
-  analyticsOptedOut,
-  browserSignalsOptOut,
-  setAnalyticsOptOut,
-} from '@/lib/activityClient';
 import { ChainLogo } from '@/components/ChainLogo';
 import { useCalyx } from './CalyxProvider';
 import { NetworkSwitcher } from './NetworkSwitcher';
@@ -93,51 +86,6 @@ const TEST_TOKEN_LINKS: Array<{
     ],
   },
 ];
-
-function AnalyticsSetting() {
-  const [state, setState] = useState<{ browser: boolean; optedOut: boolean } | null>(null);
-
-  useEffect(() => {
-    const read = () => setState({ browser: browserSignalsOptOut(), optedOut: analyticsOptedOut() });
-    read();
-    window.addEventListener(ANALYTICS_PREFERENCE_EVENT, read);
-    window.addEventListener('storage', read);
-    return () => {
-      window.removeEventListener(ANALYTICS_PREFERENCE_EVENT, read);
-      window.removeEventListener('storage', read);
-    };
-  }, []);
-
-  let status = 'Checking this browser…';
-  if (state?.browser) status = 'Off: your browser sends Global Privacy Control or Do Not Track, so nothing is collected.';
-  else if (state?.optedOut) status = 'Off in this browser. Nothing is collected.';
-  else if (state) status = 'On: page and action counts, no wallet address, with a visitor id that changes every day.';
-
-  return (
-    <section className="cx-card cx-setting">
-      <div className="cx-setting-copy">
-        <span className="cx-setting-icon"><EyeOff size={19} /></span>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <h2>Usage analytics</h2>
-          <p>
-            {status}{' '}
-            <Link href="/docs#privacy">What is collected</Link>
-          </p>
-        </div>
-      </div>
-      <div className="cx-setting-action">
-        <button
-          type="button"
-          className="cx-btn cx-btn-ghost cx-btn-sm"
-          disabled={!state || state.browser}
-          onClick={() => setAnalyticsOptOut(!state?.optedOut)}
-        >
-          {state?.optedOut ? 'Turn analytics on' : 'Turn analytics off'}
-        </button>
-      </div>
-    </section>
-  );
-}
 
 export function SettingsView() {
   const {
@@ -382,8 +330,6 @@ export function SettingsView() {
             )}
           </div>
         </section>
-
-        <AnalyticsSetting />
 
         <section className="cx-card cx-setting">
           <div className="cx-setting-copy">

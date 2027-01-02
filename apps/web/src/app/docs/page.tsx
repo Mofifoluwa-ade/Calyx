@@ -711,7 +711,7 @@ Live testnets. <em>One escrow model.</em>
                 </p>
               </div>
               <ul className="dc-list">
-                <li><strong>No tracking when you ask for none.</strong> Browsers that send Global Privacy Control or Do Not Track are not counted, and you can turn analytics off in <Link href="/app/settings" className="dc-link">Settings</Link>.</li>
+                <li><strong>No tracking when you ask for none.</strong> Browsers that send Global Privacy Control or Do Not Track are not counted.</li>
                 <li><strong>No wallet addresses.</strong> Analytics only records that a wallet is connected, never which one. Session actions keep the public session id so the team can open it.</li>
                 <li><strong>A visitor id that changes every day.</strong> The random id in your browser is replaced each UTC day, so visits on different days cannot be linked.</li>
                 <li><strong>No fingerprinting data.</strong> No user agent, page title, referrer, query string or cookie is collected. Your IP address is only held in memory for a one-minute rate limit and is never written to analytics storage.</li>

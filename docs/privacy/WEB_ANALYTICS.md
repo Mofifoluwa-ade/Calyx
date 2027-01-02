@@ -5,7 +5,7 @@ Calyx counts visits to the web app so the team can see whether the testnets are 
 ## When nothing is sent
 
 - The browser signals **Global Privacy Control** (`navigator.globalPrivacyControl`) or **Do Not Track**.
-- The visitor turned analytics off in **Settings → Usage analytics** (stored as `calyx.analytics=off` in local storage; the visitor id is deleted at the same time). If local storage is blocked, the opt-out still applies in memory for the current page.
+- The browser holds an earlier opt-out (`calyx.analytics=off` in local storage). Settings no longer has the switch that wrote it, but saved opt-outs are still honoured.
 - The page is under `/admin`.
 
 The server repeats the check: `POST /api/activity` drops any request that carries a `Sec-GPC: 1` or `DNT: 1` header.
